@@ -9,12 +9,15 @@ import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ban, Plus, X } from "lucide-react";
 
-import { Button, Chip, EmptyState, Modal, Tabs, TextArea } from "../../components/ui";
+import { Button, Chip, EmptyState, IconButton, Modal, Tabs, TextArea } from "../../components/ui";
 import PageHeader from "../../components/ui/PageHeader";
 import PhoneMarkModal from "../../components/PhoneMarkModal";
+import HelpGuide from "../../components/HelpGuide";
+import { HELP_GUIDES } from "../../data/helpGuides";
+import Tip from "./CallingLists/Tip";
 import useServerTable from "../../hooks/useServerTable";
 import { useAccess, useIsAdmin } from "../../hooks/useAccess";
-import { PHONE_MARK_ENDPOINTS, call } from "../../api/callingQueries";
+import { CALLING_QUERY_KEYS, PHONE_MARK_ENDPOINTS, call, refreshCalling } from "../../api/callingQueries";
 import { formatDateTime } from "../../utils/format";
 
 const TABS = [{ value: "live", label: "Live" }, { value: "history", label: "History" }];
@@ -44,7 +47,9 @@ function ClearModal({ mark, onClose, onDone }) {
       </Modal.Body>
       <Modal.Footer>
         <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button variant="destructive" onClick={clear} loading={busy} data-testid="clear-confirm">Clear mark</Button>
+        <Tip title="Remove the mark now. The number can be handed out and called again.">
+          <Button variant="destructive" onClick={clear} loading={busy} data-testid="clear-confirm">Clear mark</Button>
+        </Tip>
       </Modal.Footer>
     </Modal>
   );
@@ -88,25 +93,36 @@ export default function DoNotCall() {
     enableRowActions: admin && !history,
     displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "" } },
     renderRowActions: ({ row }) => (
-      <Button size="sm" variant="ghost" leftIcon={<X size={14} />} onClick={() => setClearing(row.original)} data-testid={`clear-${row.original.Id}`}>Clear</Button>
+      <Tip title={`Clear the mark on ${row.original.Mobile} so it can be called again`}>
+        <IconButton size="sm" tone="error" aria-label="Clear mark" onClick={() => setClearing(row.original)} data-testid={`clear-${row.original.Id}`}><X size={16} /></IconButton>
+      </Tip>
     ),
     renderTopToolbarCustomActions: () => <Tabs size="sm" value={tab} onChange={setTab} items={TABS} data-testid="dnc-tabs" />,
   });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["phone-marks"] });
+  const refresh = () => refreshCalling(qc);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0 }}>
       <PageHeader
         title="Do not call"
         subtitle="The company's own list. A marked number is never handed out and shows a warning wherever it appears."
-        actions={edit ? <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setAdding(true)} data-testid="add-number-btn">Add number</Button> : null}
+        actions={
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            {edit && (
+              <Tip title="Mark a number as do not call, or call with caution. A do-not-call number is never handed out again.">
+                <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setAdding(true)} data-testid="add-number-btn">Add number</Button>
+              </Tip>
+            )}
+            <HelpGuide guide={HELP_GUIDES.doNotCall} />
+          </Box>
+        }
       />
       <Helmet><title>PRD Infotech | Do not call</title></Helmet>
       {edit ? <MaterialReactTable table={table} /> : (
         <EmptyState icon={<Ban size={32} />} title="The do-not-call list is managed by your manager"
           description="Mark a number from a call result on the phone, or ask your manager." />
       )}
-      {adding && <PhoneMarkModal open onClose={() => setAdding(false)} invalidate={[["phone-marks"]]} />}
+      {adding && <PhoneMarkModal open onClose={() => setAdding(false)} invalidate={CALLING_QUERY_KEYS} />}
       {clearing && <ClearModal mark={clearing} onClose={() => setClearing(null)} onDone={refresh} />}
     </Box>
   );

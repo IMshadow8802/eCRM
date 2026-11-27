@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  buildRows, chunks, cleanNumber, guessMapping, MAX_ROWS, CHUNK, parseCsv, readSheet, splitNumbers, TARGETS,
+  buildRows, chunks, cleanNumber, guessFromData, guessMapping, headerAsData, looksLikeData, MAX_ROWS, CHUNK, parseCsv, readSheet, splitNumbers, TARGETS,
 } from "./sheetParse";
 
 const readXlsx = vi.fn();
@@ -81,16 +81,52 @@ describe("sheetParse", () => {
 
   it("reads a CSV file through the CSV parser", async () => {
     const file = csvFile("Name,Mobile\nA,9825012345\n", "list.csv");
-    expect(await readSheet(file)).toEqual({ headers: ["Name", "Mobile"], rows: [["A", "9825012345"]] });
+    expect(await readSheet(file)).toEqual({ headers: ["Name", "Mobile"], rows: [["A", "9825012345"]], first: ["Name", "Mobile"] });
   });
 
   it("reads an xlsx through read-excel-file, cells as trimmed strings", async () => {
     readXlsx.mockResolvedValueOnce([[" Name ", null, "Joined"], ["A", 9825012345, new Date(2026, 1, 3)], ["B", true, null], [null, null, null]]);
     const file = new File(["x"], "list.xlsx");
-    expect(await readSheet(file)).toEqual({ headers: ["Name", "Column 2", "Joined"], rows: [["A", "9825012345", "2026-02-03"], ["B", "true", ""]] });
+    expect(await readSheet(file)).toEqual({ headers: ["Name", "Column 2", "Joined"], rows: [["A", "9825012345", "2026-02-03"], ["B", "true", ""]], first: ["Name", "", "Joined"] });
   });
 
   it("an empty file has no headers and no rows", async () => {
-    expect(await readSheet(csvFile("", "e.csv"))).toEqual({ headers: [], rows: [] });
+    expect(await readSheet(csvFile("", "e.csv"))).toEqual({ headers: [], rows: [], first: [] });
+  });
+
+  // A client's sheet had no heading row: customer #1 became the headings and 26,650 contacts came in nameless.
+  it("spots a first row that is a contact: a good mobile or a plain number in it", () => {
+    expect(looksLikeData(["Mrs. HARJEET KAUR", "9810823710", "New Delhi"])).toBe(true);
+    expect(looksLikeData(["Ramesh", "+91 98250 12345"])).toBe(true);
+    expect(looksLikeData(["1", "Ramesh", "Delhi"])).toBe(true);
+    expect(looksLikeData(["Name", "Mobile", "City"])).toBe(false);
+    expect(looksLikeData(["Customer name", "Contact no", ""])).toBe(false);
+    expect(looksLikeData()).toBe(false);
+  });
+
+  it("turns the heading row into the first contact, columns named Column 1, Column 2, … as wide as the widest row", () => {
+    expect(headerAsData({ first: ["Mrs. HARJEET KAUR", "9810823710"], rows: [["Ramesh", "9825012345", "Noida"]] })).toEqual({
+      headers: ["Column 1", "Column 2", "Column 3"],
+      rows: [["Mrs. HARJEET KAUR", "9810823710"], ["Ramesh", "9825012345", "Noida"]],
+    });
+    expect(headerAsData({})).toEqual({ headers: [], rows: [[]] });
+  });
+
+  it("guesses from the cells: mostly-mobile columns become Mobile then Alt mobile, @ is Email, the first letters column Name", () => {
+    const rows = [
+      ["1", "Mrs. HARJEET KAUR", "9810823710", "", "a@x.in", "Delhi"],
+      ["2", "Ramesh", "9825012345", "9898011111", "b@x.in", "Noida"],
+      ["3", "Sunita", "12345", "9898011112", "", "Agra"],
+    ];
+    expect(guessFromData(rows, 7)).toEqual(["extra", "Name", "Mobile", "AltMobile", "Email", "extra", "extra"]);
+    expect(guessFromData([["x", "y"]], 2)).toEqual(["Name", "extra"]);
+    expect(guessFromData([["12", "34"]], 2)).toEqual(["extra", "extra"]);
+  });
+
+  it("finds Address however the sheet spells it, case-insensitive; Email address stays Email", () => {
+    const heads = ["Address", "ADDRESS", "Adress", "Addres", "Addr", "Addr.", "Full address", "Shop address", "Location"];
+    for (const h of heads) expect(guessMapping([h]), h).toEqual(["Address"]);
+    expect(guessMapping(["Email address"])).toEqual(["Email"]);
+    expect(guessMapping(["Shop name"])).toEqual(["Company"]);
   });
 });

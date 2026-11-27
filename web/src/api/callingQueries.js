@@ -7,9 +7,16 @@ const names = (base, list) => Object.fromEntries(list.map((n) => [n, `${base}/${
 
 export const CALLING_ENDPOINTS = names("/api/calling", [
   "fetchLists", "saveList", "deleteList", "saveCallers", "importContacts", "addContact",
-  "fetchContacts", "contactHistory", "assign", "recall", "setState",
+  "fetchContacts", "contactHistory", "assign", "recall", "setState", "editContact",
 ]);
 export const PHONE_MARK_ENDPOINTS = names("/api/phoneMark", ["fetch", "set", "clear"]);
+
+// Every query a calling change can show up in: the lists table, one list (+ its callers),
+// its figures, its contacts, one contact's history, the do-not-call list. Each change on
+// these screens refreshes all of them — a list that stays on screen after it was deleted
+// is the bug (2026-11-27). ponytail: refresh all, not a per-action set; they are cheap.
+export const CALLING_QUERY_KEYS = [["calling-lists"], ["calling-list"], ["calling-list-report"], ["calling-contacts"], ["calling-contact"], ["phone-marks"]];
+export const refreshCalling = (qc) => CALLING_QUERY_KEYS.forEach((queryKey) => qc.invalidateQueries({ queryKey }));
 
 // tblCallContact.Status — the only branching key on a contact.
 export const CONTACT_STATUS = {

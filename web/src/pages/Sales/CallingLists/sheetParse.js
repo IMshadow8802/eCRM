@@ -59,27 +59,69 @@ const cellText = (v) => {
   return String(v).trim();
 };
 
-/** { headers, rows } from a .csv or .xlsx File; the first row is the header. */
+/** { headers, rows, first } from a .csv or .xlsx File; the first row is the header (`first` = it as typed). */
 export async function readSheet(file) {
   const csv = /\.csv$/i.test(file.name ?? "") || file.type === "text/csv";
   const raw = csv ? parseCsv(await file.text()) : await (await import("read-excel-file/browser")).readSheet(file);
   const all = raw.map((r) => r.map(cellText));
   while (all.length && all[all.length - 1].every((c) => c === "")) all.pop();
-  if (!all.length) return { headers: [], rows: [] };
+  if (!all.length) return { headers: [], rows: [], first: [] };
   const headers = all[0].map((h, i) => h || `Column ${i + 1}`);
-  return { headers, rows: all.slice(1) };
+  return { headers, rows: all.slice(1), first: all[0] };
+}
+
+/**
+ * True when the first row reads like a contact rather than headings: one of its cells is a
+ * good mobile number, or a plain number. A client's sheet had no heading row once, so
+ * customer #1's name became the "Name" heading and 26,650 contacts came in nameless.
+ */
+export function looksLikeData(first = []) {
+  return first.some((h) => cleanNumber(h) || /^\d+(\.\d+)?$/.test(String(h ?? "").trim()));
+}
+
+/** The first row as the first contact: headings become Column 1, Column 2, … */
+export function headerAsData({ first = [], rows = [] }) {
+  let width = first.length;
+  for (const r of rows) if (r.length > width) width = r.length;
+  return { headers: Array.from({ length: width }, (_, i) => `Column ${i + 1}`), rows: [first, ...rows] };
+}
+
+const SAMPLE = 200;
+/**
+ * Guess from the cells when there are no headings: the columns that are mostly good mobiles
+ * become Mobile then Alt mobile, a mostly-@ column Email, the first mostly-letters column Name.
+ */
+export function guessFromData(rows, width) {
+  const sample = rows.slice(0, SAMPLE);
+  const hits = (j, test) => {
+    const vals = sample.map((r) => cellText(r[j])).filter(Boolean);
+    const n = vals.filter(test).length;
+    return vals.length && n / vals.length >= 0.5 ? n : 0; // mostly this, among the filled cells
+  };
+  const out = Array(width).fill("extra");
+  const cols = [...out.keys()];
+  // The fuller mobile column is Mobile: an alt column is often sparse.
+  cols.map((j) => [j, hits(j, (v) => splitNumbers(v)[0])]).filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]).slice(0, 2).forEach(([j], i) => { out[j] = i ? "AltMobile" : "Mobile"; });
+  const free = (j) => out[j] === "extra";
+  const email = cols.find((j) => free(j) && hits(j, (v) => v.includes("@")));
+  if (email != null) out[email] = "Email";
+  const name = cols.find((j) => free(j) && hits(j, (v) => /[a-z]/i.test(v) && !/\d{5,}/.test(v)));
+  if (name != null) out[name] = "Name";
+  return out;
 }
 
 const norm = (h) => String(h ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const RULES = [
   ["Mobile", (h) => /\b(mobile|phone|cell|whatsapp)/.test(h) || /\bcontact (no|number)\b/.test(h) || h === "contact"],
-  ["Company", (h) => /\b(company|firm|shop|business)/.test(h)],
+  ["Company", (h) => /\b(company|firm|shop|business)/.test(h) && !/\b(addr|adress|location)/.test(h)], // "Shop address" is an address
   ["Name", (h) => h === "name" || (/\b(party|customer|client|person|contact|full)/.test(h) && /name\b/.test(h))],
   ["City", (h) => /\b(city|town)/.test(h)],
   ["State", (h) => /\bstate\b/.test(h)],
   ["Pincode", (h) => /\bpin/.test(h)],
   ["Email", (h) => /mail/.test(h)],
-  ["Address", (h) => /address/.test(h)],
+  // Spelled every way sheets spell it: Adress, Addres, Addr., Location. Email comes first, so "Email address" stays Email.
+  ["Address", (h) => /\b(addr|adress|location)/.test(h)],
   ["Dnc", (h) => /\b(dnd|dnc|do not call)\b/.test(h)],
 ];
 

@@ -8,18 +8,21 @@ import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileSearch, Pause, Play, Upload, Users } from "lucide-react";
+import { Archive, FileSearch, Pause, Play, Trash2, Upload, Users } from "lucide-react";
 
 import { Button, Combobox, EmptyState, Switch, Tabs, TextArea, TextInput, DateField } from "../../../components/ui";
 import PageHeader from "../../../components/ui/PageHeader";
 import ConfirmationDialog from "../../../components/ConfirmationDialog";
+import HelpGuide from "../../../components/HelpGuide";
+import { HELP_GUIDES } from "../../../data/helpGuides";
 import { useApiQuery } from "../../../hooks/useApiQuery";
 import { useConfirmation } from "../../../hooks/useConfirmation";
 import { useAccess, useIsAdmin } from "../../../hooks/useAccess";
-import { CALLING_ENDPOINTS, call, listBody } from "../../../api/callingQueries";
+import { CALLING_ENDPOINTS, call, listBody, refreshCalling } from "../../../api/callingQueries";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { formatDate } from "../../../utils/format";
-import { inr, ListStatusChip, num, pct } from "./CallingLists";
+import { inr, LIST_TIPS, ListStatusChip, num, pct } from "./CallingLists";
+import Tip from "./Tip";
 import ContactsTab from "./ContactsTab";
 import CallersTab from "./CallersTab";
 import GiveModal from "./GiveModal";
@@ -107,11 +110,13 @@ function Overview({ list, callers, admin }) {
   );
 }
 
-function Settings({ list, canDelete, onSaved }) {
+// A batch this big lets the first callers to open Calling take most of the list.
+const BIG_HOLD = 50;
+const TAB_GUIDES = { overview: "callingListOverview", contacts: "callingListContacts", callers: "callingListCallers", settings: "callingListSettings" };
+
+function Settings({ list, onSaved }) {
   const p = useTheme().tokens;
   const admin = useIsAdmin();
-  const navigate = useNavigate();
-  const confirmation = useConfirmation();
   const [v, setV] = useState(() => ({
     Name: list.Name ?? "", Vendor: list.Vendor ?? "", PurchasedOn: list.PurchasedOn ? String(list.PurchasedOn).slice(0, 10) : null,
     Cost: list.Cost == null ? "" : String(list.Cost), Script: list.Script ?? "", AutoTopUp: Boolean(list.AutoTopUp),
@@ -125,7 +130,7 @@ function Settings({ list, canDelete, onSaved }) {
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
   const int = (s, lo, hi) => { const n = Number(s); return Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
 
-  const save = async (over = {}) => {
+  const save = async () => {
     const HoldSize = int(v.HoldSize, 1, 200), MaxAttempts = int(v.MaxAttempts, 1, 10), RetryGapHours = int(v.RetryGapHours, 0, 168);
     if (!v.Name.trim()) return setError("Name is required");
     if (HoldSize == null) return setError("Each caller holds 1 to 200");
@@ -136,24 +141,12 @@ function Settings({ list, canDelete, onSaved }) {
     const r = await call(CALLING_ENDPOINTS.saveList, listBody(list, {
       Name: v.Name.trim(), Vendor: v.Vendor.trim() || null, PurchasedOn: v.PurchasedOn || null, Script: v.Script.trim() || null,
       ProductId: v.ProductId, AutoTopUp: v.AutoTopUp, HoldSize, MaxAttempts, RetryGapHours,
-      ...(admin ? { Cost: v.Cost ? Number(v.Cost) : null } : {}), ...over,
+      ...(admin ? { Cost: v.Cost ? Number(v.Cost) : null } : {}),
     }));
     setBusy(false);
     if (!r.ok) return setError(r.message);
     onSaved();
   };
-  const archive = () => confirmation.showConfirmation({
-    title: "Archive this list?", type: "warning", confirmText: "Archive",
-    message: "Contacts with callers go back to the pool. The figures stay in reports.", onConfirm: () => save({ Status: "archived" }),
-  });
-  const remove = () => confirmation.showConfirmation({
-    title: "Delete this list?", type: "danger", confirmText: "Delete", message: "Only a list nobody has called yet can be deleted.",
-    onConfirm: async () => {
-      const r = await call(CALLING_ENDPOINTS.deleteList, { Id: list.Id });
-      if (!r.ok) return setError(r.message);
-      navigate("/sales/calling-lists");
-    },
-  });
 
   return (
     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, gap: 2, alignItems: "start" }}>
@@ -175,24 +168,19 @@ function Settings({ list, canDelete, onSaved }) {
             <TextInput label="Tries per contact" type="number" value={v.MaxAttempts} onChange={set("MaxAttempts")} hint="Then closed as no response" data-testid="set-MaxAttempts" />
             <TextInput label="Gap between tries" type="number" value={v.RetryGapHours} onChange={set("RetryGapHours")} rightAdornment="hours" data-testid="set-RetryGapHours" />
           </Box>
-        </Panel>
-        <Panel title="Status">
-          <Box sx={{ display: "flex", gap: 1 }}>
-            {list.Status !== "archived" && <Button size="sm" variant="tonal" onClick={archive} data-testid="set-archive">Archive</Button>}
-            <Box sx={{ flex: 1 }} />
-            {canDelete && <Button size="sm" variant="destructive" onClick={remove} data-testid="set-delete">Delete list</Button>}
-          </Box>
-          <Box sx={{ mt: 1, fontSize: "calc(12rem / 15)", color: p.text.tertiary }}>Archived: contacts with callers go back to the pool and nothing more is handed out.</Box>
+          {Number(v.HoldSize) > BIG_HOLD && (
+            <Box role="status" sx={{ mt: 1.5, color: p.warning.text, fontSize: "calc(13rem / 15)" }} data-testid="hold-warning">
+              Each caller gets this many at once — the first callers to open Calling can take most of the list. 10–20 is usual.
+            </Box>
+          )}
         </Panel>
         {error && <Box role="alert" sx={{ color: p.error.main, fontSize: "calc(13rem / 15)" }} data-testid="settings-error">{error}</Box>}
-        <Box sx={{ display: "flex", justifyContent: "flex-end" }}><Button loading={busy} onClick={() => save()} data-testid="set-save">Save changes</Button></Box>
+        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+          <Tip title="Save the details and hand-out settings above. Callers get the new settings at their next batch.">
+            <Button loading={busy} onClick={save} data-testid="set-save">Save changes</Button>
+          </Tip>
+        </Box>
       </Box>
-      <ConfirmationDialog
-        open={confirmation.isOpen} onClose={confirmation.hideConfirmation} onConfirm={confirmation.handleConfirm}
-        title={confirmation.confirmationState.title} message={confirmation.confirmationState.message}
-        confirmText={confirmation.confirmationState.confirmText} cancelText={confirmation.confirmationState.cancelText}
-        type={confirmation.confirmationState.type} isLoading={confirmation.isLoading}
-      />
     </Box>
   );
 }
@@ -201,6 +189,9 @@ export default function ListDetail() {
   const { listId } = useParams();
   const id = Number(listId);
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const confirmation = useConfirmation();
+  const [actionError, setActionError] = useState("");
   const [params, setParams] = useSearchParams();
   const access = useAccess("calling");
   const admin = useIsAdmin();
@@ -210,7 +201,7 @@ export default function ListDetail() {
   });
   const list = data?.list;
   const callers = data?.callers ?? [];
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["calling-list"] }); qc.invalidateQueries({ queryKey: ["calling-lists"] }); };
+  const refresh = () => refreshCalling(qc);
 
   const tabs = [
     { value: "overview", label: "Overview" },
@@ -233,34 +224,83 @@ export default function ListDetail() {
   }
   if (isLoading || !list) return <Box sx={{ flexGrow: 1 }}><PageHeader title="Calling list" breadcrumb={crumbs} /></Box>;
 
-  const toggle = () => call(CALLING_ENDPOINTS.saveList, listBody(list, { Status: list.Status === "paused" ? "active" : "paused" })).then(refresh);
+  // Every top-bar action keeps the server's refusal on the page, not only in a snackbar.
+  const run = async (url, body) => {
+    setActionError("");
+    const r = await call(url, body);
+    if (!r.ok) setActionError(r.message);
+    refresh();
+    return r;
+  };
+  const toggle = () => run(CALLING_ENDPOINTS.saveList, listBody(list, { Status: list.Status === "paused" ? "active" : "paused" }));
+  const archive = () => confirmation.showConfirmation({
+    title: "Archive this list?", type: "warning", confirmText: "Archive",
+    message: "Contacts with callers go back to the pool and nothing more is handed out. The figures stay in reports.",
+    onConfirm: () => run(CALLING_ENDPOINTS.saveList, listBody(list, { Status: "archived" })),
+  });
+  const remove = () => confirmation.showConfirmation({
+    title: "Delete this list?", type: "danger", confirmText: "Delete", message: "Only a list nobody has called yet can be deleted. This cannot be undone.",
+    onConfirm: async () => {
+      setActionError("");
+      const r = await call(CALLING_ENDPOINTS.deleteList, { Id: list.Id });
+      if (!r.ok) return setActionError(r.message);
+      navigate("/sales/calling-lists");
+      refresh(); // after leaving: refetching this list now would flash "not found"
+    },
+  });
   const sub = [list.Vendor, list.PurchasedOn && `bought ${formatDate(list.PurchasedOn)}`, list.BranchName && `${list.BranchName} office`, list.ProductName].filter(Boolean).join(" · ");
   return (
     <Box sx={{ display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0 }}>
       <PageHeader
         title={list.Name} titleSuffix={<ListStatusChip list={list} />} subtitle={sub} breadcrumb={crumbs}
         actions={
-          <Box sx={{ display: "flex", gap: 1 }}>
-            {access.add && list.Status !== "archived" && <Button size="sm" variant="tonal" leftIcon={<Upload size={14} />} onClick={() => setModal("add")} data-testid="add-contacts-btn">Add contacts</Button>}
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            {access.add && list.Status !== "archived" && (
+              <Tip title="Upload another sheet into this list. Numbers already in it are skipped.">
+                <Button size="sm" variant="tonal" leftIcon={<Upload size={14} />} onClick={() => setModal("add")} data-testid="add-contacts-btn">Add contacts</Button>
+              </Tip>
+            )}
             {access.edit && list.Status !== "archived" && (
               <>
-                <Button size="sm" variant="tonal" leftIcon={list.Status === "paused" ? <Play size={14} /> : <Pause size={14} />} onClick={toggle} data-testid="detail-pause">{list.Status === "paused" ? "Resume" : "Pause"}</Button>
-                <Button size="sm" leftIcon={<Users size={14} />} onClick={() => setModal("give")} data-testid="detail-give">Give out</Button>
+                <Tip title={list.Status === "paused" ? LIST_TIPS.resume : LIST_TIPS.pause}>
+                  <Button size="sm" variant="tonal" leftIcon={list.Status === "paused" ? <Play size={14} /> : <Pause size={14} />} onClick={toggle} data-testid="detail-pause">{list.Status === "paused" ? "Resume" : "Pause"}</Button>
+                </Tip>
+                <Tip title={LIST_TIPS.archive}>
+                  <Button size="sm" variant="tonal" leftIcon={<Archive size={14} />} onClick={archive} data-testid="detail-archive">Archive</Button>
+                </Tip>
               </>
             )}
+            {access.edit && admin && (
+              <Tip title={LIST_TIPS.delete}>
+                <Button size="sm" variant="destructive" leftIcon={<Trash2 size={14} />} onClick={remove} data-testid="detail-delete">Delete list</Button>
+              </Tip>
+            )}
+            {access.edit && list.Status !== "archived" && (
+              <Tip title="Give a number of contacts from the pool to one person now.">
+                <Button size="sm" leftIcon={<Users size={14} />} onClick={() => setModal("give")} data-testid="detail-give">Give out</Button>
+              </Tip>
+            )}
+            <HelpGuide guide={HELP_GUIDES[TAB_GUIDES[tab]]} />
           </Box>
         }
       />
       <Helmet><title>{`PRD Infotech | ${list.Name}`}</title></Helmet>
+      {actionError && <Box role="alert" sx={{ color: "error.main", fontSize: "calc(13rem / 15)", mt: 1 }} data-testid="detail-error">{actionError}</Box>}
       <Box sx={{ mt: 1, mb: 2 }}>
         <Tabs value={tab} items={tabs} onChange={(t) => setParams(t === "overview" ? {} : { tab: t })} data-testid="detail-tabs" />
       </Box>
       {tab === "overview" && <Overview list={list} callers={callers} admin={admin} />}
       {tab === "contacts" && <ContactsTab list={list} callers={callers} canAdd={access.add} />}
       {tab === "callers" && <CallersTab list={list} callers={callers} canEdit={access.edit} />}
-      {tab === "settings" && <Settings key={list.UpdatedAt ?? list.Id} list={list} canDelete={admin} onSaved={refresh} />}
+      {tab === "settings" && <Settings key={list.UpdatedAt ?? list.Id} list={list} onSaved={refresh} />}
       {modal === "give" && <GiveModal open list={list} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === "add" && <Suspense fallback={null}><ListFormModal open list={list} onClose={() => { setModal(null); refresh(); }} /></Suspense>}
+      <ConfirmationDialog
+        open={confirmation.isOpen} onClose={confirmation.hideConfirmation} onConfirm={confirmation.handleConfirm}
+        title={confirmation.confirmationState.title} message={confirmation.confirmationState.message}
+        confirmText={confirmation.confirmationState.confirmText} cancelText={confirmation.confirmationState.cancelText}
+        type={confirmation.confirmationState.type} isLoading={confirmation.isLoading}
+      />
     </Box>
   );
 }

@@ -4,7 +4,7 @@ import Popover from "@mui/material/Popover";
 import { useTheme } from "@mui/material/styles";
 import { HelpCircle } from "lucide-react";
 
-import { palettes, radii } from "../styles/tokens";
+import { palettes, radii, zIndex } from "../styles/tokens";
 
 /**
  * A "?" help button that opens step-by-step instructions for a screen.
@@ -68,6 +68,8 @@ export default function HelpGuide({ guide, defaultLang = "en", isAdmin = false }
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
+        // Above our Modal (1400), which MUI's default popover layer (1300) sits under.
+        sx={{ zIndex: zIndex.popover }}
         slotProps={{
           paper: {
             "data-testid": "help-guide-popover",

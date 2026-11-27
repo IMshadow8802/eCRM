@@ -5,8 +5,9 @@ import { useTheme } from "@mui/material/styles";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Undo2, UserMinus, UserPlus } from "lucide-react";
 
-import { Button, Checkbox, Chip, Switch, TextInput } from "../../../components/ui";
-import { CALLING_ENDPOINTS, call } from "../../../api/callingQueries";
+import { Button, Checkbox, Chip, IconButton, Switch, TextInput } from "../../../components/ui";
+import { CALLING_ENDPOINTS, call, refreshCalling } from "../../../api/callingQueries";
+import Tip from "./Tip";
 import GiveModal from "./GiveModal";
 import { ActionDialog } from "./ContactsTab";
 
@@ -21,7 +22,7 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
   const [remove, setRemove] = useState(null);
   const [holds, setHolds] = useState({});
   const [error, setError] = useState("");
-  const refresh = () => qc.invalidateQueries({ queryKey: ["calling-list"] });
+  const refresh = () => refreshCalling(qc);
 
   const saveCaller = async (c, over) => {
     setError("");
@@ -45,17 +46,36 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
         <Box sx={{ flex: 1, fontSize: "calc(13rem / 15)" }}>
           <b>{`${callers.length} callers`}</b>{` · list holds ${list.HoldSize} each · ${num(list.Held)} with callers now`}
         </Box>
-        {canEdit && <Button size="sm" variant="tonal" leftIcon={<UserPlus size={14} />} onClick={() => setGive("add")} data-testid="add-caller-btn">Add caller</Button>}
+        {canEdit && (
+          <Tip title="Put a person on this list. With automatic top-up on, they get a batch by themselves.">
+            <Button size="sm" variant="tonal" leftIcon={<UserPlus size={14} />} onClick={() => setGive("add")} data-testid="add-caller-btn">Add caller</Button>
+          </Tip>
+        )}
       </Box>
       {error && <Box role="alert" sx={{ px: 2, pb: 1, color: p.error.main, fontSize: "calc(13rem / 15)" }} data-testid="callers-tab-error">{error}</Box>}
       {!callers.length ? (
         <Box sx={{ p: 2, color: p.text.secondary, fontSize: "calc(13rem / 15)" }}>Nobody works this list yet. Give contacts to someone, or add a caller for automatic hand-out.</Box>
       ) : (
         <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", "& th": { ...cell, color: p.text.secondary, fontWeight: 600 }, "& td": cell }}>
-          <thead><tr><th>Caller</th><th>Holds at a time</th><th>Holding now</th><th>Callbacks</th><th>Called today</th><th>Turned lead</th><th>Paused</th>{canEdit && <th />}</tr></thead>
+          <thead><tr>{canEdit && <th aria-label="Actions" />}<th>Caller</th><th>Holds at a time</th><th>Holding now</th><th>Callbacks</th><th>Called today</th><th>Turned lead</th><th>Paused</th></tr></thead>
           <tbody>
             {callers.map((c) => (
               <tr key={c.UserId} data-testid={`caller-row-${c.UserId}`}>
+                {canEdit && (
+                  <td>
+                    <Box sx={{ display: "flex", gap: 0.5 }}>
+                      <Tip title={`Give ${c.FullName} more contacts now`}>
+                        <IconButton size="sm" tone="primary" aria-label={`Give ${c.FullName} contacts`} onClick={() => setGive(c)} data-testid={`give-caller-${c.UserId}`}><Plus size={16} /></IconButton>
+                      </Tip>
+                      <Tip title={`Pull back everything ${c.FullName} holds to the pool`}>
+                        <IconButton size="sm" tone="warning" aria-label={`Pull back ${c.FullName}'s contacts`} onClick={() => { setWithCallbacks(false); setRecall(c); }} data-testid={`recall-${c.UserId}`}><Undo2 size={16} /></IconButton>
+                      </Tip>
+                      <Tip title={`Take ${c.FullName} off this list. What they hold goes back to the pool.`}>
+                        <IconButton size="sm" tone="error" aria-label={`Remove ${c.FullName}`} onClick={() => setRemove(c)} data-testid={`remove-${c.UserId}`}><UserMinus size={16} /></IconButton>
+                      </Tip>
+                    </Box>
+                  </td>
+                )}
                 <td><Box sx={{ display: "flex", alignItems: "center", gap: 1, fontWeight: 600 }}>{c.FullName}{c.IsPaused ? <Chip size="sm" label="Paused" /> : null}</Box></td>
                 <td>
                   {canEdit ? (
@@ -71,18 +91,11 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
                 <td>{num(c.CalledToday)}</td>
                 <td>{num(c.Leads)}</td>
                 <td>
-                  <Switch size="sm" checked={Boolean(c.IsPaused)} disabled={!canEdit} onChange={() => saveCaller(c, { IsPaused: !c.IsPaused })}
-                    aria-label={`Pause ${c.FullName}`} data-testid={`pause-${c.UserId}`} />
+                  <Tip title={c.IsPaused ? `Start handing out to ${c.FullName} again` : `Stop handing out to ${c.FullName}. They keep what they hold.`}>
+                    <Switch size="sm" checked={Boolean(c.IsPaused)} disabled={!canEdit} onChange={() => saveCaller(c, { IsPaused: !c.IsPaused })}
+                      aria-label={`Pause ${c.FullName}`} data-testid={`pause-${c.UserId}`} />
+                  </Tip>
                 </td>
-                {canEdit && (
-                  <td>
-                    <Box sx={{ display: "flex", gap: 0.5, justifyContent: "flex-end" }}>
-                      <Button size="sm" variant="tonal" leftIcon={<Plus size={14} />} onClick={() => setGive(c)} data-testid={`give-caller-${c.UserId}`}>Give</Button>
-                      <Button size="sm" variant="ghost" leftIcon={<Undo2 size={14} />} onClick={() => { setWithCallbacks(false); setRecall(c); }} data-testid={`recall-${c.UserId}`}>Pull back all</Button>
-                      <Button size="sm" variant="ghost" leftIcon={<UserMinus size={14} />} onClick={() => setRemove(c)} data-testid={`remove-${c.UserId}`}>Remove</Button>
-                    </Box>
-                  </td>
-                )}
               </tr>
             ))}
           </tbody>
@@ -91,7 +104,7 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
 
       {give && <GiveModal open list={list} user={give === "add" ? null : give} addCaller={give === "add"} onClose={() => setGive(null)} onDone={refresh} />}
       {recall && (
-        <ActionDialog open title={`Pull back ${recall.FullName}'s contacts?`} confirmText="Pull back" onClose={() => setRecall(null)} onDone={refresh}
+        <ActionDialog open title={`Pull back ${recall.FullName}'s contacts?`} confirmText="Pull back" confirmTip="Send them back to the pool now." onClose={() => setRecall(null)} onDone={refresh}
           message={`${num(recall.Holding)} contacts they hold go back to the pool.`}
           action={() => call(CALLING_ENDPOINTS.recall, { CallListId: list.Id, FromUserId: recall.UserId, IncludeCallbacks: withCallbacks })}>
           <Box sx={{ mt: 1.5 }}>
@@ -100,7 +113,7 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
         </ActionDialog>
       )}
       {remove && (
-        <ActionDialog open title={`Remove ${remove.FullName} from this list?`} confirmText="Remove" onClose={() => setRemove(null)} onDone={refresh}
+        <ActionDialog open title={`Remove ${remove.FullName} from this list?`} confirmText="Remove" confirmTip="Take them off the list now." onClose={() => setRemove(null)} onDone={refresh}
           message={`${num(Number(remove.Holding ?? 0) + Number(remove.Callbacks ?? 0))} contacts they hold, callbacks included, go back to the pool.`}
           action={() => call(CALLING_ENDPOINTS.saveCallers, { CallListId: list.Id, Callers: [{ UserId: remove.UserId, Remove: true }] })} />
       )}

@@ -13,6 +13,7 @@ import { Users } from "lucide-react";
 
 import { AssigneePicker, Button, Modal, TextInput } from "../../../components/ui";
 import { CALLING_ENDPOINTS, call } from "../../../api/callingQueries";
+import Tip from "./Tip";
 
 export default function GiveModal({ open, onClose, onDone, list, user = null, contactIds = null, moveCallbacks = false, addCaller = false }) {
   const p = useTheme().tokens;
@@ -59,7 +60,9 @@ export default function GiveModal({ open, onClose, onDone, list, user = null, co
         {result ? <Button onClick={onClose} data-testid="give-done">Done</Button> : (
           <>
             <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button onClick={submit} disabled={!ready} loading={busy} data-testid="give-submit">{addCaller ? "Add caller" : "Give"}</Button>
+            <Tip title={addCaller ? "Put this person on the list. With automatic top-up on, batches reach them by themselves." : "Hand the contacts over now. They show on the caller's phone straight away."}>
+              <Button onClick={submit} disabled={!ready} loading={busy} data-testid="give-submit">{addCaller ? "Add caller" : "Give"}</Button>
+            </Tip>
           </>
         )}
       </Modal.Footer>

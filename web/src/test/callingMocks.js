@@ -2,6 +2,10 @@
 // last body posted to that endpoint, `cap.calls.<name>` every one. `fail.<name>` =
 // a refusal message (or { message, status } / a function of the body returning one).
 import { http, HttpResponse } from "msw";
+import { vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+
+import { CALLING_QUERY_KEYS } from "../api/callingQueries";
 
 import { server } from "./mocks/server";
 import { json, refuse } from "./supportMocks";
@@ -72,6 +76,7 @@ export function mockCallingEndpoints({
   c("saveCallers", () => ({ ResponseCode: 200, ResponseMess: "Callers saved" }));
   c("importContacts", (b) => ({ counts: { ...counts, ResponseCode: 200 }, skipped: typeof skipped === "function" ? skipped(b) : skipped }));
   c("addContact", () => ({ counts: { ...counts, Added: 1 }, skipped: [] }));
+  c("editContact", (b) => HttpResponse.json({ success: true, message: "Contact updated", responseCode: 200, data: { Id: b.ContactId } }));
   c("fetchContacts", () => ({ contacts, pagination: page(contacts) }));
   c("contactHistory", () => history);
   c("assign", (b) => HttpResponse.json({ success: true, message: assignMessage, responseCode: 200,
@@ -89,3 +94,22 @@ export function mockCallingEndpoints({
   route("/api/reports/salesRows", "reportRows", () => reportRows);
   return cap;
 }
+
+/**
+ * Watches QueryClient.invalidateQueries. `all()` = every calling query family was refreshed
+ * (lists, one list, its figures, contacts, contact history, do-not-call): no manual refresh, ever.
+ */
+export function spyRefresh() {
+  const spy = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+  return {
+    all: () => {
+      const keys = spy.mock.calls.map(([f]) => f?.queryKey?.[0]);
+      return CALLING_QUERY_KEYS.every(([k]) => keys.includes(k));
+    },
+    clear: () => spy.mockClear(),
+    restore: () => spy.mockRestore(),
+  };
+}
+
+/** The sentence a button's tooltip will show (Tip puts it on the wrapping span until hovered). */
+export const tipOf = (el) => el.closest("span[title]")?.getAttribute("title");

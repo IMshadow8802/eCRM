@@ -1,14 +1,15 @@
 // src/pages/Sales/CallingLists/ContactHistoryDrawer.jsx — one contact's calls, newest first.
 import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 
-import { Chip, Drawer, IconButton } from "../../../components/ui";
+import { Button, Chip, Drawer, IconButton } from "../../../components/ui";
 import { useApiQuery } from "../../../hooks/useApiQuery";
 import { CALLING_ENDPOINTS, CALL_RESULT, CLOSE_REASON, CONTACT_STATUS } from "../../../api/callingQueries";
 import { formatDateTime } from "../../../utils/format";
+import Tip from "./Tip";
 
-export default function ContactHistoryDrawer({ contactId, onClose }) {
+export default function ContactHistoryDrawer({ contactId, onClose, onEdit }) {
   const p = useTheme().tokens;
   const { data, isLoading, error } = useApiQuery({
     queryKey: ["calling-contact", contactId], endpoint: CALLING_ENDPOINTS.contactHistory, params: { ContactId: contactId },
@@ -37,6 +38,13 @@ export default function ContactHistoryDrawer({ contactId, onClose }) {
           </Box>
           <IconButton size="sm" variant="ghost" aria-label="Close" onClick={onClose}><X size={16} /></IconButton>
         </Box>
+        {c && onEdit && c.Status !== "lead" && (
+          <Box>
+            <Tip title="Fix this contact's name, number or details">
+              <Button size="sm" variant="tonal" leftIcon={<Pencil size={14} />} onClick={() => onEdit({ ...c, Id: c.Id ?? contactId })} data-testid="drawer-edit">Edit contact</Button>
+            </Tip>
+          </Box>
+        )}
         {error && <Box role="alert" sx={{ color: p.error.main, fontSize: "calc(13rem / 15)" }}>{error.response?.data?.message || "Contact not found"}</Box>}
         {facts.length > 0 && (
           <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "calc(4rem / 15) calc(12rem / 15)", m: 0, fontSize: "calc(13rem / 15)" }}>

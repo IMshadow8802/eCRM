@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import ListFormModal, { skippedCsv } from "./ListFormModal";
 import useAuthStore from "../../../stores/useAuthStore";
 import renderWithProviders from "../../../test/renderWithProviders";
-import { listRow, mockCallingEndpoints } from "../../../test/callingMocks";
+import { listRow, mockCallingEndpoints, spyRefresh, tipOf } from "../../../test/callingMocks";
 
 const mockRead = vi.fn();
 vi.mock("./sheetParse", async () => ({ ...(await vi.importActual("./sheetParse")), readSheet: (...a) => mockRead(...a) }));
@@ -232,6 +232,73 @@ describe("ListFormModal", () => {
       await user.click(screen.getByTestId("callers-save"));
       expect(onClose).toHaveBeenCalled();
       expect(cap.assign).toBeUndefined();
+    });
+  });
+
+  describe("a sheet with no heading row", () => {
+    let inv;
+    beforeEach(() => { inv = spyRefresh(); });
+    afterEach(() => inv.restore());
+    // The real case: customer #1's name became the "Name" heading and 26,650 contacts came in nameless.
+    const NO_HEADER = {
+      headers: ["Mrs. HARJEET KAUR", "9810823710", "New Delhi"], first: ["Mrs. HARJEET KAUR", "9810823710", "New Delhi"],
+      rows: [["Ramesh Kumar", "9825012345", "Noida"], ["Sunita Bakshi", "9898011111", "Agra"]],
+    };
+
+    it("says the first row looks like a contact, imports it as one, and guesses Mobile and Name from the cells", async () => {
+      const cap = mockCallingEndpoints();
+      mockRead.mockResolvedValue(NO_HEADER);
+      renderWithProviders(<ListFormModal open onClose={() => {}} list={listRow()} />);
+      const user = userEvent.setup();
+      pickFile();
+      expect(await screen.findByTestId("no-header")).toHaveTextContent("Your first row looks like a contact, not column headings.");
+      expect(screen.getByTestId("first-row-data")).toBeChecked();
+      expect(screen.getByTestId("map-col-0")).toHaveTextContent("Column 1");
+      expect(screen.getByTestId("map-1-input")).toHaveValue("Mobile");
+      expect(screen.getByTestId("map-0-input")).toHaveValue("Name");
+      expect(screen.getByText(/3 rows · 3 columns/)).toBeInTheDocument();
+      // No heading row: the first contact is the sheet's row 1.
+      expect(within(screen.getByTestId("preview-row-1")).getAllByRole("cell")[0]).toHaveTextContent("1");
+      expect(within(screen.getByTestId("preview-row-1")).getByText("Mrs. HARJEET KAUR")).toBeInTheDocument();
+      expect(tipOf(screen.getByTestId("preview-btn"))).toMatch(/^Check the sheet without adding anything/);
+      await user.click(screen.getByTestId("preview-btn"));
+      await waitFor(() => expect(cap.importContacts?.rows).toHaveLength(3));
+      expect(cap.importContacts.rows[0]).toMatchObject({ RowNo: 1, Name: "Mrs. HARJEET KAUR", Mobile: "9810823710" });
+      expect(tipOf(await screen.findByTestId("import-btn"))).toMatch(/^Add the new contacts/);
+    });
+
+    it("switched off, the first row is headings again and the columns are guessed from them", async () => {
+      mockCallingEndpoints();
+      mockRead.mockResolvedValue(NO_HEADER);
+      renderWithProviders(<ListFormModal open onClose={() => {}} list={listRow()} />);
+      pickFile();
+      fireEvent.click(await screen.findByTestId("first-row-data"));
+      expect(screen.getByTestId("first-row-data")).not.toBeChecked();
+      expect(screen.getByTestId("map-col-0")).toHaveTextContent("Mrs. HARJEET KAUR");
+      expect(screen.getByText(/2 rows · 3 columns/)).toBeInTheDocument();
+      expect(screen.getByTestId("no-mobile")).toBeInTheDocument();
+    });
+
+    it("a sheet with headings shows no notice; closing refreshes every calling screen", async () => {
+      mockCallingEndpoints();
+      mockRead.mockResolvedValue({ headers: ["Name", "Mobile"], first: ["Name", "Mobile"], rows: [["A", "9825012345"]] });
+      const onClose = vi.fn();
+      renderWithProviders(<ListFormModal open onClose={onClose} list={listRow()} />);
+      const user = userEvent.setup();
+      pickFile();
+      expect(await screen.findByTestId("map-1-input")).toHaveValue("Mobile");
+      expect(screen.queryByTestId("no-header")).toBeNull();
+      await user.click(screen.getByTestId("modal-close"));
+      expect(onClose).toHaveBeenCalled();
+      expect(inv.all()).toBe(true);
+    });
+
+    it("the ? in the header explains the sheet format", async () => {
+      mockCallingEndpoints();
+      renderWithProviders(<ListFormModal open onClose={() => {}} list={listRow()} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByTestId("help-guide-button"));
+      expect(await screen.findByTestId("help-guide-popover")).toHaveTextContent("Keep a heading row at the top.");
     });
   });
 });

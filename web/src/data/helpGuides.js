@@ -38,18 +38,190 @@ export const HELP_GUIDES = {
   callingLists: {
     titleHi: "Calling lists कैसे चलाएँ",
     titleEn: "How to run calling lists",
-    steps: [
+    sections: [
       {
-        hi: "New list से खरीदी गई sheet (.xlsx या .csv) डालें। बताएँ कि कौन सा column mobile नंबर है; Preview बताता है कितने नए जुड़ेंगे और कितने पहले से lead, customer या do-not-call हैं।",
-        en: "Use New list to upload a bought sheet (.xlsx or .csv). Say which column is the mobile number; Preview shows how many are new and how many are already a lead, a customer or do-not-call.",
+        headingHi: "यह पेज किसलिए है",
+        headingEn: "What this page is for",
+        steps: [
+          { hi: "हर खरीदी गई sheet की एक line। Contacts callers को थोड़े-थोड़े करके मिलते हैं; सिर्फ़ 'Interested' वाला contact ही lead बनता है।", en: "One line per bought sheet. Callers get its contacts a few at a time; a contact becomes a lead only when they say Interested." },
+          { hi: "Callers सिर्फ़ phone app पर, Calling में काम करते हैं और सिर्फ़ वही नंबर देखते हैं जो अभी उनके पास हैं। यह पेज manager के लिए है।", en: "Callers work only on the phone app, under Calling, and see only the numbers they hold right now. This page is for managers." },
+          { hi: "किसी line पर क्लिक करें: list का पेज खुलता है (Overview, Contacts, Callers, Settings)।", en: "Click a line to open the list's page (Overview, Contacts, Callers, Settings)." },
+        ],
       },
       {
-        hi: "Callers चुनें: किसी को अभी N contacts दें, या Automatic चालू करें ताकि हर caller के पास एक बार में N रहें और batch खत्म होते ही अगला आ जाए।",
-        en: "Pick callers: give someone N contacts now, or switch on Automatic so each caller holds N at a time and gets the next batch when they finish.",
+        headingHi: "बटन और कॉलम",
+        headingEn: "Buttons and columns",
+        steps: [
+          { hi: "New list: sheet डालें, फिर चुनें कौन call करेगा। Status से lists छाँटें।", en: "New list: upload a sheet, then choose who calls. Status filters the lists." },
+          { hi: "In pool = अभी किसी के पास नहीं। With callers = callers के पास। Callbacks = बुक किए call back। Closed = बंद (not interested, wrong number, कोई जवाब नहीं…)। Turned lead = lead बन गए।", en: "In pool = with nobody yet. With callers = held by callers. Callbacks = booked call-backs. Closed = finished (not interested, wrong number, no response…). Turned lead = became leads." },
+          { hi: "पहले कॉलम के बटन: Pause (पीला) नया बाँटना रोकता है, Resume फिर शुरू करता है; Archive (लाल) list खत्म करता है। हर बटन पर माउस रखें, वह बताता है क्या होगा।", en: "Buttons in the first column: Pause (amber) stops handing out, Resume starts it again; Archive (red) ends the list. Hover any button to see what it does." },
+          { hi: "'Contacts used up' = बाँटने को कुछ नहीं बचा; नई sheet डालें।", en: "'Contacts used up' means nothing is left to hand out: time for a new sheet." },
+        ],
       },
       {
-        hi: "Caller phone app पर Calling में नंबर लगाकर result चुनते हैं। सिर्फ़ 'Interested' contact ही lead बनता है। List खोलकर pool, callers और नतीजे देखें; रिपोर्ट Reports → Calling में है।",
-        en: "Callers ring from Calling on the phone app and tap a result. Only an 'Interested' contact becomes a lead. Open a list to see its pool, callers and results; the report is under Reports → Calling.",
+        headingHi: "आम काम",
+        headingEn: "Common cases",
+        steps: [
+          { hi: "Pause या Archive? Pause में contacts callers के पास रहते हैं और वे call कर सकते हैं, बस नए नहीं मिलते; Resume से फिर शुरू। Archive में callers के पास के contacts pool में लौट जाते हैं और कुछ नहीं बँटता; आँकड़े reports में रहते हैं।", en: "Pause or Archive? Pause keeps contacts with callers (they can still call them) and stops new hand-outs; Resume restarts. Archive returns what callers hold to the pool and hands out nothing more; the figures stay in reports." },
+          { hi: "गलत sheet डाल दी? अगर अभी किसी ने call नहीं किया तो list खोलकर Delete list (सिर्फ़ admin)। Call हो चुके हों तो Archive करें।", en: "Uploaded the wrong sheet? If nobody has called yet, open the list and Delete list (admins only). Once calls are made, Archive it." },
+          { hi: "Calling hours (default सुबह 9 से रात 9) के बाहर कुछ नहीं बँटता।", en: "Outside calling hours (default 9am to 9pm) nothing is handed out." },
+          { hi: "रिपोर्ट Reports → Calling में है।", en: "The report is under Reports → Calling." },
+        ],
+      },
+    ],
+  },
+  callingListOverview: {
+    titleHi: "Overview कैसे पढ़ें",
+    titleEn: "How to read the Overview",
+    sections: [
+      {
+        headingHi: "क्या दिखता है",
+        headingEn: "What you see",
+        steps: [
+          { hi: "'What came out of it': Contacts → Called → Reached → Turned lead → Won। हर % ऊपर वाले step का है। Reached = interested + not interested + call back + do not call।", en: "'What came out of it': Contacts → Called → Reached → Turned lead → Won. Each % is of the step above. Reached = interested + not interested + call back + do not call." },
+          { hi: "'See every call' इस list की हर call खोलता है। आँकड़ों के लिए Sales reports की access चाहिए।", en: "'See every call' opens every call on this list. The figures need Sales reports access." },
+          { hi: "Money (सिर्फ़ admin): लागत, प्रति lead लागत, जीती रकम, और ₹1 पर कितना वापस आया।", en: "Money (admins only): cost, cost per lead, won value, and what came back per ₹1 spent." },
+          { hi: "Today: आज हर caller की calls, leads, और अभी उसके पास कितने। Pool: list का हर contact अभी कहाँ है।", en: "Today: each caller's calls, leads and how many they hold now. Pool: where every contact of the list is right now." },
+        ],
+      },
+      {
+        headingHi: "ऊपर के बटन",
+        headingEn: "Top bar buttons",
+        steps: [
+          { hi: "Add contacts: इसी list में एक और sheet; जो नंबर पहले से हैं वे छूट जाते हैं।", en: "Add contacts: another sheet into this list; numbers already in it are skipped." },
+          { hi: "Pause / Resume: नया बाँटना रोकें या फिर शुरू करें। जो callers के पास है, वह उनके पास रहता है।", en: "Pause / Resume: stop or restart handing out. What callers hold stays with them." },
+          { hi: "Archive: list खत्म; callers के पास के contacts pool में लौटते हैं, आँकड़े रहते हैं। Delete list (सिर्फ़ admin): तभी जब किसी ने call नहीं किया।", en: "Archive: ends the list; what callers hold goes back to the pool, figures stay. Delete list (admins only): only before anyone has called." },
+          { hi: "Give out: pool से किसी एक व्यक्ति को अभी N contacts दें।", en: "Give out: give one person N contacts from the pool now." },
+        ],
+      },
+    ],
+  },
+  callingListContacts: {
+    titleHi: "Contacts tab कैसे इस्तेमाल करें",
+    titleEn: "How to use the Contacts tab",
+    sections: [
+      {
+        headingHi: "क्या दिखता है",
+        headingEn: "What you see",
+        steps: [
+          { hi: "इस list का हर contact: नाम, mobile, status (In pool, With caller, Callback, Lead, Closed), किसके पास, कितनी बार try हुआ, आखिरी result।", en: "Every contact on this list: name, mobile, status (In pool, With caller, Callback, Lead, Closed), who holds it, tries, last result." },
+          { hi: "ऊपर के filters: status, caller, आखिरी result, 'Held over 2 days' (2 दिन से पड़े) और 'Missed callbacks' (छूटे call back)।", en: "Filters at the top: status, caller, last result, 'Held over 2 days' and 'Missed callbacks'." },
+          { hi: "पहले कॉलम में: पेंसिल (Edit) contact ठीक करता है; घड़ी (Call history) हर call दिखाती है। Line पर क्लिक भी history खोलता है।", en: "First column: the pencil (Edit) fixes a contact; the clock (Call history) shows every call. Clicking a line opens the history too." },
+        ],
+      },
+      {
+        headingHi: "बटन",
+        headingEn: "Buttons",
+        steps: [
+          { hi: "Add contact: एक contact हाथ से जोड़ें।", en: "Add contact: type in one contact by hand." },
+          { hi: "Lines पर tick करें (एक बार में 500 तक), फिर: Give to… किसी को दें; Pull back callers से वापस pool में; Recycle बंद हुए (no response, not interested) फिर pool में, tries शून्य; Remove हमेशा के लिए बंद।", en: "Tick lines (up to 500 at once), then: Give to… hands them to someone; Pull back takes them from callers to the pool; Recycle puts closed ones (no response, not interested) back with tries reset; Remove closes them for good." },
+          { hi: "Lead बन चुका contact यहाँ edit नहीं होता; उसे Leads में बदलें।", en: "A contact that became a lead is not edited here; change it in Leads." },
+        ],
+      },
+      {
+        headingHi: "आम काम",
+        headingEn: "Common cases",
+        steps: [
+          { hi: "गलत नंबर: Edit से सही नंबर डालें। या caller call पर 'Wrong number' चुने, contact बंद हो जाता है।", en: "Wrong number: put the right one in with Edit. Or the caller picks 'Wrong number' on the call and the contact closes." },
+          { hi: "कोई contacts पर बैठा है: 'Held over 2 days' चुनें, tick करें, Pull back या Give to…।", en: "Someone is sitting on contacts: pick 'Held over 2 days', tick them, then Pull back or Give to…." },
+          { hi: "यहाँ से export नहीं होता: खरीदा डेटा CRM से बाहर नहीं जाता।", en: "There is no export here: bought data does not leave the CRM." },
+        ],
+      },
+    ],
+  },
+  callingListCallers: {
+    titleHi: "Callers tab कैसे इस्तेमाल करें",
+    titleEn: "How to use the Callers tab",
+    sections: [
+      {
+        headingHi: "क्या दिखता है",
+        headingEn: "What you see",
+        steps: [
+          { hi: "इस list पर काम करने वाला हर व्यक्ति: एक बार में कितने रखता है, अभी कितने हैं, callbacks, आज की calls, कितने lead बने, Paused।", en: "Everyone working this list: how many they hold at a time, how many now, callbacks, calls today, leads, Paused." },
+          { hi: "पहले कॉलम के बटन: + (नीला) अभी और दें; ↺ (पीला) उसके पास का सब pool में वापस; − (लाल) list से हटाएँ। माउस रखें तो बटन बताता है क्या होगा।", en: "First column: + (blue) gives more now; ↺ (amber) pulls back everything they hold; − (red) takes them off the list. Hover a button to see what it does." },
+          { hi: "'Holds at a time' में किसी एक caller का अलग batch लिखें; खाली = list वाला। Paused चालू = उसे नए नहीं मिलते, जो है वह रहता है।", en: "'Holds at a time' sets one caller's own batch; empty = the list's. Paused on = no new ones for them; they keep what they hold." },
+          { hi: "Add caller: किसी को list पर डालें। Automatic top-up चालू हो तो उसे batch अपने आप मिलता है।", en: "Add caller: puts a person on the list. With automatic top-up on, batches reach them by themselves." },
+        ],
+      },
+      {
+        headingHi: "आम काम",
+        headingEn: "Common cases",
+        steps: [
+          { hi: "Caller का batch खत्म: Manual list में + (Give) से और दें। Automatic में, उस list का batch 0 होते ही calling hours में अगला अपने आप आता है।", en: "A caller finished their batch: on a manual list, give more with + (Give). On automatic, the next batch arrives by itself once their batch for that list hits 0, during calling hours." },
+          { hi: "कोई छुट्टी पर है: ↺ Pull back all (चाहें तो callbacks भी), या − Remove। उनके contacts pool में लौटकर दूसरों को मिलते हैं।", en: "Someone is on leave: ↺ Pull back all (callbacks too, if you tick it), or − Remove. Their contacts go back to the pool for others." },
+          { hi: "Calling hours (default सुबह 9 से रात 9) के बाहर कुछ नहीं बँटता। Callers phone पर सिर्फ़ अपने पास वाले नंबर देखते हैं।", en: "Outside calling hours (default 9am to 9pm) nothing is handed out. On the phone, callers see only what they hold." },
+        ],
+      },
+    ],
+  },
+  callingListSettings: {
+    titleHi: "Settings कैसे भरें",
+    titleEn: "How to fill in Settings",
+    sections: [
+      {
+        headingHi: "Details",
+        headingEn: "Details",
+        steps: [
+          { hi: "List का नाम, कहाँ से खरीदी, कब, लागत (सिर्फ़ admin), product। Script phone पर caller को दिखती है।", en: "List name, who sold it, when, cost (admins only), product. The script is shown to the caller on the phone." },
+        ],
+      },
+      {
+        headingHi: "Handing out",
+        headingEn: "Handing out",
+        steps: [
+          { hi: "Automatic top-up चालू: caller का इस list का batch 0 होते ही अगला batch अपने आप आता है (calling hours में)। बंद: आप Give से देते हैं।", en: "Automatic top-up on: when a caller's batch for this list hits 0, the next one arrives by itself (during calling hours). Off: you hand out with Give." },
+          { hi: "Each caller holds: एक batch में कितने। 10–20 ठीक है। 50 से ज़्यादा रखने पर पहले खोलने वाले callers list का बड़ा हिस्सा ले लेते हैं।", en: "Each caller holds: how many in one batch. 10–20 is usual. Over 50, the first callers to open Calling can take most of the list." },
+          { hi: "Tries per contact: इतनी बार जवाब न मिले तो 'no response' से बंद। Gap between tries: दो tries के बीच कितने घंटे।", en: "Tries per contact: after this many tries with no answer, it closes as no response. Gap between tries: hours between two tries." },
+          { hi: "बदलाव Save changes दबाने पर लागू होते हैं। Pause, Archive और Delete list ऊपर की पट्टी में हैं।", en: "Changes apply when you press Save changes. Pause, Archive and Delete list are in the top bar." },
+        ],
+      },
+    ],
+  },
+  callingListUpload: {
+    titleHi: "Sheet कैसे डालें",
+    titleEn: "How to upload a sheet",
+    sections: [
+      {
+        headingHi: "Sheet",
+        headingEn: "The sheet",
+        steps: [
+          { hi: ".xlsx या .csv, 50,000 rows तक, कोई भी layout। सिर्फ़ Mobile ज़रूरी है। पहली row में कॉलम के नाम (heading) रखें।", en: ".xlsx or .csv, up to 50,000 rows, any layout. Only Mobile is required. Keep a heading row at the top." },
+          { hi: "Heading row नहीं है? पहली row contact जैसी दिखे तो हम बताते हैं; 'First row is a contact' चालू रखें, कॉलम Column 1, Column 2… कहलाएँगे।", en: "No heading row? If the first row looks like a contact we say so; keep 'First row is a contact' on and the columns are called Column 1, Column 2, …." },
+          { hi: "हर कॉलम के नीचे चुनें उसमें क्या है (Name, Mobile, City…)। बाकी 'Keep as extra' बनकर caller को दिखते हैं।", en: "Under each column, choose what is in it (Name, Mobile, City…). Anything else is kept as extra lines for the caller." },
+        ],
+      },
+      {
+        headingHi: "Preview और Import",
+        headingEn: "Preview and Import",
+        steps: [
+          { hi: "Preview कुछ नहीं जोड़ता: बताता है कितने जुड़ेंगे और कितने छूटेंगे — sheet में दोहराए, गलत नंबर, पहले से pool में, lead, customer या do-not-call।", en: "Preview adds nothing: it shows how many will be added and how many are skipped — repeated in the sheet, bad number, already in the pool, a lead, a customer or do-not-call." },
+          { hi: "'Download skipped rows' छूटे rows कारण के साथ देता है, बेचने वाले को भेजने के लिए।", en: "'Download skipped rows' gives the skipped rows with the reason, to send back to the seller." },
+          { hi: "Import नए contacts जोड़ता है। बीच में रुके तो फिर Import दबाएँ; कुछ दो बार नहीं जुड़ता।", en: "Import adds the new contacts. If it stops halfway, press Import again; nothing is added twice." },
+          { hi: "आखिर में Callers: किसी को अभी N दें, या Automatic चालू करें ताकि हर caller के पास batch रहे (10–20 ठीक है)।", en: "Last, Callers: give someone N now, or switch on Automatic so each caller holds a batch (10–20 is usual)." },
+        ],
+      },
+    ],
+  },
+  doNotCall: {
+    titleHi: "Do not call list कैसे इस्तेमाल करें",
+    titleEn: "How to use the Do not call list",
+    sections: [
+      {
+        headingHi: "क्या दिखता है",
+        headingEn: "What you see",
+        steps: [
+          { hi: "कंपनी की अपनी list। 'Do not call' नंबर कभी नहीं बँटता; 'Call with caution' बँटता है पर caller को चेतावनी दिखती है।", en: "The company's own list. A 'Do not call' number is never handed out; a 'Call with caution' one is, with a warning for the caller." },
+          { hi: "Where it appears: वह नंबर किस lead, customer या calling list में है। Live = अभी लगे mark, History = हटाए गए भी।", en: "Where it appears: the lead, customer or calling list with that number. Live = marks in force, History = cleared ones too." },
+        ],
+      },
+      {
+        headingHi: "बटन",
+        headingEn: "Buttons",
+        steps: [
+          { hi: "Add number: नंबर पर mark लगाएँ, कारण के साथ। Do-not-call लगाते ही वह नंबर हर list में बंद हो जाता है।", en: "Add number: mark a number, with a note. A do-not-call mark closes that number in every list at once." },
+          { hi: "Caller भी call पर 'Do not call' चुनकर mark लगा सकता है।", en: "A caller can also mark it by picking 'Do not call' on the call." },
+          { hi: "पहले कॉलम का ✕ (सिर्फ़ Owner/Admin): mark हटाएँ, कारण लिखकर। नंबर फिर बँट सकता है; बंद हुआ contact अपने आप नहीं खुलता — उसे list में Recycle करें।", en: "The ✕ in the first column (Owner/Admin only): clears the mark, with a reason. The number can be handed out again; a contact closed as do-not-call does not reopen — Recycle it on its list." },
+        ],
       },
     ],
   },

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
@@ -6,7 +6,7 @@ import { Route, Routes } from "react-router-dom";
 import ListDetail from "./ListDetail";
 import useAuthStore from "../../../stores/useAuthStore";
 import renderWithProviders from "../../../test/renderWithProviders";
-import { callerRow, listRow, mockCallingEndpoints } from "../../../test/callingMocks";
+import { callerRow, listRow, mockCallingEndpoints, spyRefresh, tipOf } from "../../../test/callingMocks";
 
 const mockNavigate = vi.fn();
 vi.mock("react-router-dom", async () => ({ ...(await vi.importActual("react-router-dom")), useNavigate: () => mockNavigate }));
@@ -21,8 +21,12 @@ const open = (path = "/sales/calling-lists/5") => renderWithProviders(
   <Routes><Route path="/sales/calling-lists/:listId" element={<ListDetail />} /></Routes>, { route: path },
 );
 
+let inv;
+const refreshedAll = () => inv.all();
+
 describe("ListDetail", () => {
-  beforeEach(() => { mockNavigate.mockReset(); as(ADMIN); });
+  beforeEach(() => { mockNavigate.mockReset(); as(ADMIN); inv = spyRefresh(); });
+  afterEach(() => inv.restore());
 
   it("Overview: reads the list's report line any time and draws the funnel, today and the money", async () => {
     const cap = mockCallingEndpoints({ report: { rows: [LINE], totals: {} } });
@@ -96,18 +100,52 @@ describe("ListDetail", () => {
     await waitFor(() => expect(cap.saveList).toMatchObject({ Id: 5, MaxAttempts: 5, RetryGapHours: 6, Cost: 40000, Status: "active", BranchId: 1 }));
   });
 
-  it("Settings: archive asks first; delete surfaces the server's 409", async () => {
+  it("top bar: archive asks first, then every calling screen refreshes; delete shows the server's 409 on the page", async () => {
     const cap = mockCallingEndpoints({ fail: { deleteList: "This list has calls; archive it instead" } });
     open("/sales/calling-lists/5?tab=settings");
     const user = userEvent.setup();
-    await user.click(await screen.findByTestId("set-archive"));
-    expect(await screen.findByText("Contacts with callers go back to the pool. The figures stay in reports.")).toBeInTheDocument();
+    await user.click(await screen.findByTestId("detail-archive"));
+    expect(await screen.findByText(/Contacts with callers go back to the pool and nothing more is handed out/)).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Archive" }).at(-1));
     await waitFor(() => expect(cap.saveList?.Status).toBe("archived"));
-    await user.click(screen.getByTestId("set-delete"));
+    await waitFor(() => expect(refreshedAll()).toBe(true));
+    await user.click(screen.getByTestId("detail-delete"));
     await user.click(await screen.findByRole("button", { name: "Delete" }));
-    expect(await screen.findByTestId("settings-error")).toHaveTextContent("This list has calls; archive it instead");
+    expect(await screen.findByTestId("detail-error")).toHaveTextContent("This list has calls; archive it instead");
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("top bar: archive and delete moved out of Settings, each says what it does", async () => {
+    mockCallingEndpoints();
+    open("/sales/calling-lists/5?tab=settings");
+    await screen.findByTestId("set-HoldSize");
+    expect(screen.queryByTestId("set-archive")).toBeNull();
+    expect(screen.queryByTestId("set-delete")).toBeNull();
+    expect(tipOf(screen.getByTestId("detail-pause"))).toBe("Stop handing out from this list. Callers keep and can still call what they already hold.");
+    expect(tipOf(screen.getByTestId("detail-archive"))).toMatch(/^End this list: contacts with callers go back to the pool/);
+    expect(tipOf(screen.getByTestId("detail-delete"))).toBe("Delete this list for good. Only possible before anyone has called from it.");
+    expect(tipOf(screen.getByTestId("set-save"))).toMatch(/^Save the details/);
+  });
+
+  it("Settings: warns when each caller would hold over 50", async () => {
+    mockCallingEndpoints();
+    open("/sales/calling-lists/5?tab=settings");
+    const user = userEvent.setup();
+    const hold = await screen.findByTestId("set-HoldSize");
+    expect(screen.queryByTestId("hold-warning")).toBeNull();
+    await user.clear(hold);
+    await user.type(hold, "50");
+    expect(screen.queryByTestId("hold-warning")).toBeNull();
+    await user.type(hold, "0");
+    expect(screen.getByTestId("hold-warning")).toHaveTextContent("the first callers to open Calling can take most of the list. 10–20 is usual.");
+  });
+
+  it("the ? guide follows the tab", async () => {
+    mockCallingEndpoints();
+    open("/sales/calling-lists/5?tab=settings");
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("help-guide-button"));
+    expect(await screen.findByText("How to fill in Settings")).toBeInTheDocument();
   });
 
   it("Settings: a manager without admin sees no cost and no delete", async () => {
@@ -116,16 +154,41 @@ describe("ListDetail", () => {
     open("/sales/calling-lists/5?tab=settings");
     await screen.findByTestId("set-MaxAttempts");
     expect(screen.queryByTestId("set-Cost")).toBeNull();
-    expect(screen.queryByTestId("set-delete")).toBeNull();
+    expect(screen.queryByTestId("detail-delete")).toBeNull();
+    expect(screen.getByTestId("detail-archive")).toBeInTheDocument();
   });
 
-  it("Settings: a deleted list goes back to the lists", async () => {
+  // Regression: Delete list went back to the lists without refreshing them; the deleted list stayed until a browser refresh.
+  it("a deleted list goes back to the lists, and the lists refresh", async () => {
     mockCallingEndpoints();
-    open("/sales/calling-lists/5?tab=settings");
+    open();
     const user = userEvent.setup();
-    await user.click(await screen.findByTestId("set-delete"));
+    await user.click(await screen.findByTestId("detail-delete"));
     await user.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/sales/calling-lists"));
+    expect(refreshedAll()).toBe(true);
+  });
+
+  it("pause, Give out and Settings save refresh every calling screen; a refused pause shows on the page", async () => {
+    const cap = mockCallingEndpoints({ fail: { saveList: (b, n) => (n === 1 ? "List is locked" : null) } });
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("detail-pause"));
+    expect(await screen.findByTestId("detail-error")).toHaveTextContent("List is locked");
+    expect(refreshedAll()).toBe(true);
+    inv.clear();
+    await user.click(screen.getByTestId("detail-give"));
+    await user.click(await screen.findByTestId("give-to-input"));
+    await user.click(await screen.findByRole("option", { name: /Arjun Mehta/ }));
+    await user.type(screen.getByTestId("give-count"), "5");
+    await user.click(screen.getByTestId("give-submit"));
+    await waitFor(() => expect(cap.assign).toEqual({ CallListId: 5, Assign: [{ UserId: 20, Count: 5 }] }));
+    await waitFor(() => expect(refreshedAll()).toBe(true));
+    await user.click(screen.getByTestId("give-done"));
+    inv.clear();
+    await user.click(screen.getByTestId("detail-tabs-settings"));
+    await user.click(await screen.findByTestId("set-save"));
+    await waitFor(() => expect(refreshedAll()).toBe(true));
   });
 
   it("Turned lead is one number: the funnel, the pool and the callers agree", async () => {

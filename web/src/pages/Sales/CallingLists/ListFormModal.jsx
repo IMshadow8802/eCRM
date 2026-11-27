@@ -16,10 +16,13 @@ import FormGrid, { FormGridSpan } from "../../../components/ui/FormGrid";
 import { useApiQuery } from "../../../hooks/useApiQuery";
 import { useAssignableUsers } from "../../../hooks/useAssignableUsers";
 import { useAccess, useIsAdmin } from "../../../hooks/useAccess";
-import { CALLING_ENDPOINTS, call, listBody } from "../../../api/callingQueries";
+import { CALLING_ENDPOINTS, call, listBody, refreshCalling } from "../../../api/callingQueries";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { toCsv } from "../../Reports/reportUtils";
-import { buildRows, chunks, guessMapping, MAX_ROWS, readSheet, TARGETS } from "./sheetParse";
+import { buildRows, chunks, guessFromData, guessMapping, headerAsData, looksLikeData, MAX_ROWS, readSheet, TARGETS } from "./sheetParse";
+import Tip from "./Tip";
+import HelpGuide from "../../../components/HelpGuide";
+import { HELP_GUIDES } from "../../../data/helpGuides";
 
 const STEPS = [["details", "Details"], ["sheet", "Sheet"], ["callers", "Callers"]];
 const COUNT_LABELS = [["Added", "Will be added"], ["InPool", "Already in pool"], ["IsLead", "Already a lead"],
@@ -27,8 +30,6 @@ const COUNT_LABELS = [["Added", "Will be added"], ["InPool", "Already in pool"],
 const ZERO = Object.fromEntries(COUNT_LABELS.map(([k]) => [k, 0]));
 const GROUPS = { 1: "Your manager and team", 2: "Your office", 3: "Other offices" };
 const PREVIEW_ROWS = 10;
-// RowNo counts data rows from 1; the user sees the sheet's own row number (the header is row 1).
-const sheetRow = (rowNo) => rowNo + 1;
 
 /** The original sheet rows that were skipped, plus a Reason column — to argue with the vendor. */
 export function skippedCsv(headers, rows, skipped) {
@@ -145,7 +146,9 @@ function DetailsStep({ saved, onSaved, onCancel }) {
       </Modal.Body>
       <Modal.Footer>
         <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button onClick={handleSubmit(submit)} loading={busy} data-testid="list-next">Next: upload sheet</Button>
+        <Tip title="Save these details and go on to the sheet.">
+          <Button onClick={handleSubmit(submit)} loading={busy} data-testid="list-next">Next: upload sheet</Button>
+        </Tip>
       </Modal.Footer>
     </>
   );
@@ -153,13 +156,18 @@ function DetailsStep({ saved, onSaved, onCancel }) {
 
 function SheetStep({ list, adding, last, onBack, onDone }) {
   const p = useTheme().tokens;
-  const [sheet, setSheet] = useState(null);
+  const [raw, setRaw] = useState(null);              // the file as read: { name, headers, rows, first }
+  const [detected, setDetected] = useState(false);   // its first row looks like a contact
+  const [asData, setAsData] = useState(false);       // …and the user agrees: no heading row
   const [mapping, setMapping] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);       // { counts, skipped }
   const [imported, setImported] = useState(null);     // { at, counts, done }
 
+  const sheet = useMemo(() => (raw && asData ? { name: raw.name, ...headerAsData(raw) } : raw), [raw, asData]);
+  // RowNo counts data rows from 1; the user sees the sheet's own row number (a heading row is row 1).
+  const sheetRow = (rowNo) => rowNo + (asData ? 0 : 1);
   const built = useMemo(() => (sheet ? buildRows(sheet.rows, mapping, sheet.headers) : { rows: [], repeated: [] }), [sheet, mapping]);
   const hasMobile = mapping.includes("Mobile");
   const reasons = useMemo(() => new Map([
@@ -170,13 +178,22 @@ function SheetStep({ list, adding, last, onBack, onDone }) {
 
   const onFile = async (file) => {
     if (!file) return;
-    setError(""); setPreview(null); setImported(null); setSheet(null);
+    setError(""); setPreview(null); setImported(null); setRaw(null);
     let read;
     try { read = await readSheet(file); } catch { return setError("Could not read this file. Save it as .xlsx or .csv and try again."); }
     if (!read.rows.length) return setError("This sheet has no rows");
     if (read.rows.length > MAX_ROWS) return setError("A sheet can have at most 50,000 rows");
-    setSheet({ name: file.name, ...read });
-    setMapping(guessMapping(read.headers));
+    const looks = looksLikeData(read.first);
+    setRaw({ name: file.name, ...read });
+    setDetected(looks);
+    applyFirstRow(read, looks);
+  };
+  // Headings or a contact? Each way re-guesses the columns, and the counts start over.
+  const applyFirstRow = (file, on) => {
+    setAsData(on); setPreview(null); setImported(null);
+    if (!on) return setMapping(guessMapping(file.headers));
+    const v = headerAsData(file);
+    setMapping(guessFromData(v.rows, v.headers.length));
   };
   const remap = (j, value) => { setMapping((m) => m.map((t, i) => (i === j ? value : t))); setPreview(null); setImported(null); };
 
@@ -234,8 +251,19 @@ function SheetStep({ list, adding, last, onBack, onDone }) {
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, fontSize: "calc(13rem / 15)" }}>
               <FileSpreadsheet size={16} color={p.success.main} />
               <Box sx={{ flex: 1 }}><b>{sheet.name}</b>{` · ${sheet.rows.length.toLocaleString("en-IN")} rows · ${sheet.headers.length} columns`}</Box>
-              {!done && <Button size="sm" variant="ghost" onClick={() => { setSheet(null); setPreview(null); setImported(null); }}>Change file</Button>}
+              {!done && (
+                <Tip title="Pick a different file. Nothing has been added yet.">
+                  <Button size="sm" variant="ghost" onClick={() => { setRaw(null); setPreview(null); setImported(null); }}>Change file</Button>
+                </Tip>
+              )}
             </Box>
+            {detected && (
+              <Note tone="warning" testId="no-header">
+                <Box sx={{ fontWeight: 600, mb: 0.5 }}>Your first row looks like a contact, not column headings.</Box>
+                <Switch checked={asData} disabled={busy || done} onChange={(e) => applyFirstRow(raw, e.target.checked)}
+                  label="First row is a contact — import it, and call the columns Column 1, Column 2, …" data-testid="first-row-data" />
+              </Note>
+            )}
             <Box sx={{ fontSize: "calc(13rem / 15)", fontWeight: 600, mb: 1 }}>
               What is in each column? <Box component="span" sx={{ color: p.text.secondary, fontWeight: 500 }}>Only Mobile is required; anything else is kept as extra lines for the caller.</Box>
             </Box>
@@ -286,13 +314,23 @@ function SheetStep({ list, adding, last, onBack, onDone }) {
       </Modal.Body>
       <Modal.Footer>
         {preview && skippedList.length > 0 && (
-          <Button variant="text" size="sm" leftIcon={<Download size={14} />} onClick={download} data-testid="download-skipped">
-            {`Download ${skippedList.length} skipped rows`}
-          </Button>
+          <Tip title="Download the skipped rows with the reason for each, to send back to the seller.">
+            <Button variant="text" size="sm" leftIcon={<Download size={14} />} onClick={download} data-testid="download-skipped">
+              {`Download ${skippedList.length} skipped rows`}
+            </Button>
+          </Tip>
         )}
         {!adding && !done && <Button variant="ghost" onClick={onBack} disabled={busy}>Back</Button>}
-        {!preview && !done && <Button disabled={!sheet || !hasMobile || busy} loading={busy} onClick={() => run(true)} data-testid="preview-btn">Preview</Button>}
-        {preview && !done && <Button loading={busy} onClick={() => run(false)} data-testid="import-btn">Import</Button>}
+        {!preview && !done && (
+          <Tip title="Check the sheet without adding anything: how many are new and how many will be skipped, and why.">
+            <Button disabled={!sheet || !hasMobile || busy} loading={busy} onClick={() => run(true)} data-testid="preview-btn">Preview</Button>
+          </Tip>
+        )}
+        {preview && !done && (
+          <Tip title="Add the new contacts to this list. Skipped rows are left out.">
+            <Button loading={busy} onClick={() => run(false)} data-testid="import-btn">Import</Button>
+          </Tip>
+        )}
         {done && <Button onClick={onDone} data-testid="sheet-next">{last ? "Done" : "Next: callers"}</Button>}
       </Modal.Footer>
     </>
@@ -392,8 +430,12 @@ function CallersStep({ list, onDone }) {
       <Modal.Footer>
         {result ? <Button onClick={onDone} data-testid="callers-done">Done</Button> : (
           <>
-            <Button variant="ghost" onClick={onDone} disabled={busy}>Skip for now</Button>
-            <Button loading={busy} onClick={save} data-testid="callers-save">Hand out</Button>
+            <Tip title="Hand out later from the list page with Give out or Add caller.">
+              <Button variant="ghost" onClick={onDone} disabled={busy}>Skip for now</Button>
+            </Tip>
+            <Tip title="Give each person the number you typed now, and switch on automatic top-up if chosen.">
+              <Button loading={busy} onClick={save} data-testid="callers-save">Hand out</Button>
+            </Tip>
           </>
         )}
       </Modal.Footer>
@@ -410,15 +452,14 @@ export default function ListFormModal({ open, onClose, list = null }) {
   const [step, setStep] = useState(list ? "sheet" : "details");
   const [saved, setSaved] = useState(list ? listBody(list) : null);
   const close = () => {
-    qc.invalidateQueries({ queryKey: ["calling-lists"] });
-    qc.invalidateQueries({ queryKey: ["calling-list"] });
-    qc.invalidateQueries({ queryKey: ["calling-contacts"] });
+    refreshCalling(qc);
     onClose?.();
   };
   const sub = { details: `Step 1 of ${n} · what was bought`, sheet: `Step 2 of ${n} · ${saved?.Name ?? ""}`, callers: `Step 3 of 3 · who calls · ${saved?.Name ?? ""}` }[step];
   return (
     <Modal open={open} onClose={close} size={step === "sheet" ? "xl" : "lg"} dismissOnBackdrop={false} data-testid="list-form-modal">
-      <Modal.Header title={list ? `Add contacts · ${list.Name}` : "New calling list"} subtitle={list ? undefined : sub} icon={<FileSpreadsheet size={18} />} onClose={close} />
+      <Modal.Header title={list ? `Add contacts · ${list.Name}` : "New calling list"} subtitle={list ? undefined : sub} icon={<FileSpreadsheet size={18} />} onClose={close}
+        actions={<HelpGuide guide={HELP_GUIDES.callingListUpload} />} />
       {step === "details" && <DetailsStep saved={saved} onCancel={close} onSaved={(b) => { setSaved(b); setStep("sheet"); }} />}
       {step === "sheet" && <SheetStep list={saved} adding={Boolean(list)} last={last} onBack={() => setStep("details")} onDone={() => (last ? close() : setStep("callers"))} />}
       {step === "callers" && <CallersStep list={saved} onDone={close} />}

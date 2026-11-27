@@ -133,7 +133,8 @@ function Modal({
   );
 }
 
-function ModalHeader({ title, subtitle, icon, onClose, children }) {
+// `actions` sit before the close button (a "?" guide, say).
+function ModalHeader({ title, subtitle, icon, onClose, actions, children }) {
   const theme = useTheme();
   const p = theme.tokens;
 
@@ -178,6 +179,7 @@ function ModalHeader({ title, subtitle, icon, onClose, children }) {
         )}
         {children}
       </div>
+      {actions}
       {onClose && (
         <IconButton
           size="sm"

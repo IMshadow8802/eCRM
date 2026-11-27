@@ -87,6 +87,16 @@ describe("Modal", () => {
     }
   });
 
+  it("Header actions sit before the close button", () => {
+    wrap(
+      <Modal open onClose={() => {}} data-testid="m">
+        <Modal.Header title="T" onClose={() => {}} actions={<button data-testid="hdr-action">?</button>} />
+      </Modal>,
+    );
+    const action = screen.getByTestId("hdr-action");
+    expect(action.nextElementSibling).toBe(screen.getByTestId("modal-close"));
+  });
+
   it("Header close button fires", () => {
     const onClose = vi.fn();
     wrap(

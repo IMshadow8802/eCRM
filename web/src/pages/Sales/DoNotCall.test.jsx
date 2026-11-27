@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import DoNotCall from "./DoNotCall";
 import useAuthStore from "../../stores/useAuthStore";
 import renderWithProviders from "../../test/renderWithProviders";
-import { markRow, mockCallingEndpoints } from "../../test/callingMocks";
+import { markRow, mockCallingEndpoints, spyRefresh, tipOf } from "../../test/callingMocks";
 
 const ADMIN = { isAdmin: true, modules: {} };
 const MANAGER = { isAdmin: false, modules: { calling: { view: true, edit: true } } };
@@ -17,7 +17,9 @@ const MARKS = [
 ];
 
 describe("Do not call page", () => {
-  beforeEach(() => as(ADMIN));
+  let inv;
+  beforeEach(() => { as(ADMIN); inv = spyRefresh(); });
+  afterEach(() => inv.restore());
 
   it("lists the marks with where each number appears", async () => {
     mockCallingEndpoints({ marks: MARKS });
@@ -87,5 +89,38 @@ describe("Do not call page", () => {
     expect(screen.getByText("The do-not-call list is managed by your manager")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 50));
     expect(cap.markFetch).toBeUndefined();
+  });
+
+  // Regression: a mark refreshed only this table, but a do-not-call closes the number in every calling list.
+  it("adding or clearing a mark refreshes every calling screen", async () => {
+    mockCallingEndpoints({ marks: MARKS });
+    renderWithProviders(<DoNotCall />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("add-number-btn"));
+    await user.type(screen.getByTestId("mark-mobile"), "9898011111");
+    await user.type(screen.getByTestId("mark-note"), "Asked not to call");
+    await user.click(screen.getByTestId("mark-save"));
+    await waitFor(() => expect(inv.all()).toBe(true));
+    inv.clear();
+    await user.click(screen.getByTestId("clear-31"));
+    await user.type(screen.getByTestId("clear-note"), "Number changed hands");
+    await user.click(screen.getByTestId("clear-confirm"));
+    await waitFor(() => expect(inv.all()).toBe(true));
+  });
+
+  it("the actions say what they do, Clear is red and first in its row, and the ? explains the page", async () => {
+    mockCallingEndpoints({ marks: MARKS });
+    renderWithProviders(<DoNotCall />);
+    const user = userEvent.setup();
+    const clear = await screen.findByTestId("clear-31");
+    expect(clear).toHaveAttribute("data-tone", "error");
+    expect(tipOf(clear)).toBe("Clear the mark on 9899011223 so it can be called again");
+    expect(clear.closest("td")).toBe(clear.closest("tr").querySelector("td"));
+    expect(tipOf(screen.getByTestId("add-number-btn"))).toMatch(/^Mark a number as do not call/);
+    await user.click(clear);
+    expect(tipOf(screen.getByTestId("clear-confirm"))).toMatch(/^Remove the mark now/);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByTestId("help-guide-button"));
+    expect(await screen.findByTestId("help-guide-popover")).toHaveTextContent("never handed out");
   });
 });

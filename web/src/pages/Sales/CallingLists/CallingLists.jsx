@@ -9,7 +9,7 @@ import { MaterialReactTable } from "material-react-table";
 import { useNavigate } from "react-router-dom";
 import { Archive, FileSpreadsheet, Pause, Play, PhoneCall, Plus } from "lucide-react";
 
-import { Button, Chip, Combobox, EmptyState, IconButton, Tooltip } from "../../../components/ui";
+import { Button, Chip, Combobox, EmptyState, IconButton } from "../../../components/ui";
 import PageHeader from "../../../components/ui/PageHeader";
 import HelpGuide from "../../../components/HelpGuide";
 import ConfirmationDialog from "../../../components/ConfirmationDialog";
@@ -17,9 +17,10 @@ import useServerTable from "../../../hooks/useServerTable";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { useConfirmation } from "../../../hooks/useConfirmation";
 import { useAccess, useIsAdmin } from "../../../hooks/useAccess";
-import { CALLING_ENDPOINTS, LIST_STATUS, listBody, usedUp } from "../../../api/callingQueries";
+import { CALLING_ENDPOINTS, CALLING_QUERY_KEYS, LIST_STATUS, listBody, usedUp } from "../../../api/callingQueries";
 import { HELP_GUIDES } from "../../../data/helpGuides";
 import { formatDate } from "../../../utils/format";
+import Tip from "./Tip";
 
 // The spreadsheet reader lives in the modal's chunk only.
 const ListFormModal = lazy(() => import("./ListFormModal"));
@@ -27,6 +28,13 @@ const ListFormModal = lazy(() => import("./ListFormModal"));
 export const num = (v) => Number(v ?? 0).toLocaleString("en-IN");
 export const inr = (v) => (v == null || !Number.isFinite(Number(v)) ? "—" : `₹${Math.round(Number(v)).toLocaleString("en-IN")}`);
 export const pct = (a, b) => (Number(b) ? `${((Number(a) / Number(b)) * 100).toFixed(1)}%` : "—");
+// What the list-level buttons do, in one sentence each (also on the list page's top bar).
+export const LIST_TIPS = {
+  pause: "Stop handing out from this list. Callers keep and can still call what they already hold.",
+  resume: "Start handing out from this list again.",
+  archive: "End this list: contacts with callers go back to the pool and nothing more is handed out. Figures stay in reports.",
+  delete: "Delete this list for good. Only possible before anyone has called from it.",
+};
 const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
   ...Object.entries(LIST_STATUS).map(([value, s]) => ({ value, label: s.label })),
@@ -47,7 +55,7 @@ export default function CallingLists() {
   const [form, setForm] = useState(false);
   const confirmation = useConfirmation();
 
-  const save = useApiMutation({ endpoint: CALLING_ENDPOINTS.saveList, successMessage: "List updated", invalidateQueries: [["calling-lists"]] });
+  const save = useApiMutation({ endpoint: CALLING_ENDPOINTS.saveList, successMessage: "List updated", invalidateQueries: CALLING_QUERY_KEYS });
   const setListStatus = (l, Status) => save.mutateAsync(listBody(l, { Status }));
   const archive = (l) => confirmation.showConfirmation({
     title: "Archive this list?", type: "warning", confirmText: "Archive",
@@ -82,15 +90,15 @@ export default function CallingLists() {
     displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "" } },
     renderRowActions: ({ row: { original: l } }) => (l.Status === "archived" ? null : (
       <Box sx={{ display: "flex", gap: 0.5 }} onClick={(e) => e.stopPropagation()}>
-        <Tooltip title={l.Status === "paused" ? "Resume" : "Pause"}>
-          <IconButton size="sm" variant="ghost" aria-label={l.Status === "paused" ? "Resume list" : "Pause list"} data-testid={`pause-list-${l.Id}`}
+        <Tip title={l.Status === "paused" ? LIST_TIPS.resume : LIST_TIPS.pause}>
+          <IconButton size="sm" variant="ghost" tone={l.Status === "paused" ? "primary" : "warning"} aria-label={l.Status === "paused" ? "Resume list" : "Pause list"} data-testid={`pause-list-${l.Id}`}
             onClick={() => setListStatus(l, l.Status === "paused" ? "active" : "paused")}>
             {l.Status === "paused" ? <Play size={16} /> : <Pause size={16} />}
           </IconButton>
-        </Tooltip>
-        <Tooltip title="Archive">
-          <IconButton size="sm" variant="ghost" aria-label="Archive list" data-testid={`archive-list-${l.Id}`} onClick={() => archive(l)}><Archive size={16} /></IconButton>
-        </Tooltip>
+        </Tip>
+        <Tip title={LIST_TIPS.archive}>
+          <IconButton size="sm" variant="ghost" tone="error" aria-label="Archive list" data-testid={`archive-list-${l.Id}`} onClick={() => archive(l)}><Archive size={16} /></IconButton>
+        </Tip>
       </Box>
     )),
     muiTableBodyRowProps: ({ row }) => ({ hover: true, sx: { cursor: "pointer" }, onClick: () => navigate(`/sales/calling-lists/${row.original.Id}`) }),
@@ -108,7 +116,11 @@ export default function CallingLists() {
       subtitle="Bought data, handed out a few at a time. A contact becomes a lead only when they say yes."
       actions={
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          {access.add && <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setForm(true)} data-testid="new-list-btn">New list</Button>}
+          {access.add && (
+            <Tip title="Upload a sheet of bought contacts, then choose who calls them.">
+              <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setForm(true)} data-testid="new-list-btn">New list</Button>
+            </Tip>
+          )}
           <HelpGuide guide={HELP_GUIDES.callingLists} />
         </Box>
       }

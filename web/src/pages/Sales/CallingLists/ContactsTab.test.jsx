@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import ContactsTab from "./ContactsTab";
 import useAuthStore from "../../../stores/useAuthStore";
 import renderWithProviders from "../../../test/renderWithProviders";
-import { callerRow, contactRow, listRow, mockCallingEndpoints } from "../../../test/callingMocks";
+import { callerRow, contactRow, listRow, mockCallingEndpoints, spyRefresh, tipOf } from "../../../test/callingMocks";
 
 const ROWS = [
   contactRow(),
@@ -16,7 +16,12 @@ const render = (route = "/") => renderWithProviders(<ContactsTab list={listRow()
 const tick = (id) => fireEvent.click(within(screen.getByText(id).closest("tr")).getByRole("checkbox"));
 
 describe("ContactsTab", () => {
-  beforeEach(() => useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 1 }, access: { isAdmin: true, modules: {} } }));
+  let inv;
+  beforeEach(() => {
+    useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 1 }, access: { isAdmin: true, modules: {} } });
+    inv = spyRefresh();
+  });
+  afterEach(() => inv.restore());
 
   it("shows the pool columns and filters by status, caller, last result and the two quick filters", async () => {
     const cap = mockCallingEndpoints({ contacts: ROWS });
@@ -169,5 +174,94 @@ describe("ContactsTab", () => {
     mockCallingEndpoints({ contacts: ROWS, fail: { contactHistory: { message: "Contact not found", status: 404 } } });
     await user.click(screen.getByText("Mr. RAJINDER SINGH BEDI"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Contact not found");
+  });
+
+  it("each row starts with Edit and Call history; a lead has no Edit", async () => {
+    mockCallingEndpoints({ contacts: [...ROWS, contactRow({ Id: 104, Name: "Lead person", Status: "lead" })] });
+    render();
+    const row = (await screen.findByText("Mrs. HARJEET KAUR")).closest("tr");
+    expect(within(row).getByTestId("edit-contact-101")).toHaveAttribute("data-tone", "primary");
+    expect(within(row).getByTestId("history-101")).toHaveAttribute("data-tone", "info");
+    expect(tipOf(screen.getByTestId("edit-contact-101"))).toBe("Fix this contact's name, number or details");
+    expect(tipOf(screen.getByTestId("history-101"))).toBe("See every call made to this contact");
+    expect(screen.queryByTestId("edit-contact-104")).toBeNull();
+    expect(screen.getByTestId("history-104")).toBeInTheDocument();
+    // Actions sit before the data: Edit comes before the name in the row.
+    expect(within(row).getByTestId("edit-contact-101").compareDocumentPosition(within(row).getByText("Mrs. HARJEET KAUR")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("edits a contact from its row: prefilled, sends editContact, and every calling screen refreshes", async () => {
+    const cap = mockCallingEndpoints({ contacts: ROWS });
+    render();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("edit-contact-101"));
+    const modal = await screen.findByTestId("edit-contact-modal");
+    expect(screen.getByTestId("edit-Name")).toHaveValue("Mrs. HARJEET KAUR");
+    expect(screen.getByTestId("edit-Mobile")).toHaveValue("9810823710");
+    expect(screen.getByTestId("edit-Address")).toHaveValue("C-14, Defence Colony");
+    expect(screen.queryByTestId("contact-drawer")).toBeNull(); // the action does not open the row's drawer
+    expect(modal).toBeInTheDocument();
+    await user.clear(screen.getByTestId("edit-Mobile"));
+    expect(screen.getByTestId("edit-save")).toBeDisabled();
+    await user.type(screen.getByTestId("edit-Mobile"), "9825012345");
+    await user.type(screen.getByTestId("edit-State"), "  Delhi ");
+    await user.click(screen.getByTestId("edit-save"));
+    await waitFor(() => expect(cap.editContact).toEqual({
+      ContactId: 101, Name: "Mrs. HARJEET KAUR", Mobile: "9825012345", AltMobile: null, Company: null, City: "New Delhi",
+      State: "Delhi", Pincode: null, Email: null, Address: "C-14, Defence Colony",
+    }));
+    await waitFor(() => expect(screen.queryByTestId("edit-contact-modal")).toBeNull());
+    expect(inv.all()).toBe(true);
+  });
+
+  it("a refused edit keeps the server's sentence in the form", async () => {
+    mockCallingEndpoints({ contacts: ROWS, fail: { editContact: "That number is already a lead" } });
+    render();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("edit-contact-101"));
+    await user.click(screen.getByTestId("edit-save"));
+    expect(await screen.findByTestId("edit-error")).toHaveTextContent("That number is already a lead");
+    expect(screen.getByTestId("edit-contact-modal")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("edit-contact-modal")).toBeNull();
+  });
+
+  it("Call history opens the drawer, whose Edit contact opens the same form; a lead's drawer has none", async () => {
+    const cap = mockCallingEndpoints({ contacts: ROWS, history: { contact: { ...contactRow({ Id: undefined }), extras: [] }, attempts: [] } });
+    render();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("history-101"));
+    await user.click(await screen.findByTestId("drawer-edit"));
+    expect(await screen.findByTestId("edit-contact-modal")).toBeInTheDocument();
+    await user.click(screen.getByTestId("edit-save"));
+    await waitFor(() => expect(cap.editContact?.ContactId).toBe(101));
+    mockCallingEndpoints({ contacts: ROWS, history: { contact: { ...contactRow({ Id: 102, Status: "lead" }), extras: [] }, attempts: [] } });
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByTestId("history-102"));
+    expect(await screen.findByText("Not called yet.")).toBeInTheDocument();
+    expect(screen.queryByTestId("drawer-edit")).toBeNull();
+  });
+
+  // Regression: Add contact and the bulk actions refreshed only this table and the list header; the lists table stayed stale.
+  it("Add contact and the bulk actions refresh every calling screen, and every button says what it does", async () => {
+    mockCallingEndpoints({ contacts: ROWS });
+    render();
+    const user = userEvent.setup();
+    await screen.findByText("Mrs. HARJEET KAUR");
+    expect(tipOf(screen.getByTestId("add-contact-btn"))).toMatch(/^Type in one contact by hand/);
+    await user.click(screen.getByTestId("add-contact-btn"));
+    expect(tipOf(screen.getByTestId("add-save"))).toMatch(/^Add this person to the list's pool/);
+    await user.type(screen.getByTestId("add-Mobile"), "9898011111");
+    await user.click(screen.getByTestId("add-save"));
+    await waitFor(() => expect(inv.all()).toBe(true));
+    inv.clear();
+    tick("Mrs. HARJEET KAUR");
+    for (const [id, t] of [["bulk-give", /^Hand the selected/], ["bulk-recall", /^Take the selected/], ["bulk-recycle", /^Put closed contacts/], ["bulk-remove", /^Close the selected/]]) {
+      expect(tipOf(screen.getByTestId(id))).toMatch(t);
+    }
+    await user.click(screen.getByTestId("bulk-remove"));
+    expect(tipOf(screen.getByTestId("action-confirm"))).toMatch(/^Close them for good/);
+    await user.click(screen.getByTestId("action-confirm"));
+    await waitFor(() => expect(inv.all()).toBe(true));
   });
 });

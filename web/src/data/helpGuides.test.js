@@ -20,3 +20,33 @@ describe("help guides use the access-model words (§4)", () => {
     expect(HELP_GUIDES.tickets.steps.some((s) => s.en.includes("Logged by me") && s.hi.includes("Logged by me"))).toBe(true);
   });
 });
+
+describe("calling guides let a client work the pages alone", () => {
+  const KEYS = ["callingLists", "callingListOverview", "callingListContacts", "callingListCallers", "callingListSettings", "callingListUpload", "doNotCall"];
+  const en = (key) => HELP_GUIDES[key].sections.flatMap((s) => s.steps.map((x) => x.en)).join(" ");
+
+  it.each(KEYS)("%s is bilingual in every heading and step, Hindi in Devanagari", (key) => {
+    const g = HELP_GUIDES[key];
+    expect(g.titleEn && /[ऀ-ॿ]/.test(g.titleHi)).toBe(true);
+    for (const s of g.sections) {
+      expect(Boolean(s.headingEn) && Boolean(s.headingHi)).toBe(true);
+      for (const step of s.steps) {
+        expect(step.en.length).toBeGreaterThan(10);
+        expect(step.hi).toMatch(/[ऀ-ॿ]/);
+      }
+    }
+  });
+
+  it("the common cases are answered where they happen", () => {
+    expect(en("callingListCallers")).toMatch(/finished their batch.*Give.*hits 0, during calling hours/);
+    expect(en("callingListCallers")).toMatch(/on leave.*Pull back all.*Remove/);
+    expect(en("callingListContacts")).toMatch(/Wrong number.*Edit/i);
+    expect(en("callingLists")).toMatch(/wrong sheet.*Delete list.*Archive/i);
+    expect(en("callingLists")).toMatch(/Pause keeps contacts with callers.*Archive returns/);
+    expect(en("callingListSettings")).toMatch(/10–20/);
+    expect(en("callingLists")).toMatch(/9am to 9pm/);
+    expect(en("callingListUpload")).toMatch(/Only Mobile is required.*heading row/);
+    expect(en("callingListUpload")).toMatch(/repeated.*bad number.*already in the pool.*lead.*customer.*do-not-call/);
+    expect(en("callingLists")).toMatch(/only on the phone app.*only the numbers they hold/);
+  });
+});
