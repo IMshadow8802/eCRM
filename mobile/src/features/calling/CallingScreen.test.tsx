@@ -348,6 +348,13 @@ it("a failed load shows the error card and Try again refetches", async () => {
   await waitFor(() => expect(fetchMyCallList).toHaveBeenCalledTimes(2));
 });
 
+it("a nameless row up next shows its number once, as the title", async () => {
+  await mount(listWith({ toCall: [contact(), contact({ Id: 13, Name: null, Company: null, Mobile: "9415126101", City: "Kanpur" })] }));
+  const next = screen.getByTestId("up-next");
+  expect(within(next).getAllByText(/9415126101/)).toHaveLength(1);
+  expect(within(next).getByText("Kanpur")).toBeOnTheScreen();
+});
+
 it("rows up next carry a do-not-call or caution chip", async () => {
   await mount(listWith({ toCall: [contact(), contact({ Id: 11, Name: "Marked A", PhoneMark: "dnc" }), contact({ Id: 12, Name: "Marked B", PhoneMark: "caution" })] }));
   const next = screen.getByTestId("up-next");

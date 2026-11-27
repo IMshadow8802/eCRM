@@ -40,6 +40,8 @@ export function callbackChoices(now: Date): { key: CallbackKey; label: string; a
 
 /** Name, else company, else the number. */
 export const titleOf = (c: CallContact): string => c.Name?.trim() || c.Company?.trim() || c.Mobile;
+/** False when the title falls back to the number: then the number is not shown a second time. */
+export const hasOwnTitle = (c: CallContact): boolean => Boolean(c.Name?.trim() || c.Company?.trim());
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

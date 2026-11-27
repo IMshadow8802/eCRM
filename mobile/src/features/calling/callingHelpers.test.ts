@@ -1,6 +1,6 @@
 import type { CallContact, MyCallList } from "../../types/api";
 import {
-  RESULT_LABELS, callbackChoices, emptyCopy, historyLine, isOverdue, localDateTime, titleOf,
+  RESULT_LABELS, callbackChoices, emptyCopy, hasOwnTitle, historyLine, isOverdue, localDateTime, titleOf,
 } from "./callingHelpers";
 
 const contact = (p: Partial<CallContact> = {}): CallContact => ({
@@ -32,6 +32,12 @@ it("offers this evening only before 5:30 pm", () => {
   const [none, , , pick] = callbackChoices(new Date(2026, 10, 16, 9, 0));
   expect(none).toMatchObject({ label: "No time", at: null });
   expect(pick).toMatchObject({ label: "Pick date & time", at: null });
+});
+
+it("knows when a contact's title is only its number", () => {
+  expect(hasOwnTitle(contact())).toBe(true);
+  expect(hasOwnTitle(contact({ Name: null, Company: "Kaur Stores" }))).toBe(true);
+  expect(hasOwnTitle(contact({ Name: "  ", Company: null }))).toBe(false);
 });
 
 it("titles a contact by name, then company, then number", () => {

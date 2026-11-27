@@ -16,7 +16,7 @@ import {
 } from "../../ui";
 import { useAccess } from "../auth/useAccess";
 import { clock, parseDate, whenText } from "../sales/leadHelpers";
-import { CALLING_HOME_QUERY, CALLING_QUERY, RESULT_LABELS, emptyCopy, isOverdue, localDateTime, titleOf } from "./callingHelpers";
+import { CALLING_HOME_QUERY, CALLING_QUERY, RESULT_LABELS, emptyCopy, hasOwnTitle, isOverdue, localDateTime, titleOf } from "./callingHelpers";
 import { ContactCard } from "./ContactCard";
 import { ResultSheets, type CallReply, type ResultSheetsHandle } from "./ResultSheets";
 
@@ -158,7 +158,7 @@ export default function CallingScreen({ navigation, route }: Props) {
                   key={c.Id}
                   noSeparator={i === 0}
                   title={titleOf(c)}
-                  meta={[c.Mobile, c.City].filter(Boolean).join(" · ")}
+                  meta={[hasOwnTitle(c) ? c.Mobile : null, c.City].filter(Boolean).join(" · ")}
                   chips={c.PhoneMark ? [{ label: c.PhoneMark === "dnc" ? "Do not call" : "Caution", tone: c.PhoneMark === "dnc" ? "red" : "butter", icon: TriangleAlert }] : undefined}
                 />
               ))}

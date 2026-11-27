@@ -998,6 +998,8 @@ export interface CallContact {
   Company: string | null;
   City: string | null;
   State: string | null;
+  /** 158: the address mapped on upload; an older backend omits it. */
+  Address?: string | null;
   Mobile: string;
   AltMobile: string | null;
   extras: { label: string; value: string }[];

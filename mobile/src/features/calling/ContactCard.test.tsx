@@ -40,7 +40,8 @@ it("a bare contact: titled by its number, no script link, no tries, no mark, no 
   await renderWithProviders(
     <ContactCard {...handlers()} scriptAvailable={false} contact={callContact({ Name: null, City: null, extras: [] })} />,
   );
-  expect(screen.getAllByText("9825012345")).toHaveLength(2);
+  // REGRESSION (2026-11-27, SolarCRM KANPUR HNI): a nameless contact showed its number twice.
+  expect(screen.getAllByText("9825012345")).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Script" })).toBeNull();
   expect(screen.queryByText(/try/)).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
@@ -51,4 +52,24 @@ it("a callback carries its time chip", async () => {
     <ContactCard {...handlers()} scriptAvailable={false} contact={callContact()} timeChip={{ label: "tomorrow 11:00 am", tone: "sky" }} />,
   );
   expect(screen.getByText("tomorrow 11:00 am")).toBeOnTheScreen();
+});
+
+it("a nameless contact with an alt number shows the number once and the alt under it", async () => {
+  await renderWithProviders(
+    <ContactCard {...handlers()} scriptAvailable={false} contact={callContact({ Name: null, Company: null, AltMobile: "9312245610" })} />,
+  );
+  expect(screen.getAllByText("9825012345")).toHaveLength(1);
+  expect(screen.getByText("alt 9312245610")).toBeOnTheScreen();
+});
+
+it("shows the address from the sheet (158), and nothing when there is none", async () => {
+  await renderWithProviders(
+    <ContactCard {...handlers()} scriptAvailable={false} contact={callContact({ Address: "207 HIG Ratanlal Nagar, Kanpur" })} />,
+  );
+  expect(screen.getByText("207 HIG Ratanlal Nagar, Kanpur")).toBeOnTheScreen();
+});
+
+it("no address line when the contact has none", async () => {
+  await renderWithProviders(<ContactCard {...handlers()} scriptAvailable={false} contact={callContact({ Address: null })} />);
+  expect(screen.queryByTestId("contact-address")).toBeNull();
 });

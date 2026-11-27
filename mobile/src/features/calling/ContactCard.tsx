@@ -4,7 +4,7 @@ import { History, List, MapPin, Phone, StickyNote, UserRound } from "lucide-reac
 import { colors, spacing } from "../../theme";
 import type { CallContact } from "../../types/api";
 import { Button, Card, Chip, Facts, MarkBanner, StatusBadge, Text, type ChipProps } from "../../ui";
-import { historyLine, titleOf } from "./callingHelpers";
+import { hasOwnTitle, historyLine, titleOf } from "./callingHelpers";
 
 export interface ContactCardProps {
   contact: CallContact;
@@ -21,6 +21,7 @@ export interface ContactCardProps {
 /** The contact the caller works next (mockup P2): who, the number, the sheet's lines, Call. */
 export function ContactCard({ contact: c, scriptAvailable, onCall, onResult, onScript, timeChip, now = new Date() }: ContactCardProps) {
   const title = titleOf(c);
+  const named = hasOwnTitle(c);
   const history = historyLine(c, now);
   return (
     <Card testID={`contact-${c.Id}`}>
@@ -37,10 +38,14 @@ export function ContactCard({ contact: c, scriptAvailable, onCall, onResult, onS
         <StatusBadge size={48} tone="teal" icon={UserRound} />
         <View style={styles.flex}>
           <Text variant="cardTitle" numberOfLines={2}>{title}</Text>
-          <Text variant="bodyLg" tabular>
-            {c.Mobile}
-            {c.AltMobile ? <Text variant="meta">{` · alt ${c.AltMobile}`}</Text> : null}
-          </Text>
+          {named ? (
+            <Text variant="bodyLg" tabular>
+              {c.Mobile}
+              {c.AltMobile ? <Text variant="meta">{` · alt ${c.AltMobile}`}</Text> : null}
+            </Text>
+          ) : c.AltMobile ? (
+            <Text variant="meta" tabular>{`alt ${c.AltMobile}`}</Text>
+          ) : null}
           {c.Company && c.Name?.trim() ? <Text variant="meta" numberOfLines={1}>{c.Company}</Text> : null}
         </View>
       </View>
@@ -48,6 +53,12 @@ export function ContactCard({ contact: c, scriptAvailable, onCall, onResult, onS
         <View style={styles.chips}>
           {timeChip ? <Chip size="sm" {...timeChip} /> : null}
           {c.City ? <Chip size="sm" icon={MapPin} label={c.City} /> : null}
+        </View>
+      ) : null}
+      {c.Address?.trim() ? (
+        <View style={styles.row} testID="contact-address">
+          <MapPin size={16} color={colors.textMuted} />
+          <Text variant="meta" numberOfLines={3} style={styles.flex}>{c.Address.trim()}</Text>
         </View>
       ) : null}
       {history ? (
