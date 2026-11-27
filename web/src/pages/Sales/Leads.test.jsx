@@ -278,10 +278,10 @@ describe("Leads page (spec 1)", () => {
     expect(await screen.findByTestId("lead-create-modal")).toBeInTheDocument();
   });
 
-  it("columns: Created and Last activity right after the name, no City", () => {
+  it("columns: Actions first, then Created and Last activity right after the name, no City", () => {
     renderPage();
     const headers = screen.getAllByRole("columnheader").map((h) => h.querySelector(".Mui-TableHeadCell-Content-Wrapper")?.textContent).filter(Boolean);
-    expect(headers).toEqual(["Name", "Created", "Last activity", "Company", "Mobile", "Status", "Product", "Assigned to", "Partner", "Value", "Next Follow-up", "Actions"]);
+    expect(headers).toEqual(["Actions", "Name", "Created", "Last activity", "Company", "Mobile", "Status", "Product", "Assigned to", "Partner", "Value", "Next Follow-up"]);
     expect(lastCfg().columns.filter((c) => c.enableSorting).map((c) => c.id)).toEqual(["name", "created", "lastActivity", "value", "nextFollowUp"]);
   });
 

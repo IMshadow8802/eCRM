@@ -86,7 +86,6 @@ export default function DoNotCall() {
     extraParams: history ? { History: true } : {}, enabled: edit,
     getRowId: (r) => String(r.Id),
     enableRowActions: admin && !history,
-    positionActionsColumn: "last",
     displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "" } },
     renderRowActions: ({ row }) => (
       <Button size="sm" variant="ghost" leftIcon={<X size={14} />} onClick={() => setClearing(row.original)} data-testid={`clear-${row.original.Id}`}>Clear</Button>

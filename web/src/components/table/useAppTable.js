@@ -51,6 +51,9 @@ export default function useAppTable(options = {}) {
   const table = useMaterialReactTable({
     ...tableDefaults,
     ...rest,
+    // House rule: actions are always the first column, on every table. Set after
+    // `rest` so no page can move it.
+    positionActionsColumn: "first",
     // MRT 3's own search box passes MUI v9 the removed InputProps/inputProps,
     // which React logs as unknown DOM props. Draw ours in the same spot instead,
     // unless the page placed the search (or the toolbar buttons) itself.

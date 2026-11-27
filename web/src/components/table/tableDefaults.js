@@ -154,7 +154,7 @@ export const tableDefaults = {
     color: "primary",
     shape: "rounded",
     showRowsPerPage: true,
-    rowsPerPageOptions: [10, 25, 50, 100],
+    rowsPerPageOptions: [10, 25, 50, 100, 500, 1000],   // backend MAX_PAGE_SIZE is 1000
   },
 
   // Both toolbars are square boxes sitting inside the Paper's rounded corners,

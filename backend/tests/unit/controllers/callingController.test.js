@@ -136,7 +136,7 @@ describe("fetchLists", () => {
   it("passes status, search and clamped paging; an unknown status is dropped", async () => {
     database.executeStoredProcedure.mockResolvedValue({ recordsets: [[], []] });
     await c.fetchLists(req({ Status: "paused", SearchTerm: " sur ", PageSize: 9999 }), res);
-    expect(sent()).toEqual({ CompId: 1, UserId: 7, Id: null, Status: "paused", SearchTerm: "sur", PageNumber: 1, PageSize: 200 });
+    expect(sent()).toEqual({ CompId: 1, UserId: 7, Id: null, Status: "paused", SearchTerm: "sur", PageNumber: 1, PageSize: 1000 });
     database.executeStoredProcedure.mockResolvedValue({ recordsets: [[], []] });
     await c.fetchLists(req({ Status: "gone" }), mockRes());
     expect(sent(1).Status).toBeNull();
@@ -198,7 +198,7 @@ describe("fetchContacts / contactHistory", () => {
     database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 1 }], [{ TotalRecords: 1, TotalPages: 1, CurrentPage: 1, PageSize: 200 }]] });
     await c.fetchContacts(req({ CallListId: 4, PageSize: 5000, UserId: 99, CompId: 99, Status: "held", Stale: true, HeldBy: "9" }), res);
     expect(sent()).toEqual({ CompId: 1, UserId: 7, CallListId: 4, Status: "held", HeldBy: 9, LastResult: null, City: null,
-      Stale: 1, Missed: 0, SearchTerm: null, PageNumber: 1, PageSize: 200 });
+      Stale: 1, Missed: 0, SearchTerm: null, PageNumber: 1, PageSize: 1000 });
     expect(body(res).data.contacts).toEqual([{ Id: 1 }]);
   });
   it("passes the procedure's 404 through", async () => {

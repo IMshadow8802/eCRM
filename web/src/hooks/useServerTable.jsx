@@ -41,6 +41,11 @@ export default function useServerTable({
   initialSorting = [],
   debounceMs = DEFAULT_DEBOUNCE_MS,
   enabled = true,
+  // Pulled out so a page's own state (e.g. rowSelection) is MERGED with the paging state
+  // below. Spread last as part of tableOptions, a page's `state` replaced pagination,
+  // search and sort wholesale: the Contacts tab's pager then went nowhere (2026-11-27).
+  state: pageState = {},
+  initialState: pageInitialState = {},
   ...tableOptions
 }) {
   const [pagination, setPagination] = useState({
@@ -107,12 +112,13 @@ export default function useServerTable({
     enablePagination: true,
     enableGlobalFilter: true,
     enableSorting: true,
+    ...tableOptions,
     initialState: {
-      ...(tableOptions.initialState || {}),
+      ...pageInitialState,
       pagination,
     },
     state: {
-      ...(tableOptions.state || {}),
+      ...pageState,
       pagination,
       globalFilter,
       sorting,
@@ -120,7 +126,6 @@ export default function useServerTable({
       showProgressBars: query.isFetching && !query.isLoading,
       showSkeletons: query.isLoading,
     },
-    ...tableOptions,
   });
 
   return {

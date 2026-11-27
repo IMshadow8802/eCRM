@@ -104,6 +104,13 @@ describe("useAppTable", () => {
   const build = (options = {}) =>
     renderHook(() => useAppTable({ columns, data: [], ...options })).result.current.options;
 
+  // House rule (2026-11-27): the actions column is the FIRST column on every table,
+  // and a page cannot move it. Leads, Calling Lists and Do not call had put it last.
+  it("puts the actions column first, even when a page asks for last", () => {
+    expect(build({ enableRowActions: true }).positionActionsColumn).toBe("first");
+    expect(build({ enableRowActions: true, positionActionsColumn: "last" }).positionActionsColumn).toBe("first");
+  });
+
   it("applies the shared defaults to a table that asks for nothing", () => {
     const o = build();
     expect(o.enableColumnActions).toBe(false);

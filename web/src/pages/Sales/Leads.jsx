@@ -116,7 +116,6 @@ const Leads = () => {
     columns, queryKey: "leads", endpoint: SALES_ENDPOINTS.leads.fetchLeads, dataKey: "leads", extraParams,
     initialPageSize: 25, initialSorting: initial.sorting, enableSortingRemoval: false, getRowId: (row) => row.Id,
     enableRowSelection: true, enableRowActions: true,
-    positionActionsColumn: "last",
     displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "Actions" } },
     muiTableBodyRowProps: ({ row }) => ({ hover: true, sx: { cursor: "pointer" }, onClick: () => navigate(`/sales/leads/${row.original.Id}`) }),
     renderRowActions: ({ row }) => (

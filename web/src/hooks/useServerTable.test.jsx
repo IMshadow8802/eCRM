@@ -75,6 +75,18 @@ describe("useServerTable", () => {
     expect(tableOpts.rowCount).toBe(0);
   });
 
+  // REGRESSION (2026-11-27): a page passing its own `state` (the Contacts tab's
+  // rowSelection) replaced pagination/search/sort, so its pager went nowhere.
+  it("keeps paging state when the page passes its own state", () => {
+    renderHook(() => useServerTable({ ...baseConfig, state: { rowSelection: { 7: true } }, initialState: { density: "compact" } }));
+    const tableOpts = useAppTable.mock.calls.at(-1)[0];
+    expect(tableOpts.state.rowSelection).toEqual({ 7: true });
+    expect(tableOpts.state.pagination).toEqual({ pageIndex: 0, pageSize: 25 });
+    expect(tableOpts.state).toHaveProperty("globalFilter", "");
+    expect(tableOpts.state).toHaveProperty("sorting");
+    expect(tableOpts.initialState).toEqual({ density: "compact", pagination: { pageIndex: 0, pageSize: 25 } });
+  });
+
   it("surfaces rowCount from the server response", () => {
     useApiQuery.mockReturnValueOnce({
       data: {

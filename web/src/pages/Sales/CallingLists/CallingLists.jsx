@@ -79,7 +79,6 @@ export default function CallingLists() {
     extraParams: status ? { Status: status } : {}, enabled: access.view,
     getRowId: (r) => String(r.Id),
     enableRowActions: access.edit,
-    positionActionsColumn: "last",
     displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "" } },
     renderRowActions: ({ row: { original: l } }) => (l.Status === "archived" ? null : (
       <Box sx={{ display: "flex", gap: 0.5 }} onClick={(e) => e.stopPropagation()}>

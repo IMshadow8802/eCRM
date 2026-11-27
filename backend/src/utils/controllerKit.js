@@ -79,7 +79,7 @@ const spMessage = (row, fallback = "") =>
  * every row a scope allows. 200 is above every legitimate caller: the heaviest
  * client page asks for 200, and the mobile board asks for 200.
  */
-const MAX_PAGE_SIZE = 200;
+const MAX_PAGE_SIZE = 1000;   // the web offers 500 and 1000 rows a page
 
 /**
  * Clamped paging parameters.

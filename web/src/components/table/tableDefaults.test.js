@@ -114,8 +114,9 @@ describe("tableDefaults", () => {
   it("uses page-based pagination with default page size 25", () => {
     expect(tableDefaults.paginationDisplayMode).toBe("pages");
     expect(tableDefaults.initialState.pagination.pageSize).toBe(25);
+    // 500 and 1000 for big calling lists (2026-11-27); the backend caps a page at 1000.
     expect(tableDefaults.muiPaginationProps.rowsPerPageOptions).toEqual([
-      10, 25, 50, 100,
+      10, 25, 50, 100, 500, 1000,
     ]);
   });
 });

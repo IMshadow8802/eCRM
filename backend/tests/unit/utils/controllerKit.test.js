@@ -193,6 +193,13 @@ describe("pageParams", () => {
     expect(pageParams({ PageSize: 999999999 }).PageSize).toBe(MAX_PAGE_SIZE);
   });
 
+  // The web offers 500 and 1000 rows a page (big calling lists, 2026-11-27).
+  it("allows up to 1000 rows a page and no more", () => {
+    expect(MAX_PAGE_SIZE).toBe(1000);
+    expect(pageParams({ PageSize: 1000 }).PageSize).toBe(1000);
+    expect(pageParams({ PageSize: 1001 }).PageSize).toBe(1000);
+  });
+
   it("clamps a default larger than the ceiling too", () => {
     expect(pageParams({}, 100000).PageSize).toBe(MAX_PAGE_SIZE);
   });
