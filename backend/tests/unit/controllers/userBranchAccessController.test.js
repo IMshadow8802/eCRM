@@ -146,12 +146,12 @@ describe("userBranchAccessController.fetch", () => {
     });
   });
 
-  it("clamps an absurd PageSize to 200", async () => {
+  it("clamps an absurd PageSize to 1000", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce(spResult([]));
     const res = mockRes();
     await controller.fetch(baseReq({ body: { UserId: 9, PageSize: 999999 } }), res);
 
-    expect(database.executeStoredProcedure.mock.calls[0][1].PageSize).toBe(200);
+    expect(database.executeStoredProcedure.mock.calls[0][1].PageSize).toBe(1000);
   });
 
   /**

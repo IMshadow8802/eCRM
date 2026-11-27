@@ -63,8 +63,8 @@ describe("clear", () => {
 describe("fetch", () => {
   it("passes search, history and paging; returns marks and pagination", async () => {
     database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 3 }], [{ TotalRecords: 1, TotalPages: 1, CurrentPage: 1, PageSize: 25 }]] });
-    await c.fetch(req({ SearchTerm: " 98250 ", History: true, PageSize: 999, UserId: 99 }), res);
-    expect(sent()).toEqual({ CompId: 1, UserId: 7, SearchTerm: "98250", History: 1, PageNumber: 1, PageSize: 200 });
+    await c.fetch(req({ SearchTerm: " 98250 ", History: true, PageSize: 99999, UserId: 99 }), res);
+    expect(sent()).toEqual({ CompId: 1, UserId: 7, SearchTerm: "98250", History: 1, PageNumber: 1, PageSize: 1000 });
     expect(body(res).data).toEqual({ marks: [{ Id: 3 }], pagination: { currentPage: 1, pageSize: 25, totalRecords: 1, totalPages: 1 } });
   });
   it("an empty body is the live list, page one", async () => {

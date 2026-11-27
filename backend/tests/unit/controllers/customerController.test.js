@@ -199,12 +199,12 @@ describe("customerController.fetch", () => {
   });
 
   // REGRESSION guard (controllerKit): PageSize must never reach SQL Server raw.
-  it("clamps PageSize to 200 and echoes the clamped value when the SP returns no pagination row", async () => {
+  it("clamps PageSize to 1000 and echoes the clamped value when the SP returns no pagination row", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[]] });
     const res = mockRes();
     await customerController.fetch(baseReq({ body: { PageNumber: 3, PageSize: 99999 } }), res);
-    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ PageNumber: 3, PageSize: 200 });
-    expect(res.json.mock.calls[0][0].data.pagination).toEqual({ currentPage: 3, pageSize: 200, totalRecords: 0, totalPages: 1 });
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ PageNumber: 3, PageSize: 1000 });
+    expect(res.json.mock.calls[0][0].data.pagination).toEqual({ currentPage: 3, pageSize: 1000, totalRecords: 0, totalPages: 1 });
   });
 
   it("sends IsActive 0 for an explicit false and nulls a junk BranchId / blank search", async () => {

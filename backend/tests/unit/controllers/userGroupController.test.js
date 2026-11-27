@@ -167,7 +167,7 @@ describe("userGroupController.fetch", () => {
    * used to go straight into the SP as a one-line way to ask SQL Server for
    * every group the scope allows.
    */
-  it("clamps an absurd PageSize to 200 and a junk PageNumber to 1", async () => {
+  it("clamps an absurd PageSize to 1000 and a junk PageNumber to 1", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce(oneGroup);
     const res = mockRes();
     await userGroupController.fetch(
@@ -177,7 +177,7 @@ describe("userGroupController.fetch", () => {
 
     expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({
       PageNumber: 1,
-      PageSize: 200,
+      PageSize: 1000,
     });
   });
 

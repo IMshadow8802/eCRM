@@ -150,17 +150,17 @@ describe("quotationController.save", () => {
 describe("quotationController.fetch", () => {
   it("lists as the session person only (no scope lists), clamps paging, and drops filters it does not recognise", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({
-      recordsets: [[{ Id: 4, QuoteNo: "QT-2627-0042" }], [{ TotalRecords: 1, TotalPages: 1, CurrentPage: 1, PageSize: 200 }]],
+      recordsets: [[{ Id: 4, QuoteNo: "QT-2627-0042" }], [{ TotalRecords: 1, TotalPages: 1, CurrentPage: 1, PageSize: 1000 }]],
     });
     const res = mockRes();
     await quotationController.fetch(baseReq({ body: { PageSize: 99999, Status: "final", LeadId: "9", FromDate: "2026-09-01", ToDate: "junk", OwnerId: "x", UserId: 999, CompId: 999 } }), res);
     expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_FetchQuotations", {
-      CompId: 5, UserId: 7, PageNumber: 1, PageSize: 200, SearchTerm: null, Status: "final",
+      CompId: 5, UserId: 7, PageNumber: 1, PageSize: 1000, SearchTerm: null, Status: "final",
       OwnerId: null, BranchId: null, LeadId: 9, FromDate: "2026-09-01", ToDate: null,
     });
     expect(res.json.mock.calls[0][0].data).toEqual({
       quotations: [{ Id: 4, QuoteNo: "QT-2627-0042" }],
-      pagination: { currentPage: 1, pageSize: 200, totalRecords: 1, totalPages: 1 },
+      pagination: { currentPage: 1, pageSize: 1000, totalRecords: 1, totalPages: 1 },
     });
   });
 

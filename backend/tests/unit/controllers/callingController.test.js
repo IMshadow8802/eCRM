@@ -77,6 +77,43 @@ describe("importContacts", () => {
   });
 });
 
+jest.mock("../../../src/utils/activityLogger", () => ({ logActivity: jest.fn(), ACTIONS: { UPDATED: "Updated" } }));
+const { logActivity } = require("../../../src/utils/activityLogger");
+
+describe("editContact (157)", () => {
+  const ok = (row = {}) => ({ recordsets: [[{ Id: 9, ResponseCode: 200, ResponseMess: "Contact updated", OldMobile: "9000000001", OldAltMobile: null, ...row }]] });
+  it("sends the cleaned details for the person, never a UserId or CompId from the body", async () => {
+    database.executeStoredProcedure.mockResolvedValue(ok());
+    await c.editContact(req({ ContactId: "9", Name: "  Man Mohan ", Mobile: "+91 98250 12345", AltMobile: "", City: " Kanpur ", UserId: 99, CompId: 99 }), res);
+    expect(database.executeStoredProcedure.mock.calls[0][0]).toBe("sp_UpdateCallContact");
+    expect(sent()).toEqual({ CompId: 1, UserId: 7, ContactId: 9, Name: "Man Mohan", Mobile: "9825012345", AltMobile: null,
+      Company: null, City: "Kanpur", State: null, Pincode: null, Email: null, Address: null });
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+  it("logs who changed the number, old and new", async () => {
+    database.executeStoredProcedure.mockResolvedValue(ok());
+    await c.editContact(req({ ContactId: 9, Mobile: "9825012345" }), res);
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({ entityType: "CallContact", entityId: 9, action: "Updated",
+      description: expect.stringContaining("9000000001 → 9825012345") }));
+  });
+  it("400s a missing contact, a bad mobile or a bad alt mobile before the DB", async () => {
+    for (const b of [{ Mobile: "9825012345" }, { ContactId: 9, Mobile: "123" }, { ContactId: 9, Mobile: "5825012345" },
+      { ContactId: 9, Mobile: "9825012345", AltMobile: "12" }]) {
+      const r = mockRes();
+      await c.editContact(req(b), r);
+      expect(r.status).toHaveBeenCalledWith(400);
+    }
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+  it("relays the procedure's refusal and logs nothing", async () => {
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 9, ResponseCode: 409, ResponseMess: "That number is already a lead" }]] });
+    await c.editContact(req({ ContactId: 9, Mobile: "9825012345" }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(body(res).message).toBe("That number is already a lead");
+    expect(logActivity).not.toHaveBeenCalled();
+  });
+});
+
 describe("addContact", () => {
   it("imports one cleaned row for real", async () => {
     database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ ResponseCode: 200, Added: 1 }], []] });

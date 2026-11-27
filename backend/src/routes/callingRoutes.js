@@ -17,6 +17,7 @@ router.post("/deleteList", requirePayload, requireAdmin, c.deleteList); // Owner
 router.post("/saveCallers", requirePayload, requireModule("calling", "edit"), c.saveCallers);
 router.post("/importContacts", requirePayload, requireModule("calling", "add"), c.importContacts);
 router.post("/addContact", requirePayload, requireModule("calling", "add"), c.addContact);
+router.post("/editContact", requirePayload, requireModule("calling", "edit"), c.editContact);
 router.post("/fetchContacts", requirePayload, requireModule("calling", "edit"), c.fetchContacts);
 router.post("/contactHistory", requirePayload, requireModule("calling", "edit"), c.contactHistory);
 router.post("/assign", requirePayload, requireModule("calling", "edit"), c.assign);

@@ -230,11 +230,11 @@ describe("fetchCard", () => {
       AccessibleBranchIdsJson: "[2]", OwnerIdsJson: "[7]" });
   });
 
-  it("clamps pageSize 500 to 200; PascalCase aliases honoured; camel wins", async () => {
+  it("clamps pageSize 5000 to 1000; PascalCase aliases honoured; camel wins", async () => {
     database.executeStoredProcedure.mockResolvedValue(fetchResult(0, []));
     const res = mockRes();
-    await c.fetchCard(fetchReq({ SearchTerm: "ram", PageNumber: 3, pageSize: 500, PageSize: 10 }), res);
-    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Search: "ram", PageNumber: 3, PageSize: 200 });
+    await c.fetchCard(fetchReq({ SearchTerm: "ram", PageNumber: 3, pageSize: 5000, PageSize: 10 }), res);
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Search: "ram", PageNumber: 3, PageSize: 1000 });
     expect(sent(res).body.data).toMatchObject({ rows: [], totalCount: 0, totalPages: 0 });
     await c.fetchCard(fetchReq({ search: "a", SearchTerm: "b", pageNumber: 2, PageNumber: 9 }), mockRes());
     expect(database.executeStoredProcedure.mock.calls[1][1]).toMatchObject({ Search: "a", PageNumber: 2 });

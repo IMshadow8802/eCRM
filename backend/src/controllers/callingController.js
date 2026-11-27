@@ -9,7 +9,8 @@ const { asyncRoute, firstRow, spStatus, spOk, spMessage, pageParams, positiveInt
 const { success, error, validationError } = require("../utils/responseHelper");
 const { actor } = require("../utils/actor");
 const { parseDay } = require("../utils/reportKit");
-const { cleanRows, MAX_CHUNK } = require("../utils/callingImport");
+const { cleanRows, cleanMobile, MAX_CHUNK, SIZES } = require("../utils/callingImport");
+const { logActivity, ACTIONS: LOG } = require("../utils/activityLogger");
 const { pagination, withExtras } = require("../services/callingService");
 const { emitToUser } = require("../realtime/events");
 const { SCOPES } = require("../realtime/contract");
@@ -122,6 +123,31 @@ module.exports = {
     if (spOk(counts) && skipped.length) return error(res, skipped[0].Reason, "CONTACT_SKIPPED", 409);
     return relay(res, counts, () => ({ counts, skipped }));
   }, "Failed to add contact", "CALL_ADD_CONTACT_ERROR"),
+
+  // Fix a contact after upload (157). Numbers are cleaned here (the trust boundary); the
+  // procedure checks the list is the caller's, the contact is not a lead yet, and that a
+  // changed number clashes with nothing. Every edit is logged.
+  editContact: asyncRoute(async (req, res) => {
+    const { CompId, UserId } = actor(req);
+    const b = req.body;
+    const ContactId = positiveInt(b.ContactId);
+    if (!ContactId) return validationError(res, "Pick a contact");
+    const Mobile = cleanMobile(b.Mobile);
+    if (!Mobile) return validationError(res, "Mobile number must be 10 digits starting 6 to 9");
+    const altGiven = b.AltMobile != null && String(b.AltMobile).trim() !== "";
+    const AltMobile = altGiven ? cleanMobile(b.AltMobile) : null;
+    if (altGiven && !AltMobile) return validationError(res, "Alt mobile must be 10 digits starting 6 to 9");
+    const t = (k) => { const v = text(b[k]); return v ? v.slice(0, SIZES[k]) : null; };
+    const row = firstRow(await database.executeStoredProcedure("sp_UpdateCallContact", {
+      CompId, UserId, ContactId, Name: t("Name"), Mobile, AltMobile,
+      Company: t("Company"), City: t("City"), State: t("State"), Pincode: t("Pincode"), Email: t("Email"), Address: t("Address"),
+    }));
+    if (spOk(row)) {
+      const moved = row.OldMobile && row.OldMobile !== Mobile ? `: mobile ${row.OldMobile} → ${Mobile}` : "";
+      await logActivity({ entityType: "CallContact", entityId: ContactId, action: LOG.UPDATED, description: `Calling contact ${ContactId} edited${moved}`, req });
+    }
+    return relay(res, row, (r) => ({ Id: r.Id }));
+  }, "Failed to edit the contact", "CALL_EDIT_CONTACT_ERROR"),
 
   fetchContacts: asyncRoute(async (req, res) => {
     const { CompId, UserId } = actor(req);

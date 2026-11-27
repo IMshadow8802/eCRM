@@ -315,11 +315,11 @@ describe("leadController.fetch", () => {
     await leadController.fetch(baseReq({ body: { PageNumber: 2, PageSize: 99999 } }), res);
     expect(database.executeStoredProcedure).toHaveBeenCalledWith(
       "sp_FetchLeads",
-      expect.objectContaining({ PageNumber: 2, PageSize: 200 }),
+      expect.objectContaining({ PageNumber: 2, PageSize: 1000 }),
     );
     expect(res.json.mock.calls[0][0].data.pagination).toEqual({
       currentPage: 2,
-      pageSize: 200,
+      pageSize: 1000,
       totalRecords: 0,
       totalPages: 1,
     });

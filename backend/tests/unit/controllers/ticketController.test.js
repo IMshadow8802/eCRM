@@ -298,12 +298,12 @@ describe("ticketController.fetch", () => {
     expect(calls()[0][1]).toMatchObject({ Overdue: 0, Escalated: 0, Unassigned: 0, FromDate: null, ToDate: null, StatusCode: null });
   });
 
-  it("clamps PageSize to 200 and maps rows + pagination, with defaults when RS2 is missing", async () => {
+  it("clamps PageSize to 1000 and maps rows + pagination, with defaults when RS2 is missing", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[], []] });
     const res = mockRes();
     await ticketController.fetch(baseReq({ body: { PageNumber: 2, PageSize: 99999 } }), res);
-    expect(calls()[0][1]).toMatchObject({ PageNumber: 2, PageSize: 200 });
-    expect(res.json.mock.calls[0][0].data.pagination).toEqual({ currentPage: 2, pageSize: 200, totalRecords: 0, totalPages: 1 });
+    expect(calls()[0][1]).toMatchObject({ PageNumber: 2, PageSize: 1000 });
+    expect(res.json.mock.calls[0][0].data.pagination).toEqual({ currentPage: 2, pageSize: 1000, totalRecords: 0, totalPages: 1 });
 
     database.executeStoredProcedure.mockResolvedValueOnce({
       recordsets: [[{ Id: 1 }], [{ CurrentPage: 1, PageSize: 25, TotalRecords: 1, TotalPages: 1 }]],

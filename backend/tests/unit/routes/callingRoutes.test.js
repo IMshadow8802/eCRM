@@ -7,12 +7,12 @@ jest.mock("../../../src/middleware/permission", () => {
   const actual = jest.requireActual("../../../src/middleware/permission");
   return { ...actual, loadScope: (req, res, next) => require("../../helpers/mockAccess").loadScopeWith(() => mockAcc)(req, res, next) };
 });
-const MANAGER = ["fetchLists", "saveList", "deleteList", "saveCallers", "importContacts", "addContact", "fetchContacts",
+const MANAGER = ["fetchLists", "saveList", "deleteList", "saveCallers", "importContacts", "addContact", "editContact", "fetchContacts",
   "contactHistory", "assign", "recall", "setState"];
 const CALLER = ["myList", "saveResult", "convert", "undoResult"];
 const hit = (name) => jest.fn((req, res) => res.status(200).json({ hit: name }));
 jest.mock("../../../src/controllers/callingController", () => Object.fromEntries(
-  ["fetchLists", "saveList", "deleteList", "saveCallers", "importContacts", "addContact", "fetchContacts", "contactHistory",
+  ["fetchLists", "saveList", "deleteList", "saveCallers", "importContacts", "addContact", "editContact", "fetchContacts", "contactHistory",
     "assign", "recall", "setState"].map((n) => [n, hit(n)])));
 jest.mock("../../../src/controllers/callingCallerController", () => Object.fromEntries(
   ["myList", "saveResult", "convert", "undoResult"].map((n) => [n, hit(n)])));

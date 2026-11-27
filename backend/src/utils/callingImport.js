@@ -52,4 +52,4 @@ function cleanRows(rows = []) {
   });
 }
 
-module.exports = { cleanRows, MAX_CHUNK };
+module.exports = { cleanRows, cleanMobile, MAX_CHUNK, SIZES };

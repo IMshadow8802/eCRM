@@ -78,7 +78,7 @@ describe("productController.fetch", () => {
     const res = mockRes();
     await productController.fetch(baseReq({ PageNumber: 0, PageSize: 99999, SearchTerm: "tv" }), res);
     expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_FetchProducts", {
-      CompId: 5, PageNumber: 1, PageSize: 200, SearchTerm: "tv", CategoryId: null, IsActive: true,
+      CompId: 5, PageNumber: 1, PageSize: 1000, SearchTerm: "tv", CategoryId: null, IsActive: true,
     });
     const json = res.json.mock.calls[0][0];
     expect(json.data.products).toEqual([{ Id: 1, Name: "TV" }]);
