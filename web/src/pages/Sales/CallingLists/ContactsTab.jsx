@@ -144,7 +144,7 @@ export default function ContactsTab({ list, callers = [], canAdd = false }) {
     onRowSelectionChange: setSelection,
     state: { rowSelection: selection },
     enableRowActions: true,
-    displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "" } },
+    displayColumnDefOptions: { "mrt-row-actions": { grow: false } },
     renderRowActions: ({ row: { original: c } }) => (
       <Box sx={{ display: "flex", gap: 0.5 }} onClick={(e) => e.stopPropagation()}>
         {c.Status !== "lead" && (

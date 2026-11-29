@@ -91,7 +91,7 @@ export default function CallingLists() {
     extraParams: status ? { Status: status } : {}, enabled: access.view,
     getRowId: (r) => String(r.Id),
     enableRowActions: access.edit,
-    displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "" } },
+    displayColumnDefOptions: { "mrt-row-actions": { grow: false } },
     renderRowActions: ({ row: { original: l } }) => (l.Status === "archived" ? null : (
       <Box sx={{ display: "flex", gap: 0.5 }} onClick={(e) => e.stopPropagation()}>
         <Tip title={l.Status === "paused" ? LIST_TIPS.resume : LIST_TIPS.pause}>

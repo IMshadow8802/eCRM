@@ -91,7 +91,7 @@ export default function DoNotCall() {
     extraParams: history ? { History: true } : {}, enabled: edit,
     getRowId: (r) => String(r.Id),
     enableRowActions: admin && !history,
-    displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "" } },
+    displayColumnDefOptions: { "mrt-row-actions": { grow: false } },
     renderRowActions: ({ row }) => (
       <Tip title={`Clear the mark on ${row.original.Mobile} so it can be called again`}>
         <IconButton size="sm" tone="error" aria-label="Clear mark" onClick={() => setClearing(row.original)} data-testid={`clear-${row.original.Id}`}><X size={16} /></IconButton>
