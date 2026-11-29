@@ -8,14 +8,15 @@ import { Plus, Undo2, UserMinus, UserPlus } from "lucide-react";
 import { Button, Checkbox, Chip, IconButton, Switch, TextInput } from "../../../components/ui";
 import { CALLING_ENDPOINTS, call, refreshCalling } from "../../../api/callingQueries";
 import Tip from "./Tip";
-import { LIST_TIPS } from "./CallingLists";
+import { handOutBlock } from "./CallingLists";
 import GiveModal from "./GiveModal";
 import { ActionDialog } from "./ContactsTab";
 
 const num = (v) => Number(v ?? 0).toLocaleString("en-IN");
 
 export default function CallersTab({ list, callers = [], canEdit = false }) {
-  const paused = list.Status === "paused";   // hand-outs off until Resume; pull back / remove stay on
+  const blocked = handOutBlock(list);   // paused or archived: no hand-outs; pull back / remove stay on
+  const paused = Boolean(blocked);
   const p = useTheme().tokens;
   const qc = useQueryClient();
   const [give, setGive] = useState(null);         // caller row, or "add"
@@ -49,7 +50,7 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
           <b>{`${callers.length} callers`}</b>{` · list holds ${list.HoldSize} each · ${num(list.Held)} with callers now`}
         </Box>
         {canEdit && (
-          <Tip title={paused ? LIST_TIPS.paused : "Put a person on this list. With automatic top-up on, they get a batch by themselves."}>
+          <Tip title={paused ? blocked : "Put a person on this list. With automatic top-up on, they get a batch by themselves."}>
             <Button size="sm" variant="tonal" leftIcon={<UserPlus size={14} />} disabled={paused} onClick={() => setGive("add")} data-testid="add-caller-btn">Add caller</Button>
           </Tip>
         )}
@@ -66,7 +67,7 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
                 {canEdit && (
                   <td>
                     <Box sx={{ display: "flex", gap: 0.5 }}>
-                      <Tip title={paused ? LIST_TIPS.paused : `Give ${c.FullName} more contacts now`}>
+                      <Tip title={paused ? blocked : `Give ${c.FullName} more contacts now`}>
                         <IconButton size="sm" tone="primary" aria-label={`Give ${c.FullName} contacts`} disabled={paused} onClick={() => setGive(c)} data-testid={`give-caller-${c.UserId}`}><Plus size={16} /></IconButton>
                       </Tip>
                       <Tip title={`Pull back everything ${c.FullName} holds to the pool`}>
@@ -84,7 +85,7 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
                     <Box sx={{ width: "calc(80rem / 15)" }}>
                       <TextInput size="sm" type="number" placeholder={String(list.HoldSize)} value={holds[c.UserId] ?? (c.HoldSize ?? "")}
                         onChange={(e) => setHolds((h) => ({ ...h, [c.UserId]: e.target.value }))} onBlur={() => commitHold(c)}
-                        aria-label={`${c.FullName} holds`} data-testid={`hold-${c.UserId}`} />
+                        aria-label={`${c.FullName} holds`} disabled={list.Status === "archived"} data-testid={`hold-${c.UserId}`} />
                     </Box>
                   ) : (c.HoldSize ?? list.HoldSize)}
                 </td>
@@ -94,7 +95,7 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
                 <td>{num(c.Leads)}</td>
                 <td>
                   <Tip title={c.IsPaused ? `Start handing out to ${c.FullName} again` : `Stop handing out to ${c.FullName}. They keep what they hold.`}>
-                    <Switch size="sm" checked={Boolean(c.IsPaused)} disabled={!canEdit} onChange={() => saveCaller(c, { IsPaused: !c.IsPaused })}
+                    <Switch size="sm" checked={Boolean(c.IsPaused)} disabled={!canEdit || list.Status === "archived"} onChange={() => saveCaller(c, { IsPaused: !c.IsPaused })}
                       aria-label={`Pause ${c.FullName}`} data-testid={`pause-${c.UserId}`} />
                   </Tip>
                 </td>

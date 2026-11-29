@@ -35,7 +35,10 @@ export const LIST_TIPS = {
   archive: "End this list: contacts with callers go back to the pool and nothing more is handed out. Figures stay in reports.",
   delete: "Delete this list for good. Only possible before anyone has called from it.",
   paused: "This list is paused. Resume it to hand out contacts.",
+  archived: "This list is archived. Nothing more is handed out from it.",
 };
+/** Why nothing can be handed out from this list right now, or null when it can. */
+export const handOutBlock = (list) => (list.Status === "paused" ? LIST_TIPS.paused : list.Status === "archived" ? LIST_TIPS.archived : null);
 const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
   ...Object.entries(LIST_STATUS).map(([value, s]) => ({ value, label: s.label })),

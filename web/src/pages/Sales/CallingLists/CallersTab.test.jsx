@@ -142,4 +142,13 @@ describe("CallersTab", () => {
     expect(screen.getByTestId("give-caller-17")).toBeDisabled();
     expect(screen.getByTestId("recall-17")).not.toBeDisabled();
   });
+
+  it("on an archived list Give, Add caller, holds and the Paused switch are locked, with the reason", () => {
+    renderWithProviders(<CallersTab list={listRow({ Status: "archived" })} callers={CALLERS} canEdit />);
+    expect(screen.getByTestId("add-caller-btn")).toBeDisabled();
+    expect(tipOf(screen.getByTestId("add-caller-btn"))).toMatch(/archived\. Nothing more is handed out/);
+    expect(screen.getByTestId("give-caller-17")).toBeDisabled();
+    expect(screen.getByTestId("hold-17")).toBeDisabled();
+    expect(screen.getByTestId("recall-17")).not.toBeDisabled();
+  });
 });
