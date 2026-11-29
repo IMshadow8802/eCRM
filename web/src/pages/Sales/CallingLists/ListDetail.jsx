@@ -276,8 +276,8 @@ export default function ListDetail() {
               </Tip>
             )}
             {access.edit && list.Status !== "archived" && (
-              <Tip title="Give a number of contacts from the pool to one person now.">
-                <Button size="sm" leftIcon={<Users size={14} />} onClick={() => setModal("give")} data-testid="detail-give">Give out</Button>
+              <Tip title={list.Status === "paused" ? LIST_TIPS.paused : "Give a number of contacts from the pool to one person now."}>
+                <Button size="sm" leftIcon={<Users size={14} />} disabled={list.Status === "paused"} onClick={() => setModal("give")} data-testid="detail-give">Give out</Button>
               </Tip>
             )}
             <HelpGuide guide={HELP_GUIDES[TAB_GUIDES[tab]]} />

@@ -231,13 +231,19 @@ describe("ListDetail", () => {
     expect(await screen.findByText("Couldn't load this list")).toBeInTheDocument();
   });
 
-  it("a paused list resumes; an archived one offers no hand-out; Give out opens the count modal", async () => {
+  it("a paused list resumes", async () => {
     const cap = mockCallingEndpoints({ lists: [listRow({ Status: "paused" }), listRow({ Id: 6, Name: "Old", Status: "archived" })] });
     open();
     const user = userEvent.setup();
     await user.click(await screen.findByText("Resume"));
     await waitFor(() => expect(cap.saveList?.Status).toBe("active"));
-    await user.click(screen.getByTestId("detail-give"));
+  });
+
+  it("Give out on an active list opens the count modal", async () => {
+    mockCallingEndpoints({ lists: [listRow({ Status: "active" })] });
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("detail-give"));
     expect(await screen.findByTestId("give-count")).toBeInTheDocument();
   });
 
@@ -272,5 +278,13 @@ describe("ListDetail", () => {
     fireEvent.click(screen.getByTestId("set-AutoTopUp"));
     await user.click(screen.getByTestId("set-save"));
     expect(await screen.findByText("A list with this name already exists")).toBeInTheDocument();
+  });
+
+  it("a paused list's Give out is disabled and says to resume", async () => {
+    mockCallingEndpoints({ lists: [listRow({ Status: "paused" })] });
+    open();
+    expect(await screen.findByTestId("detail-give")).toBeDisabled();
+    expect(tipOf(screen.getByTestId("detail-give"))).toMatch(/paused\. Resume it/);
+    expect(screen.getByTestId("detail-pause")).toHaveTextContent("Resume");
   });
 });

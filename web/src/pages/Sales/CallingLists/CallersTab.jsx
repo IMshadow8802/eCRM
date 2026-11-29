@@ -8,12 +8,14 @@ import { Plus, Undo2, UserMinus, UserPlus } from "lucide-react";
 import { Button, Checkbox, Chip, IconButton, Switch, TextInput } from "../../../components/ui";
 import { CALLING_ENDPOINTS, call, refreshCalling } from "../../../api/callingQueries";
 import Tip from "./Tip";
+import { LIST_TIPS } from "./CallingLists";
 import GiveModal from "./GiveModal";
 import { ActionDialog } from "./ContactsTab";
 
 const num = (v) => Number(v ?? 0).toLocaleString("en-IN");
 
 export default function CallersTab({ list, callers = [], canEdit = false }) {
+  const paused = list.Status === "paused";   // hand-outs off until Resume; pull back / remove stay on
   const p = useTheme().tokens;
   const qc = useQueryClient();
   const [give, setGive] = useState(null);         // caller row, or "add"
@@ -47,8 +49,8 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
           <b>{`${callers.length} callers`}</b>{` · list holds ${list.HoldSize} each · ${num(list.Held)} with callers now`}
         </Box>
         {canEdit && (
-          <Tip title="Put a person on this list. With automatic top-up on, they get a batch by themselves.">
-            <Button size="sm" variant="tonal" leftIcon={<UserPlus size={14} />} onClick={() => setGive("add")} data-testid="add-caller-btn">Add caller</Button>
+          <Tip title={paused ? LIST_TIPS.paused : "Put a person on this list. With automatic top-up on, they get a batch by themselves."}>
+            <Button size="sm" variant="tonal" leftIcon={<UserPlus size={14} />} disabled={paused} onClick={() => setGive("add")} data-testid="add-caller-btn">Add caller</Button>
           </Tip>
         )}
       </Box>
@@ -64,8 +66,8 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
                 {canEdit && (
                   <td>
                     <Box sx={{ display: "flex", gap: 0.5 }}>
-                      <Tip title={`Give ${c.FullName} more contacts now`}>
-                        <IconButton size="sm" tone="primary" aria-label={`Give ${c.FullName} contacts`} onClick={() => setGive(c)} data-testid={`give-caller-${c.UserId}`}><Plus size={16} /></IconButton>
+                      <Tip title={paused ? LIST_TIPS.paused : `Give ${c.FullName} more contacts now`}>
+                        <IconButton size="sm" tone="primary" aria-label={`Give ${c.FullName} contacts`} disabled={paused} onClick={() => setGive(c)} data-testid={`give-caller-${c.UserId}`}><Plus size={16} /></IconButton>
                       </Tip>
                       <Tip title={`Pull back everything ${c.FullName} holds to the pool`}>
                         <IconButton size="sm" tone="warning" aria-label={`Pull back ${c.FullName}'s contacts`} onClick={() => { setWithCallbacks(false); setRecall(c); }} data-testid={`recall-${c.UserId}`}><Undo2 size={16} /></IconButton>

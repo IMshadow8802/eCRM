@@ -133,4 +133,13 @@ describe("CallersTab", () => {
     await user.click(screen.getByTestId("give-submit"));
     await waitFor(() => expect(inv.all()).toBe(true));
   });
+
+  // Owner rule 2026-11-29: on a paused list nothing can be handed out until Resume.
+  it("on a paused list Give and Add caller are disabled and say why; pull back stays", () => {
+    renderWithProviders(<CallersTab list={listRow({ Status: "paused" })} callers={CALLERS} canEdit />);
+    expect(screen.getByTestId("add-caller-btn")).toBeDisabled();
+    expect(tipOf(screen.getByTestId("add-caller-btn"))).toMatch(/paused\. Resume it/);
+    expect(screen.getByTestId("give-caller-17")).toBeDisabled();
+    expect(screen.getByTestId("recall-17")).not.toBeDisabled();
+  });
 });

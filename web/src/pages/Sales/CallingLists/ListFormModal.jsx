@@ -434,7 +434,7 @@ function CallersStep({ list, onDone }) {
               <Button variant="ghost" onClick={onDone} disabled={busy}>Skip for now</Button>
             </Tip>
             <Tip title="Give each person the number you typed now, and switch on automatic top-up if chosen.">
-              <Button loading={busy} onClick={save} data-testid="callers-save">Hand out</Button>
+              <Button loading={busy} disabled={list.Status === "paused"} onClick={save} data-testid="callers-save">Hand out</Button>
             </Tip>
           </>
         )}

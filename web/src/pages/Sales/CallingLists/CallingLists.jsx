@@ -34,6 +34,7 @@ export const LIST_TIPS = {
   resume: "Start handing out from this list again.",
   archive: "End this list: contacts with callers go back to the pool and nothing more is handed out. Figures stay in reports.",
   delete: "Delete this list for good. Only possible before anyone has called from it.",
+  paused: "This list is paused. Resume it to hand out contacts.",
 };
 const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },

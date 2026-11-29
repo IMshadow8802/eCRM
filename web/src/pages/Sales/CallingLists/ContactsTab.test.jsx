@@ -264,4 +264,14 @@ describe("ContactsTab", () => {
     await user.click(screen.getByTestId("action-confirm"));
     await waitFor(() => expect(inv.all()).toBe(true));
   });
+
+  it("on a paused list Give to… is disabled with the reason; Pull back stays", async () => {
+    mockCallingEndpoints({ contacts: ROWS });
+    renderWithProviders(<ContactsTab list={listRow({ Status: "paused" })} callers={[callerRow()]} canAdd />);
+    await screen.findByText("Mrs. HARJEET KAUR");
+    tick("Mrs. HARJEET KAUR");
+    expect(screen.getByTestId("bulk-give")).toBeDisabled();
+    expect(tipOf(screen.getByTestId("bulk-give"))).toMatch(/paused\. Resume it/);
+    expect(screen.getByTestId("bulk-recall")).not.toBeDisabled();
+  });
 });

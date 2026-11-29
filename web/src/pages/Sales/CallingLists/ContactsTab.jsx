@@ -18,6 +18,7 @@ import GiveModal from "./GiveModal";
 import ContactHistoryDrawer from "./ContactHistoryDrawer";
 import EditContactModal from "./EditContactModal";
 import Tip from "./Tip";
+import { LIST_TIPS } from "./CallingLists";
 
 const MAX_PICK = 500;
 const opts = (all, map) => [{ value: "", label: all }, ...Object.entries(map).map(([value, v]) => ({ value, label: typeof v === "string" ? v : v.label }))];
@@ -197,8 +198,8 @@ export default function ContactsTab({ list, callers = [], canAdd = false }) {
           <Box sx={{ fontWeight: 700, fontSize: "calc(13rem / 15)" }}>{`${ids.length} selected`}</Box>
           {tooMany && <Box sx={{ fontSize: "calc(13rem / 15)", color: p.error.main }}>Select 500 or fewer</Box>}
           <Box sx={{ flex: 1 }} />
-          <Tip title="Hand the selected contacts to one person now.">
-            <Button size="sm" leftIcon={<Users size={14} />} disabled={tooMany} onClick={() => setDialog("give")} data-testid="bulk-give">Give to…</Button>
+          <Tip title={list.Status === "paused" ? LIST_TIPS.paused : "Hand the selected contacts to one person now."}>
+            <Button size="sm" leftIcon={<Users size={14} />} disabled={tooMany || list.Status === "paused"} onClick={() => setDialog("give")} data-testid="bulk-give">Give to…</Button>
           </Tip>
           <Tip title="Take the selected contacts back from their callers into the pool.">
             <Button size="sm" variant="tonal" leftIcon={<Undo2 size={14} />} disabled={tooMany} onClick={() => setDialog("recall")} data-testid="bulk-recall">Pull back</Button>
