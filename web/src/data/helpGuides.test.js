@@ -50,3 +50,27 @@ describe("calling guides let a client work the pages alone", () => {
     expect(en("callingLists")).toMatch(/only on the phone app.*only the numbers they hold/);
   });
 });
+
+describe("calling report guides (159)", () => {
+  const KEYS = ["salesCalling", "salesCallingRows", "salesCallingCaller"];
+  const en = (key) => HELP_GUIDES[key].sections.flatMap((s) => s.steps.map((x) => x.en)).join(" ");
+
+  it.each(KEYS)("%s is bilingual in every heading and step, Hindi in Devanagari", (key) => {
+    const g = HELP_GUIDES[key];
+    expect(g.titleEn && /[ऀ-ॿ]/.test(g.titleHi)).toBe(true);
+    for (const s of g.sections) {
+      expect(Boolean(s.headingEn) && /[ऀ-ॿ]/.test(s.headingHi)).toBe(true);
+      for (const step of s.steps) {
+        expect(step.en.length).toBeGreaterThan(10);
+        expect(step.hi).toMatch(/[ऀ-ॿ]/);
+      }
+    }
+  });
+
+  it("says what to do about an idle caller, saving without calling, overdue call backs and already-a-lead taps, and how to read colours", () => {
+    expect(en("salesCalling")).toMatch(/Last call is amber.*Saved without calling is high.*Overdue call backs.*Pull back.*Already a lead taps/s);
+    expect(en("salesCalling")).toMatch(/hand-out log started/);
+    expect(en("salesCallingRows")).toMatch(/Green = the lead is won.*Red = lost.*Indigo.*Amber = call back.*dark amber.*Red outline = wrong number/s);
+    expect(en("salesCallingCaller")).toMatch(/no calls for 1 h 12 min/);
+  });
+});

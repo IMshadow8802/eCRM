@@ -181,8 +181,8 @@ describe("lines (149)", () => {
     expect(readFilters(new URLSearchParams("line=calllist"), calling, TODAY).line).toBe("calllist");
     expect(readFilters(new URLSearchParams("line=junk"), calling, TODAY).line).toBe("caller");
     expect(readFilters(new URLSearchParams(""), REPORTS.sources, TODAY).line).toBe("source");
-    expect(writeFilters({ preset: "yesterday", line: "caller" }, calling)).toEqual({});
-    expect(writeFilters({ preset: "yesterday", line: "calllist" }, calling)).toEqual({ line: "calllist" });
+    expect(writeFilters({ preset: "today", line: "caller" }, calling)).toEqual({});
+    expect(writeFilters({ preset: "today", line: "calllist" }, calling)).toEqual({ line: "calllist" });
   });
   it("toBody sends the line's GroupBy; the view takes the line's columns and heading", () => {
     const f = readFilters(new URLSearchParams("line=calllist&preset=any"), calling, TODAY);
@@ -198,6 +198,37 @@ describe("lines (149)", () => {
     const d = readDrill(new URLSearchParams(url.split("?")[1]));
     expect(d).toMatchObject({ Metric: "dial", GroupKey: 5, Flag: "reached" });
     expect(drillBody(calling, f, d)).toMatchObject({ GroupBy: "calllist", Metric: "dial", GroupKey: 5, Flag: "reached" });
+  });
+  it("calling (159): list / office / caller in the address, the caller never posted nor carried into a drill", () => {
+    const f = readFilters(new URLSearchParams("CallListId=5&BranchId=2&CallerId=18&SourceId=9"), calling, TODAY);
+    expect(f).toMatchObject({ preset: "today", CallListId: 5, BranchId: 2, CallerId: 18 });
+    expect(f).not.toHaveProperty("SourceId");
+    expect(writeFilters(f, calling)).toEqual({ CallListId: "5", BranchId: "2", CallerId: "18" });
+    expect(toBody(f, calling)).toEqual({ GroupBy: "caller", FromDate: TODAY.format("YYYY-MM-DD"), ToDate: TODAY.format("YYYY-MM-DD"), NodeId: null, CallListId: 5, BranchId: 2 });
+    const url = drillUrl(calling, f, { GroupKey: 18, LineKind: "group", LeadWon: 1 }, COLUMNS.leadWon);
+    expect(url).toBe("/reports/sales/calling/rows?metric=dial&shape=events&key=18&state=won&result=interested&CallListId=5&BranchId=2");
+    const d = readDrill(new URLSearchParams(url.split("?")[1]));
+    expect(d).toMatchObject({ Metric: "dial", State: "won", Result: "interested" });
+    expect(readDrill(new URLSearchParams("metric=contact&close=dnc&result=bogus"))).toMatchObject({ CloseReason: "dnc" });
+    expect(readDrill(new URLSearchParams("metric=contact&close=dnc&result=bogus"))).not.toHaveProperty("Result");
+    expect(drillBody(calling, f, d)).not.toHaveProperty("CallerId");
+    // A time column drills on its count, not its value.
+    expect(drillUrl(calling, f, { GroupKey: 18, LineKind: "group", LastCallAt: "2026-11-28T17:50:00", Dials: 0 }, COLUMNS.lastCall)).toBeNull();
+    expect(drillUrl(calling, f, { GroupKey: 18, LineKind: "group", LastCallAt: "2026-11-28T17:50:00", Dials: 3 }, COLUMNS.lastCall)).toContain("metric=dial");
+    expect(lineView(calling, f)).toMatchObject({ exportOnly: calling.lines[0].exportOnly, bands: calling.lines[0].bands });
+    expect(lineView(REPORTS.sources, readFilters(new URLSearchParams(""), REPORTS.sources, TODAY)).exportOnly).toEqual([]);
+  });
+  it("names the 159 calling drills", () => {
+    expect(drillTitle({ Metric: "dial", Result: "no_answer" }, 107)).toBe("107 calls · no answer");
+    expect(drillTitle({ Metric: "dial", Result: "interested", State: "won" }, 1)).toBe("1 call that made a lead won by now");
+    expect(drillTitle({ Metric: "contact", Flag: "inhand" }, 8)).toBe("8 contacts in hand now");
+    expect(drillTitle({ Metric: "contact", CloseReason: "wrong_number" }, 56)).toBe("56 contacts closed as wrong number");
+    expect(drillTitle({ Metric: "given" }, 2)).toBe("2 contacts given");
+  });
+  it("a time column exports as a plain local time", () => {
+    const view = { ...calling, columns: ["lastCall", "oldestWaiting"], exportOnly: [], firstHeader: "Caller" };
+    const csv = summaryCsv(view, [{ GroupLabel: "Kasak", LastCallAt: "2026-11-28T17:50:00", OldestHeldAt: null }], {}, null);
+    expect(csv).toContain("Kasak,2026-11-28 17:50,");
   });
   it("names the calling drills", () => {
     expect(drillTitle({ Metric: "dial", Flag: "reached" }, 40)).toBe("40 calls that reached someone");

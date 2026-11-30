@@ -52,6 +52,9 @@ const TatReport = lazy(() => import("./pages/Reports/TatReport"));
 const AttendanceReport = lazy(() => import("./pages/Reports/AttendanceReport"));
 const SalesReport = lazy(() => import("./pages/Reports/sales/SalesReport"));
 const SalesRows = lazy(() => import("./pages/Reports/sales/SalesRows"));
+const CallingReport = lazy(() => import("./pages/Reports/sales/CallingReport"));
+const CallingRows = lazy(() => import("./pages/Reports/sales/CallingRows"));
+const CallerPage = lazy(() => import("./pages/Reports/sales/CallerPage"));
 
 // Support / ticketing module (Spec 2)
 const Tickets = lazy(() => import("./pages/Support/Tickets"));
@@ -117,12 +120,13 @@ export const routesConfig = [
   { path: "/reports/sales/sources", element: <ProtectedRoute element={<SalesReport report="sources" />} /> },
   { path: "/reports/sales/open", element: <ProtectedRoute element={<SalesReport report="open" />} /> },
   { path: "/reports/sales/lost", element: <ProtectedRoute element={<SalesReport report="lost" />} /> },
-  { path: "/reports/sales/calling", element: <ProtectedRoute element={<SalesReport report="calling" />} /> },
+  { path: "/reports/sales/calling", element: <ProtectedRoute element={<CallingReport />} /> },
   { path: "/reports/sales/team/rows", element: <ProtectedRoute element={<SalesRows report="team" />} /> },
   { path: "/reports/sales/sources/rows", element: <ProtectedRoute element={<SalesRows report="sources" />} /> },
   { path: "/reports/sales/open/rows", element: <ProtectedRoute element={<SalesRows report="open" />} /> },
   { path: "/reports/sales/lost/rows", element: <ProtectedRoute element={<SalesRows report="lost" />} /> },
-  { path: "/reports/sales/calling/rows", element: <ProtectedRoute element={<SalesRows report="calling" />} /> },
+  { path: "/reports/sales/calling/rows", element: <ProtectedRoute element={<CallingRows />} /> },
+  { path: "/reports/sales/calling/caller/:userId", element: <ProtectedRoute element={<CallerPage />} /> },
   { path: "/reports/sales/won", element: <ProtectedRoute element={<SalesRows report="won" />} /> },
   { path: "/reports/tat", element: <ProtectedRoute element={<TatReport />} /> },
   { path: "/reports/attendance", element: <ProtectedRoute element={<AttendanceReport />} /> },

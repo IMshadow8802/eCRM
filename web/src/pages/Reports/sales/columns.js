@@ -6,6 +6,8 @@
 // off an sp_RptSales line, and which sp_RptSalesRows drill lists exactly the
 // rows it counted (null = a derived number with no rows of its own).
 
+import { per100 } from "./calling";
+
 const n = (v) => (v === null || v === undefined ? null : Number(v));
 const sum = (l, ...keys) => keys.reduce((s, k) => s + (Number(l[k]) || 0), 0);
 // a / b, as a percent unless `scale` is given; null when either side is missing or b is 0.
@@ -14,6 +16,8 @@ const ratio = (a, b, scale = 100) => (a == null || !Number(b) ? null : (scale * 
 const col = (key, header, k, format, goodUp, value, drill, hint, extra = {}) =>
   ({ key, header, hint, k, format, goodUp, value, drill, ...extra });
 const field = (f) => (l) => n(l[f]);
+// Calling counts: a line with nothing is a line of zeros, never blanks.
+const zero = (f) => (l) => Number(l[f]) || 0;
 
 export const COLUMNS = Object.fromEntries([
   col("new", "New leads", "new", "int", true, field("New"), { Metric: "new" },
@@ -75,31 +79,84 @@ export const COLUMNS = Object.fromEntries([
   col("lostValue", "Value lost ₹", "lost", "money", false, field("LostValue"), { Metric: "lost" }, "Estimated value of those leads."),
   col("avgDays", "Avg days open", "stock", "days", null, (l) => (Number(l.DaysOpenN) ? Number(l.DaysOpenSum) / Number(l.DaysOpenN) : null), null,
     "From created to lost, on average."),
-  // Calling (149). A ratio with a zero or empty divisor is null ("—"); `cost` columns are the admin's only.
-  col("dials", "Calls", "call", "int", true, field("Dials"), { Metric: "dial" }, "Calls saved in these days, credited to whoever rang."),
-  col("dialContacts", "Contacts called", "call", "int", true, field("DialContacts"), { Metric: "dial_first" },
+  // Calling (159). Three bands on a caller line: in hand now, calls in the period, those leads today.
+  // `count` gates the drill where `value` is not a count (a time); `tab` / `chip` is where the caller page shows it.
+  col("handNow", "In hand", "stock", "int", null, zero("HandNow"), { Metric: "contact", Flag: "inhand" },
+    "Contacts this caller holds right now, call backs included.", { tab: "inhand" }),
+  col("handNotCalled", "Not called yet", "idle", "int", false, zero("HandNotCalled"), { Metric: "contact", Flag: "notcalled" },
+    "Held contacts the caller has not rung since they got them.", { tab: "inhand", chip: "notcalled" }),
+  col("oldestWaiting", "Oldest waiting", "idle", "age", false, (l) => l.OldestHeldAt ?? null, { Metric: "contact", Flag: "notcalled" },
+    "How long the oldest not-called contact has been with them; amber after 2 hours.",
+    { count: zero("HandNotCalled"), tab: "inhand", chip: "notcalled" }),
+  col("handCb", "Call backs", "late", "int", null, zero("HandCb"), { Metric: "contact", Flag: "cb" },
+    "Booked call backs this caller holds right now.", { tab: "callbacks" }),
+  col("handCbOver", "Overdue", "idle", "int", false, zero("HandCbOver"), { Metric: "contact", Flag: "cbover" },
+    "Of those call backs, the ones whose time has passed.", { tab: "callbacks", chip: "cbover" }),
+  col("given", "Given", "stock", "int", null, zero("Given"), { Metric: "given" },
+    "Contacts handed to this caller in these days (counted from the day the hand-out log started)."),
+  col("dialContacts", "Contacts called", "call", "int", true, zero("DialContacts"), { Metric: "dial_first" },
     "Different contacts called in these days."),
+  col("dials", "Calls", "call", "int", true, zero("Dials"), { Metric: "dial" }, "Results saved in these days, credited to whoever rang.", { tab: "calls" }),
+  col("dialNoAnswer", "No answer", "stock", "int", null, zero("DialNoAnswer"), { Metric: "dial", Result: "no_answer" },
+    "Calls nobody picked up.", { tab: "calls", chip: "no_answer" }),
+  col("dialBusy", "Busy", "stock", "int", null, zero("DialBusy"), { Metric: "dial", Result: "busy" }, "Calls that found the line busy.",
+    { tab: "calls", chip: "busy" }),
+  col("dialCallback", "Call back", "late", "int", null, zero("DialCallback"), { Metric: "dial", Result: "callback" },
+    "Calls where the person asked to be called back later.", { tab: "calls", chip: "callback" }),
+  col("dialNotInt", "Not interested", "stock", "int", null, zero("DialNotInt"), { Metric: "dial", Result: "not_interested" },
+    "Calls where the person said they are not interested.", { tab: "calls", chip: "not_interested" }),
+  col("dialWrong", "Wrong number", "lost", "int", false, zero("DialWrong"), { Metric: "dial", Result: "wrong_number" },
+    "Calls that reached the wrong person or a dead number.", { tab: "calls", chip: "wrong_number" }),
+  col("dialDnc", "Do not call", "lost", "int", false, zero("DialDnc"), { Metric: "dial", Result: "dnc" },
+    "Calls where the person asked never to be called again.", { tab: "calls", chip: "dnc" }),
+  col("dialLeads", "Leads made", "new", "int", true, zero("DialLeads"), { Metric: "dial", Result: "interested" },
+    "Interested calls that made a new lead.", { tab: "leads" }),
+  col("dialDup", "Already a lead", "stock", "int", null, zero("DialDup"), { Metric: "dial", Result: "duplicate" },
+    "Interested taps on numbers that were already a lead or customer: no new lead was made.", { tab: "calls", chip: "duplicate" }),
+  col("cbMissed", "Call backs missed", "late", "int", false, zero("CbMissed"), { Metric: "dial", Flag: "cbmissed" },
+    "Booked call backs that were not made in time."),
+  col("noDial", "Saved without calling", "idle", "int", false, zero("DialNoDial"), { Metric: "dial", Flag: "nodial" },
+    "Results saved without tapping Call first."),
+  col("lastCall", "Last call", "call", "time", null, (l) => l.LastCallAt ?? null, { Metric: "dial" },
+    "The latest call in these days; amber when nobody has called for over 30 minutes during calling hours.",
+    { count: zero("Dials"), tab: "calls" }),
+  col("per100", "Leads per 100 calls", "stock", "ratio", true, (l) => per100(l), null, "Leads made for every 100 calls."),
+  col("leadOpen", "Open", "new", "int", null, zero("LeadOpen"), { Metric: "dial", Result: "interested", State: "open" },
+    "Of the leads made by these calls, how many are open today.", { tab: "leads", chip: "open" }),
+  col("leadWon", "Won", "won", "int", true, zero("LeadWon"), { Metric: "dial", Result: "interested", State: "won" },
+    "Of those leads, how many are won today.", { tab: "leads", chip: "won" }),
+  col("leadWonValue", "Won ₹", "won", "money", true, zero("LeadWonValue"), { Metric: "dial", Result: "interested", State: "won" },
+    "Value of those wins (before tax).", { tab: "leads", chip: "won" }),
+  col("leadLost", "Lost", "lost", "int", false, zero("LeadLost"), { Metric: "dial", Result: "interested", State: "lost" },
+    "Of those leads, how many are lost or junk today.", { tab: "leads", chip: "lost" }),
+  // A list's line: the list as it stands now, but Calls in the period.
+  col("listContacts", "Contacts", "stock", "int", null, zero("ListContacts"), { Metric: "contact" }, "Contacts on the list, as it stands now."),
+  col("listPool", "Not given yet", "stock", "int", null, zero("ListPool"), { Metric: "contact", Flag: "pool" }, "Contacts nobody has been given yet."),
+  col("listLeads", "Leads", "new", "int", true, zero("ListLeads"), { Metric: "contact", Flag: "lead" }, "Contacts that turned into leads."),
+  col("listLeadOpen", "Open", "new", "int", null, zero("ListLeadOpen"), { Metric: "contact", Flag: "lead", State: "open" }, "Of those leads, open today."),
+  col("listLeadWon", "Won", "won", "int", true, zero("ListLeadWon"), { Metric: "contact", Flag: "lead", State: "won" }, "Of those leads, won today."),
+  col("listLeadWonValue", "Won ₹", "won", "money", true, zero("ListLeadWonValue"), { Metric: "contact", Flag: "lead", State: "won" },
+    "Value of those wins (before tax)."),
+  col("listLeadLost", "Lost", "lost", "int", false, zero("ListLeadLost"), { Metric: "contact", Flag: "lead", State: "lost" },
+    "Of those leads, lost or junk today."),
+  col("listClosedNotInt", "Not interested", "stock", "int", null, zero("ListClosedNotInt"), { Metric: "contact", CloseReason: "not_interested" },
+    "Contacts closed as not interested."),
+  col("listClosedWrong", "Wrong number", "lost", "int", false, zero("ListClosedWrong"), { Metric: "contact", CloseReason: "wrong_number" },
+    "Contacts closed as a wrong number."),
+  col("listClosedDnc", "Do not call", "lost", "int", false, zero("ListClosedDnc"), { Metric: "contact", CloseReason: "dnc" },
+    "Contacts closed as do not call."),
+  col("listClosedNoResp", "No response", "stock", "int", null, zero("ListClosedNoResp"), { Metric: "contact", CloseReason: "no_response" },
+    "Contacts closed after every try went unanswered."),
+  col("listClosedRemoved", "Removed", "stock", "int", null, zero("ListClosedRemoved"), { Metric: "contact", CloseReason: "removed" },
+    "Contacts taken off the list by hand, or found to be already a lead or customer."),
+  // Export only.
   col("reached", "Reached", "call", "int", true, field("DialReached"), { Metric: "dial", Flag: "reached" },
     "Calls that reached someone: interested, not interested, call back or do not call."),
-  col("reachPct", "Reach %", "stock", "pct", true, (l) => ratio(l.DialReached, l.Dials), null, "Reached out of the calls."),
-  col("cbBooked", "Callbacks booked", "stock", "int", null, field("CbBooked"), { Metric: "dial", Flag: "cbbooked" }, "Calls that booked a callback."),
-  col("cbKept", "Callbacks kept", "won", "int", true, field("CbKept"), { Metric: "dial", Flag: "cbkept" }, "Booked callbacks that were made."),
-  col("cbMissed", "Callbacks missed", "late", "int", false, field("CbMissed"), { Metric: "dial", Flag: "cbmissed" }, "Booked callbacks that were not made in time."),
-  col("noDial", "Saved without dialling", "idle", "int", false, field("DialNoDial"), { Metric: "dial", Flag: "nodial" },
-    "Results saved without tapping Call first."),
+  col("cbBooked", "Call backs booked", "stock", "int", null, field("CbBooked"), { Metric: "dial", Flag: "cbbooked" }, "Calls that booked a call back."),
+  col("cbKept", "Call backs kept", "won", "int", true, field("CbKept"), { Metric: "dial", Flag: "cbkept" }, "Booked call backs that were made."),
   col("avgDialSec", "Avg seconds dial → result", "stock", "int", null, (l) => ratio(l.DialSecSum, l.DialSecN, 1), null,
     "From tapping Call to saving the result, on average."),
-  col("listContacts", "Contacts", "stock", "int", null, field("ListContacts"), { Metric: "contact" }, "Contacts on the list, as it stands now.", { now: true }),
-  col("usedPct", "Used %", "stock", "pct", null, (l) => ratio(l.ListUsed, l.ListContacts), null, "Contacts handed out or called at least once."),
-  col("listLeads", "Leads", "new", "int", true, field("New"), { Metric: "new" }, "Leads made from the list."),
-  col("leadPct", "Lead % of reached", "stock", "pct", true, (l) => ratio(l.New, l.DialReached), null, "Leads out of the calls that reached someone."),
   col("listCost", "Cost ₹", "stock", "money", null, field("ListCost"), null, "What the list cost.", { cost: true }),
-  col("costPerLead", "Cost per new lead ₹", "stock", "money", false, (l) => ratio(l.ListCost, l.New, 1), null, "Cost divided by new leads.", { cost: true }),
-  col("costPerWon", "Cost per won ₹", "stock", "money", false, (l) => ratio(l.ListCost, l.CohortWon, 1), null, "Cost divided by deals won.", { cost: true }),
-  col("returnPerRupee", "₹ won per ₹ spent", "won", "ratio", true, (l) => ratio(l.CohortWonValue, l.ListCost, 1), null,
-    "Won value divided by cost.", { cost: true }),
-  col("sheetBadPct", "Duplicate or bad in sheet %", "idle", "pct", false, (l) => ratio(sum(l, "SkippedDup", "SkippedBad"), l.SheetRows), null,
-    "Sheet rows skipped as already known or a bad number."),
 ].map((c) => [c.key, c]));
 
 // The colour-key line above every summary, in this order.

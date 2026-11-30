@@ -6,7 +6,7 @@ import { REPORTS } from "./reports";
 describe("REPORTS", () => {
   it("six reports, in menu order, with their own paths and defaults", () => {
     expect(Object.keys(REPORTS)).toEqual(["team", "sources", "open", "lost", "won", "calling"]);
-    expect(Object.values(REPORTS).map((r) => r.defaultPreset)).toEqual(["yesterday", "month", "any", "month", "month", "yesterday"]);
+    expect(Object.values(REPORTS).map((r) => r.defaultPreset)).toEqual(["yesterday", "month", "any", "month", "month", "today"]);
     for (const [slug, r] of Object.entries(REPORTS)) {
       expect(r.slug).toBe(slug);
       expect(r.path).toBe(`/reports/sales/${slug}`);
@@ -20,20 +20,22 @@ describe("REPORTS", () => {
     expect(REPORTS.calling.lines.map((l) => l.value)).toEqual(["caller", "calllist"]);
     expect(REPORTS.sources.lines.map((l) => l.label)).toEqual(["Source", "Calling list"]);
   });
-  it("calling ratios guard their divisions", () => {
-    expect(COLUMNS.reachPct.value({ DialReached: 1, Dials: 4 })).toBe(25);
-    expect(COLUMNS.reachPct.value({ DialReached: 1, Dials: 0 })).toBeNull();
+  it("calling: Leads per 100 calls and the export-only average guard their divisions; cost is the list's only", () => {
+    expect(COLUMNS.per100.value({ DialLeads: 1, Dials: 8 })).toBe(12.5);
+    expect(COLUMNS.per100.value({ DialLeads: 0, Dials: 0 })).toBeNull();
     expect(COLUMNS.avgDialSec.value({ DialSecSum: 90, DialSecN: 3 })).toBe(30);
-    expect(COLUMNS.costPerLead.value({ ListCost: 42000, New: 78 })).toBeCloseTo(538.46);
-    // Cost ÷ new leads, named apart from the calling pages' cost ÷ "Turned lead".
-    expect(COLUMNS.costPerLead.header).toBe("Cost per new lead ₹");
-    expect(COLUMNS.costPerLead.hint).toBe("Cost divided by new leads.");
-    expect(COLUMNS.returnPerRupee.value({ CohortWonValue: 100, ListCost: null })).toBeNull();
-    expect(COLUMNS.costPerWon.value({ ListCost: 100, CohortWon: 0 })).toBeNull();
-    expect(COLUMNS.sheetBadPct.value({ SkippedDup: 1, SkippedBad: 1, SheetRows: 8 })).toBe(25);
-    expect(COLUMNS.usedPct.value({ ListUsed: 1, ListContacts: 2 })).toBe(50);
-    expect(COLUMNS.leadPct.value({ New: 2, DialReached: 8 })).toBe(25);
-    expect(Object.values(COLUMNS).filter((c) => c.cost).map((c) => c.key)).toEqual(["listCost", "costPerLead", "costPerWon", "returnPerRupee"]);
+    expect(Object.values(COLUMNS).filter((c) => c.cost).map((c) => c.key)).toEqual(["listCost"]);
+  });
+  it("calling (159): three bands on a caller line, every count column drills, removed columns are gone", () => {
+    const [caller, list] = REPORTS.calling.lines;
+    expect(caller.bands.map((b) => b.label)).toEqual(["In hand now", "Calls in period", "Those leads today"]);
+    expect(caller.columns).toEqual(caller.bands.flatMap((b) => b.columns));
+    expect(caller.columns.indexOf("dialDup")).toBe(caller.columns.indexOf("dialLeads") + 1);
+    for (const k of [...caller.columns, ...list.columns].filter((x) => x !== "per100")) expect(COLUMNS[k].drill, k).toBeTruthy();
+    expect(COLUMNS.per100.drill).toBeNull();
+    for (const k of ["reachPct", "usedPct", "leadPct", "costPerLead", "costPerWon", "returnPerRupee", "sheetBadPct"]) expect(COLUMNS[k]).toBeUndefined();
+    expect(REPORTS.calling.previous).toBe(false);
+    expect(REPORTS.calling.filterKeys).toEqual(["CallListId", "BranchId", "CallerId"]);
   });
   it("every column knows its own key", () => {
     for (const [k, c] of Object.entries(COLUMNS)) expect(c.key).toBe(k);

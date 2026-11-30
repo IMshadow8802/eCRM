@@ -17,7 +17,7 @@ import { diffOf, previousLabel } from "./salesReportUtils";
 const fs = (px) => `calc(${px}rem / 15)`;
 const SKELETON_ROWS = 6;
 
-function formatNumber(column, v) {
+export function formatNumber(column, v) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
   if (!Number(v)) return "0";
   switch (column.format) {
@@ -29,7 +29,9 @@ function formatNumber(column, v) {
   }
 }
 
-function NumberCell({ column, line, totals, href, p }) {
+function NumberCell({ column, line, totals, href, p, renderCell }) {
+  const own = renderCell?.(column, line, href);
+  if (own !== undefined) return own;
   const v = column.value(line, totals);
   const text = formatNumber(column, v);
   if (text === "0") return <span style={{ color: reportKey.zero }}>0</span>;
@@ -70,6 +72,13 @@ export default function SummaryTable({
   nameCell,
   cellHref,
   sectionBefore = () => null,
+  // Calling (159), all optional: band headings over the columns, no Total row (one line),
+  // sortable headings { key, dir } + onSort(key), and a column's own cell (undefined = the default).
+  bands = null,
+  hideTotals = false,
+  sort = null,
+  onSort,
+  renderCell,
   "data-testid": testId,
 }) {
   const theme = useTheme();
@@ -91,10 +100,27 @@ export default function SummaryTable({
     <TableContainer sx={{ overflow: "auto", maxHeight: "100%" }} data-testid={testId}>
       <Table stickyHeader size="small" sx={{ "& tbody tr:hover td": { background: p.surface.hover } }}>
         <TableHead>
+          {bands && (
+            <TableRow data-testid="summary-bands">
+              <TableCell sx={{ ...head, ...first(p.surface.card), zIndex: 3, borderBottom: 0 }} />
+              {bands.map((b) => {
+                const n = b.columns.filter((k) => columns.some((c) => c.key === k)).length;
+                return n ? (
+                  <TableCell key={b.label} colSpan={n} sx={{ ...head, textAlign: "center", color: p.text.primary, borderLeft: `1px solid ${p.border.default}` }}>
+                    {b.label}
+                  </TableCell>
+                ) : null;
+              })}
+            </TableRow>
+          )}
           <TableRow>
             <TableCell sx={{ ...head, ...first(p.surface.card), zIndex: 3 }}>{firstHeader}</TableCell>
             {columns.map((c) => (
-              <TableCell key={c.key} sx={{ ...head, textAlign: "right" }}>
+              <TableCell
+                key={c.key}
+                sx={{ ...head, textAlign: "right", ...(onSort && { cursor: "pointer" }), ...(bands?.some((b) => b.columns[0] === c.key) && { borderLeft: `1px solid ${p.border.default}` }) }}
+                {...(onSort && { onClick: () => onSort(c.key), "aria-sort": sort?.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : "none" })}
+              >
                 <span
                   data-key={c.k}
                   aria-hidden
@@ -106,6 +132,7 @@ export default function SummaryTable({
                 <Tooltip title={c.hint}>
                   <span style={{ borderBottom: `1px dotted ${p.text.tertiary}`, cursor: "help" }}>{c.header}</span>
                 </Tooltip>
+                {sort?.key === c.key && <span aria-hidden style={{ marginLeft: fs(3) }}>{sort.dir === "asc" ? "▲" : "▼"}</span>}
                 {c.now && (
                   <span style={{ display: "block", textTransform: "none", letterSpacing: 0, fontWeight: 500, color: p.text.tertiary, fontSize: fs(11) }}>
                     now
@@ -133,7 +160,7 @@ export default function SummaryTable({
                     <TableCell sx={{ ...cell, ...first(p.surface.card) }}>{nameCell(l)}</TableCell>
                     {columns.map((c) => (
                       <TableCell key={c.key} sx={num}>
-                        <NumberCell column={c} line={l} totals={totals} href={cellHref(l, c)} p={p} />
+                        <NumberCell column={c} line={l} totals={totals} href={cellHref(l, c)} p={p} renderCell={renderCell} />
                       </TableCell>
                     ))}
                   </TableRow>
@@ -153,13 +180,13 @@ export default function SummaryTable({
               })}
         </TableBody>
 
-        {!loading && (
+        {!loading && !hideTotals && (
           <TableFooter>
             <TableRow sx={{ background: p.surface.subtle }}>
               <TableCell sx={{ ...foot, ...first(p.surface.subtle), textAlign: "left", fontWeight: 700 }}>Total</TableCell>
               {columns.map((c) => (
                 <TableCell key={c.key} sx={{ ...foot, fontWeight: 700 }}>
-                  <NumberCell column={c} line={totalLine} totals={totals} href={cellHref(totalLine, c)} p={p} />
+                  <NumberCell column={c} line={totalLine} totals={totals} href={cellHref(totalLine, c)} p={p} renderCell={renderCell} />
                 </TableCell>
               ))}
             </TableRow>

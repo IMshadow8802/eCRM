@@ -19,6 +19,7 @@ import { HELP_GUIDES } from "../../../data/helpGuides";
 import { useApiQuery } from "../../../hooks/useApiQuery";
 import { useLookups } from "../../../hooks/useLookups";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
+import { CALLING_ENDPOINTS } from "../../../api/callingQueries";
 import { reportKey } from "../../../styles/tokens";
 import { COLUMNS, KEY_LEGEND } from "./columns";
 import { REPORTS } from "./reports";
@@ -51,19 +52,30 @@ function Legend({ p }) {
  * office / source / product, Export, then the colour key. Shared by the
  * summaries and the drill pages so the two never drift apart.
  */
-export function ReportFilterRow({ report, filters, onChange, onExport, canExport }) {
+export function ReportFilterRow({ report, filters, onChange, onExport, canExport, callerOptions = null, hideLines = false }) {
   const p = useTheme().tokens;
+  const keys = report.filterKeys ?? ["BranchId", "SourceId", "ProductId"];
+  // Calling: the lists the viewer manages (a caller without `calling` view gets a 403: no picker options, no message).
+  const { data: listData } = useApiQuery({
+    queryKey: ["calling-lists", "report-picker"], endpoint: CALLING_ENDPOINTS.fetchLists, params: { PageSize: 100 },
+    enabled: keys.includes("CallListId"), showErrorMessage: false, retry: false,
+  });
   // Pick-lists: the same queries the Leads list uses.
   const { data: branchData } = useApiQuery({ queryKey: ["branches"], endpoint: SALES_ENDPOINTS.users.fetchBranches, showErrorMessage: false });
-  const { lookups: sources } = useLookups("lead_source", { showErrorMessage: false });
+  const { lookups: sources } = useLookups("lead_source", { showErrorMessage: false, enabled: keys.includes("SourceId") });
   const { data: productData } = useApiQuery({
     queryKey: ["products", "active"], endpoint: SALES_ENDPOINTS.products.fetchProducts, params: { PageSize: 200, IsActive: true }, showErrorMessage: false,
+    enabled: keys.includes("ProductId"),
   });
-  const pickers = [
-    ["BranchId", "branch", "All offices", (branchData?.branches ?? []).map((b) => ({ value: b.Id, label: b.BranchName }))],
-    ["SourceId", "source", "All sources", sources.map((s) => ({ value: s.Id, label: s.Value }))],
-    ["ProductId", "product", "All products", (productData?.products ?? []).map((x) => ({ value: x.Id, label: x.Name }))],
-  ];
+  const all = {
+    CallListId: ["list", "All lists", (listData?.lists ?? []).map((l) => ({ value: Number(l.Id), label: l.Name }))],
+    BranchId: ["branch", "All offices", (branchData?.branches ?? []).map((b) => ({ value: Number(b.Id), label: b.BranchName }))],
+    SourceId: ["source", "All sources", sources.map((s) => ({ value: s.Id, label: s.Value }))],
+    ProductId: ["product", "All products", (productData?.products ?? []).map((x) => ({ value: x.Id, label: x.Name }))],
+    CallerId: ["caller", "All callers", callerOptions ?? []],
+  };
+  // The caller picker only where the page hands it its people (the Caller lines).
+  const pickers = keys.filter((k) => k !== "CallerId" || callerOptions).map((k) => [k, ...all[k]]);
   // An id in the address that the list does not hold is still applied: name it, never show the placeholder.
   const optById = (list, v) => (v == null ? null : list.find((o) => o.value === v) ?? (list.length ? { value: v, label: `Unknown (#${v})` } : null));
 
@@ -71,7 +83,7 @@ export function ReportFilterRow({ report, filters, onChange, onExport, canExport
   return (
     <>
       <Box sx={{ display: "flex", alignItems: "center", gap: fs(8), flexWrap: "wrap" }}>
-        {report.lines && (
+        {report.lines && !hideLines && (
           <Box sx={{ width: fs(170) }}>
             <Combobox size="sm" fullWidth disableClearable options={lineOpts} aria-label="Lines"
               value={lineOpts.find((o) => o.value === filters.line) ?? lineOpts[0]}
@@ -99,11 +111,14 @@ export function ReportFilterRow({ report, filters, onChange, onExport, canExport
           </Box>
         ))}
         <Box sx={{ flex: 1 }} />
-        <Button variant="outlined" size="sm" leftIcon={<Download size={14} />} onClick={onExport} disabled={!canExport}>
-          Export
-        </Button>
+        {onExport && (
+          <Button variant="outlined" size="sm" leftIcon={<Download size={14} />} onClick={onExport} disabled={!canExport}>
+            Export
+          </Button>
+        )}
       </Box>
-      <Legend p={p} />
+      {report.periodNote && <Box data-testid="period-note" sx={{ fontSize: fs(12), color: p.text.secondary }}>{report.periodNote}</Box>}
+      {report.legend !== false && <Legend p={p} />}
     </>
   );
 }

@@ -49,16 +49,32 @@ export const REPORTS = {
     firstHeader: null, columns: null, exportOnly: null,
     fileKey: "won-deals", guide: "salesWon",
   },
+  // 159: a work sheet. Lines = Caller (three bands) or Calling list; Today by default; no previous period,
+  // no colour-key line (the band headings and row chips are the key); filters list / office / caller.
   calling: {
-    slug: "calling", title: "Calling", subtitle: "calls made, and what they turned into", path: "/reports/sales/calling",
-    groupBy: "caller", dateMeans: "Calls made in", defaultPreset: "yesterday", allowAny: true, previous: true,
+    slug: "calling", title: "Calling", subtitle: "who is calling, what they hold, what the calls came to", path: "/reports/sales/calling",
+    groupBy: "caller", dateMeans: "Calls made in", defaultPreset: "today", allowAny: true, previous: false,
     firstHeader: "Caller", exportOnly: [],
     fileKey: "calling", guide: "salesCalling",
+    filterKeys: ["CallListId", "BranchId", "CallerId"], legend: false,
+    periodNote: "In hand now is as of this minute · Calls are the ones made in these days · Leads as they stand today",
     lines: [
       { value: "caller", label: "Caller", firstHeader: "Caller",
-        columns: ["dials", "dialContacts", "reached", "reachPct", "cbBooked", "cbKept", "cbMissed", "noDial", "avgDialSec"] },
+        bands: [
+          { label: "In hand now", columns: ["handNow", "handNotCalled", "oldestWaiting", "handCb", "handCbOver"] },
+          { label: "Calls in period", columns: ["given", "dialContacts", "dials", "dialNoAnswer", "dialBusy", "dialCallback", "dialNotInt",
+            "dialWrong", "dialDnc", "dialLeads", "dialDup", "cbMissed", "noDial", "lastCall", "per100"] },
+          { label: "Those leads today", columns: ["leadOpen", "leadWon", "leadWonValue", "leadLost"] },
+        ],
+        exportOnly: ["reached", "cbBooked", "cbKept", "avgDialSec"] },
       { value: "calllist", label: "Calling list", firstHeader: "Calling list",
-        columns: ["listContacts", "usedPct", "dials", "reachPct", "listLeads", "leadPct", "cohortWon", "cohortWonValue", "listCost", "costPerLead", "costPerWon", "returnPerRupee", "sheetBadPct"] },
-    ],
+        bands: [
+          { label: "The list now", columns: ["listContacts", "listPool", "handNow", "handCb"] },
+          { label: "Calls in period", columns: ["dials"] },
+          { label: "Its leads today", columns: ["listLeads", "listLeadOpen", "listLeadWon", "listLeadWonValue", "listLeadLost"] },
+          { label: "Closed", columns: ["listClosedNotInt", "listClosedWrong", "listClosedDnc", "listClosedNoResp", "listClosedRemoved"] },
+        ],
+        exportOnly: ["reached", "cbBooked", "cbKept", "avgDialSec", "listCost"] },
+    ].map((l) => ({ ...l, columns: l.bands.flatMap((b) => b.columns) })),
   },
 };

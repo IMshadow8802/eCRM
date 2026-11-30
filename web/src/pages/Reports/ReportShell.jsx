@@ -172,7 +172,7 @@ export function ReportBarChart({ data, xKey, bars, legend = true, height = 260 }
  * `onRowClick` (spec 4a drill-down) makes rows hoverable, clickable and
  * keyboard-activatable. Without it rows carry no handler, cursor or tab stop.
  */
-export function ReportTable({ rows, columns, rowKey, testId, onRowClick, rowTestId, rowTint, loading = false }) {
+export function ReportTable({ rows, columns, rowKey, testId, onRowClick, rowTestId, rowTint, rowEdge, loading = false }) {
   const hasFooter = columns.some((c) => c.footer != null);
   const mrtColumns = useMemo(
     () =>
@@ -233,6 +233,9 @@ export function ReportTable({ rows, columns, rowKey, testId, onRowClick, rowTest
     ),
     muiTableBodyRowProps: ({ row }) => (loading ? {} : {
       "data-testid": rowTestId?.(row.original) ?? (onRowClick && testId ? `${testId}-row` : undefined),
+      // `rowEdge(row)` → a 3px solid left edge (the calling report's row colour). A border, not a
+      // background: a pinned first cell paints its own background over anything inside its padding.
+      ...(rowEdge && { "data-edge": rowEdge(row.original) ?? "", sx: { "& td:first-of-type": { borderLeft: `3px solid ${rowEdge(row.original) ?? "transparent"}` } } }),
       // `rowTint(row)` → a background for the whole row (a status wash). On the
       // cells, not the row: a pinned cell paints its own background (on ::before) over a row's.
       ...(rowTint?.(row.original) && { "data-tint": rowTint(row.original), sx: { "& td, & td[data-pinned='true']::before": { backgroundColor: rowTint(row.original) } } }),

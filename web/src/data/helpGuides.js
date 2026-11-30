@@ -24,17 +24,101 @@ const SALES_REPORT_GUIDES = {
     hi: "हर कारण की एक पंक्ति। तारीखें वे दिन हैं जब leads lost मार्क हुईं।",
     en: "One line per reason. The dates are when the leads were marked lost.",
   }),
-  salesCalling: salesGuide("Calling report कैसे पढ़ें", "How to read the Calling report", {
-    hi: "Caller चुनने पर हर caller की एक पंक्ति, तारीखें वे दिन हैं जब calls हुईं। Calling list चुनने पर हर खरीदी गई list की एक पंक्ति: उसके contacts, leads, जीत और (admin को) लागत।",
-    en: "With Caller, one line per caller; the dates are the days the calls were made. With Calling list, one line per bought list: its contacts, leads, wins and, for an admin, what it cost.",
-  }),
   salesWon: salesGuide("Won deals कैसे पढ़ें", "How to read Won deals", {
     hi: "जीती गई हर lead की एक पंक्ति। तारीखें वे दिन हैं जब वह won मार्क हुई।",
     en: "One line per lead won. The dates are when it was marked won.",
   }),
 };
 
+// The Calling report (159): the main screen, a number's rows, and one caller's page.
+const sec = (headingEn, headingHi, steps) => ({ headingEn, headingHi, steps });
+const CALLING_REPORT_GUIDES = {
+  salesCalling: {
+    titleHi: "Calling report कैसे पढ़ें",
+    titleEn: "How to read the Calling report",
+    sections: [
+      sec("What one line is", "एक पंक्ति क्या है", [
+        { en: "Lines: Caller gives one line per caller on your lists, even one who made no calls (a line of grey zeros). Lines: Calling list gives one line per list.",
+          hi: "Lines: Caller चुनें तो आपकी lists के हर caller की एक पंक्ति, जिसने एक भी call नहीं की वह भी (धूसर शून्य वाली पंक्ति)। Lines: Calling list चुनें तो हर list की एक पंक्ति।" },
+        { en: "The page opens on Today. In hand now is as of this minute and ignores the dates; Calls are the ones made in these days; Leads are the ones those calls made, as they stand today.",
+          hi: "पेज Today पर खुलता है। In hand now इसी मिनट का हाल है, तारीखों से नहीं बदलता; Calls इन दिनों में हुई calls हैं; Leads वे हैं जो इन calls से बनीं, आज जिस हाल में हैं।" },
+        { en: "Every number is a link to exactly the rows it counted; a grey 0 means none. Click a caller's name to open their page. Hover a column heading to see what it counts; click it to sort.",
+          hi: "हर संख्या एक link है, जो ठीक वही पंक्तियाँ खोलती है जो गिनी गईं; धूसर 0 का मतलब कुछ नहीं। Caller के नाम पर क्लिक करें तो उसका पेज खुलता है। कॉलम के नाम पर माउस रखें तो पता चलता है वह क्या गिनता है; क्लिक करें तो उसी से क्रम बदलता है।" },
+      ]),
+      sec("The columns", "कॉलम", [
+        { en: "In hand now: In hand = contacts the caller holds, call backs included. Not called yet = held but not rung since they got them. Oldest waiting = how long the oldest of those has waited (amber after 2 hours). Call backs = booked call backs they hold; Overdue = their time has passed.",
+          hi: "In hand now: In hand = caller के पास के contacts, call back समेत। Not called yet = पास हैं पर मिलने के बाद call नहीं किया। Oldest waiting = उनमें सबसे पुराना कितनी देर से रुका है (2 घंटे से ज़्यादा पर पीला)। Call backs = उसके पास के बुक किए call back; Overdue = जिनका समय निकल गया।" },
+        { en: "Calls in period: Given = contacts handed to the caller (counted only from the day the hand-out log started, so older days show 0). Contacts called = different people rung. Calls = every result saved. No answer, Busy, Call back, Not interested, Wrong number, Do not call, Leads made and Already a lead add up to Calls.",
+          hi: "Calls in period: Given = caller को दिए गए contacts (hand-out log शुरू होने के दिन से ही गिने जाते हैं, उससे पुराने दिनों में 0 दिखेगा)। Contacts called = कितने अलग लोगों को call किया। Calls = हर save किया गया result। No answer, Busy, Call back, Not interested, Wrong number, Do not call, Leads made और Already a lead मिलकर Calls के बराबर होते हैं।" },
+        { en: "Leads made = Interested taps that made a new lead. Already a lead = Interested taps on a number that was already a lead or customer: no new lead was made, so it is not counted as one.",
+          hi: "Leads made = Interested जिनसे नई lead बनी। Already a lead = ऐसे नंबर पर Interested जो पहले से lead या customer था: कोई नई lead नहीं बनी, इसलिए उसे lead नहीं गिना जाता।" },
+        { en: "Call backs missed = booked call backs not made in time. Saved without calling = results saved without tapping Call first. Last call = the latest call (amber when nobody has called for over 30 minutes during calling hours, or No calls). Leads per 100 calls = the one ratio.",
+          hi: "Call backs missed = बुक किए call back जो समय पर नहीं हुए। Saved without calling = Call दबाए बिना save किए गए result। Last call = आखिरी call (calling hours में 30 मिनट से ज़्यादा कोई call न हो, या No calls, तो पीला)। Leads per 100 calls = हर 100 calls पर कितनी leads।" },
+        { en: "Those leads today: Open, Won (green), Won ₹ and Lost (red, junk included) split Leads made by the lead's status now. A lead counts for the caller who made it, whoever owns it now.",
+          hi: "Those leads today: Open, Won (हरा), Won ₹ और Lost (लाल, junk समेत) Leads made को lead की आज की status से बाँटते हैं। Lead उसी caller की गिनी जाती है जिसने बनाई, अभी वह किसी के भी पास हो।" },
+      ]),
+      sec("What to do", "क्या करें", [
+        { en: "Last call is amber: the caller has gone quiet. Call them, or open their page to see when the calls stopped.",
+          hi: "Last call पीला है: caller ने call करना बंद कर दिया है। उन्हें फ़ोन करें, या उनका पेज खोलकर देखें कि calls कब रुकीं।" },
+        { en: "Saved without calling is high: results are being saved without ringing. Open the number, read the rows and the notes, and talk to the caller.",
+          hi: "Saved without calling ज़्यादा है: बिना call किए result save हो रहे हैं। संख्या खोलें, पंक्तियाँ और notes पढ़ें, और caller से बात करें।" },
+        { en: "Overdue call backs or a long Oldest waiting: open the number, tick the contacts and Pull back or Give to… someone free.",
+          hi: "Overdue call backs या लंबा Oldest waiting: संख्या खोलें, contacts पर tick करें और Pull back करें या Give to… से किसी खाली caller को दें।" },
+        { en: "Many Already a lead taps: the sheet has numbers you already know. Check the list's import facts on its own page.",
+          hi: "बहुत सारे Already a lead: sheet में ऐसे नंबर हैं जो पहले से आपके पास हैं। list के अपने पेज पर उसकी import जानकारी देखें।" },
+        { en: "Export downloads every column, plus Reached, Call backs booked and kept, and the average seconds from dial to result. Only list managers can export.",
+          hi: "Export हर कॉलम डाउनलोड करता है, साथ में Reached, बुक और पूरे हुए call back, और dial से result तक के औसत सेकंड। सिर्फ़ list manager export कर सकते हैं।" },
+      ]),
+    ],
+  },
+  salesCallingRows: {
+    titleHi: "Calling report की पंक्तियाँ कैसे पढ़ें",
+    titleEn: "How to read the rows behind a number",
+    sections: [
+      sec("What you see", "क्या दिखता है", [
+        { en: "The rows behind the number you clicked. A call row is one call (newest first); a contact row is one contact (the one waiting longest first).",
+          hi: "जिस संख्या पर क्लिक किया, उसके पीछे की पंक्तियाँ। Call वाली पंक्ति एक call है (नई पहले); contact वाली पंक्ति एक contact है (सबसे देर से रुका पहले)।" },
+        { en: "The chips above the table count each result or status; click one to see only those rows, click it again for all.",
+          hi: "टेबल के ऊपर के chips हर result या status गिनते हैं; किसी पर क्लिक करें तो सिर्फ़ वही पंक्तियाँ, दोबारा क्लिक करें तो सब।" },
+        { en: "Mobile numbers and names show only to a manager of the list. A caller sees names only on their own calls of today.",
+          hi: "Mobile नंबर और नाम सिर्फ़ list के manager को दिखते हैं। Caller को सिर्फ़ आज की अपनी calls पर नाम दिखते हैं।" },
+      ]),
+      sec("How to read the colours", "रंग कैसे पढ़ें", [
+        { en: "Each row has a coloured chip and a coloured left edge. Green = the lead is won. Red = lost or junk. Indigo = became a lead, still open. Amber = call back; dark amber = the call back is overdue. Grey = no answer, busy, not interested, or in hand not called. Red outline = wrong number or do not call.",
+          hi: "हर पंक्ति पर एक रंगीन chip और बाईं ओर रंगीन किनारा है। हरा = lead won। लाल = lost या junk। नीला (indigo) = lead बनी, अभी open। पीला = call back; गहरा पीला = call back का समय निकल गया। धूसर = no answer, busy, not interested, या पास है पर call नहीं हुई। लाल किनारे वाला chip = wrong number या do not call।" },
+        { en: "On a lead the lead's status wins: an Interested call whose lead was won is green. “not dialled” beside the time = saved without tapping Call. Try no. 1 is the first call on that contact.",
+          hi: "Lead वाली पंक्ति पर lead की status का रंग चलता है: Interested call जिसकी lead won हुई, वह हरी है। समय के पास “not dialled” = Call दबाए बिना save किया। Try no. 1 = उस contact पर पहली call।" },
+      ]),
+      sec("Buttons", "बटन", [
+        { en: "First column: Call history (blue) shows every call on that contact with notes; Open lead opens the lead it became. Hover any button to see what it does.",
+          hi: "पहला कॉलम: Call history (नीला) उस contact की हर call notes के साथ दिखाता है; Open lead उससे बनी lead खोलता है। किसी भी बटन पर माउस रखें, वह बताता है क्या होगा।" },
+        { en: "On contacts in hand, a list manager can tick rows and Pull back (back to the pool) or Give to… another caller. The ticked contacts must be of one list; a paused or archived list cannot hand out.",
+          hi: "जो contacts किसी के पास हैं, उन पर list manager tick करके Pull back (pool में वापस) या Give to… (किसी और caller को) कर सकता है। Tick किए contacts एक ही list के हों; paused या archived list से कुछ नहीं बँटता।" },
+      ]),
+    ],
+  },
+  salesCallingCaller: {
+    titleHi: "एक caller का पेज कैसे पढ़ें",
+    titleEn: "How to read a caller's page",
+    sections: [
+      sec("At the top", "ऊपर", [
+        { en: "First call and Last call of these days, the lists they work on, then their line of the report: the same numbers and colours. Click a number to jump to its tab below.",
+          hi: "इन दिनों की पहली और आखिरी call, वे किन lists पर काम करते हैं, फिर report में उनकी पंक्ति: वही संख्याएँ और रंग। किसी संख्या पर क्लिक करें तो नीचे उसका tab खुलता है।" },
+        { en: "The hour strip counts calls per hour of calling hours for one day, or per day for longer periods. An empty, outlined block is an hour with no calls.",
+          hi: "Hour strip एक दिन के लिए calling hours के हर घंटे की calls गिनती है, लंबे समय के लिए हर दिन की। खाली किनारे वाला खाना = उस घंटे कोई call नहीं।" },
+      ]),
+      sec("The tabs", "टैब", [
+        { en: "Calls: every call, newest first. An amber line “no calls for 1 h 12 min” marks a gap of over 30 minutes during calling hours.",
+          hi: "Calls: हर call, नई पहले। पीली पंक्ति “no calls for 1 h 12 min” बताती है कि calling hours में 30 मिनट से ज़्यादा कोई call नहीं हुई।" },
+        { en: "In hand now: the contacts they hold; tick and Pull back or Give to… if they are stuck. Call backs: the ones waiting (overdue first), then the ones booked in these days, kept or missed. Leads: the leads they made and their status today.",
+          hi: "In hand now: उनके पास के contacts; अटके हों तो tick करके Pull back या Give to… करें। Call backs: रुके हुए (overdue पहले), फिर इन दिनों में बुक हुए, पूरे हुए या छूटे। Leads: उनकी बनाई leads और उनकी आज की status।" },
+      ]),
+    ],
+  },
+};
+
 export const HELP_GUIDES = {
+  ...CALLING_REPORT_GUIDES,
   callingLists: {
     titleHi: "Calling lists कैसे चलाएँ",
     titleEn: "How to run calling lists",

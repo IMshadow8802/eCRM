@@ -12,11 +12,17 @@ import { COLUMNS } from "./columns";
 
 // The closed lists of sp_RptSalesRows (backend/src/utils/salesReport.js). Anything else in an address is dropped.
 const METRICS = ["new", "call", "visit", "meeting", "other", "visits", "fu_due", "fu_ontime",
-  "fu_late", "fu_skipped", "fu_missed", "fu_open", "won", "lost", "open", "all", "dial", "dial_first", "contact"];
+  "fu_late", "fu_skipped", "fu_missed", "fu_open", "won", "lost", "open", "all", "dial", "dial_first", "contact", "given"];
 const STATES = ["open", "won", "lost", "junk", "untouched"];
 const AGE_BUCKETS = ["0_7", "8_30", "31_90", "90p"];
-const FLAGS = ["overdue", "nonext", "stale", "reached", "nodial", "cbbooked", "cbkept", "cbmissed", "used"];
+const FLAGS = ["overdue", "nonext", "stale", "reached", "nodial", "cbbooked", "cbkept", "cbmissed", "used",
+  "inhand", "notcalled", "cb", "cbover", "pool", "lead"];
+const RESULTS = ["no_answer", "busy", "callback", "not_interested", "wrong_number", "dnc", "interested", "duplicate"];
+const CLOSE_REASONS = ["not_interested", "wrong_number", "dnc", "no_response", "removed"];
 const ID_KEYS = ["BranchId", "SourceId", "ProductId"];
+// A report's id filters (Calling: list / office / caller). CallerId only narrows the lines on screen: never posted.
+const keysOf = (report) => report.filterKeys ?? ID_KEYS;
+const SCREEN_ONLY = ["CallerId"];
 
 const idOf = (v) => (v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : null);
 const oneOf = (v, list) => (list.includes(v) ? v : null);
@@ -31,14 +37,17 @@ export function readFilters(params, report, today = dayjs()) {
     ...readRange(params, { defaultPreset: report.defaultPreset, allowAny: report.allowAny, today }),
     at: idOf(params.get("at")),
     line: lineOf(report, params.get("line")),
-    ...Object.fromEntries(ID_KEYS.map((k) => [k, idOf(params.get(k))])),
+    ...Object.fromEntries(keysOf(report).map((k) => [k, idOf(params.get(k))])),
   };
 }
 
 /** The report as the chosen line shows it: its columns and first heading (a report without lines is itself). */
 export function lineView(report, filters) {
   const line = report.lines?.find((l) => l.value === filters.line);
-  return line ? { ...report, columns: line.columns, firstHeader: line.firstHeader ?? report.firstHeader } : report;
+  return line ? {
+    ...report, columns: line.columns, firstHeader: line.firstHeader ?? report.firstHeader,
+    exportOnly: line.exportOnly ?? report.exportOnly, bands: line.bands ?? null,
+  } : report;
 }
 
 /** Filters -> address-bar params, defaults left out. */
@@ -46,19 +55,19 @@ export function writeFilters(f, report) {
   const out = writeRange(f, { defaultPreset: report.defaultPreset });
   if (f.at) out.at = String(f.at);
   if (report.lines && f.line && f.line !== report.lines[0].value) out.line = f.line;
-  for (const k of ID_KEYS) if (f[k]) out[k] = String(f[k]);
+  for (const k of keysOf(report)) if (f[k]) out[k] = String(f[k]);
   return out;
 }
 
 const dates = (f) => (f.preset === ANY.value || !f.from ? {} : { FromDate: f.from, ToDate: f.to });
-const ids = (f) => Object.fromEntries(ID_KEYS.map((k) => [k, f[k] ?? null]));
+const ids = (f, report) => Object.fromEntries(keysOf(report).filter((k) => !SCREEN_ONLY.includes(k)).map((k) => [k, f[k] ?? null]));
 
 /** Filters -> the POST body of /api/reports/sales. No dates for Any time. */
-export const toBody = (f, report) => ({ GroupBy: f.line || report.groupBy, ...dates(f), NodeId: f.at ?? null, ...ids(f) });
+export const toBody = (f, report) => ({ GroupBy: f.line || report.groupBy, ...dates(f), NodeId: f.at ?? null, ...ids(f, report) });
 
 // The frame's own params (dates and ids) at the end of every drill address; `at` stays on the summary.
 const frameQuery = (report, f) => {
-  const { at: _at, ...rest } = writeFilters(f, report);
+  const { at: _at, CallerId: _caller, ...rest } = writeFilters(f, report);
   return rest;
 };
 const rowsUrl = (report, filters, head) =>
@@ -82,11 +91,13 @@ function whoOf(report, filters, line) {
  * is 0 / empty. `line` is an sp_RptSales line, or { LineKind: "total", ...totals }.
  */
 export function drillUrl(report, filters, line, column) {
-  if (!column.drill || !Number(column.value(line))) return null;
-  const { Metric, State, AgeBucket, Flag } = column.drill;
+  // `count` gates a column whose value is not a count (Last call, Oldest waiting).
+  if (!column.drill || !Number((column.count ?? column.value)(line))) return null;
+  const { Metric, State, AgeBucket, Flag, Result, CloseReason } = column.drill;
   return rowsUrl(report, filters, {
     metric: Metric, shape: "events", ...whoOf(report, filters, line),
     ...(State ? { state: State } : {}), ...(AgeBucket ? { age: AgeBucket } : {}), ...(Flag ? { flag: Flag } : {}),
+    ...(Result ? { result: Result } : {}), ...(CloseReason ? { close: CloseReason } : {}),
   });
 }
 
@@ -96,7 +107,7 @@ export const leadsOfUrl = (report, filters, line) =>
 
 /** Drill address -> the drill half of a sp_RptSalesRows body. */
 export function readDrill(params) {
-  return {
+  const d = {
     Metric: oneOf(params.get("metric"), METRICS),
     Shape: params.get("shape") === "leads" ? "leads" : "events",
     PersonId: idOf(params.get("person")),
@@ -108,10 +119,14 @@ export function readDrill(params) {
     AgeBucket: oneOf(params.get("age"), AGE_BUCKETS),
     Flag: oneOf(params.get("flag"), FLAGS),
   };
+  // 159, calling drills only: left out when absent, so every other report posts what it always did.
+  const Result = oneOf(params.get("result"), RESULTS);
+  const CloseReason = oneOf(params.get("close"), CLOSE_REASONS);
+  return { ...d, ...(Result && { Result }), ...(CloseReason && { CloseReason }) };
 }
 
 /** The POST body of /api/reports/salesRows. */
-export const drillBody = (report, filters, drill) => ({ GroupBy: filters.line || report.groupBy, ...dates(filters), ...drill, ...ids(filters) });
+export const drillBody = (report, filters, drill) => ({ GroupBy: filters.line || report.groupBy, ...dates(filters), ...drill, ...ids(filters, report) });
 
 /** "New · 2 calls · 1 follow-up missed" on a per-lead line, each part with its colour-key hue. */
 export function whyParts(r) {
@@ -136,18 +151,25 @@ const TITLE = {
   fu_missed: ["follow-up missed", "follow-ups missed"], fu_open: ["follow-up still open", "follow-ups still open"],
   won: ["deal won", "deals won"], lost: ["lead lost", "leads lost"], open: ["open lead", "open leads"], all: ["lead", "leads"],
   dial: ["call", "calls"], dial_first: ["contact called", "contacts called"], contact: ["contact", "contacts"],
+  given: ["contact given", "contacts given"],
 };
 const STATE_WORDS = { open: "still open", won: "won by now", lost: "lost by now", junk: "marked junk" };
 const AGE_WORDS = { "0_7": "0–7 days old", "8_30": "8–30 days old", "31_90": "31–90 days old", "90p": "90+ days old" };
 const FLAG_WORDS = { overdue: "overdue", nonext: "with no next follow-up", stale: "not touched 7+ days",
   reached: "that reached someone", nodial: "saved without dialling", cbbooked: "booking a callback",
-  cbkept: "with the callback kept", cbmissed: "with the callback missed", used: "used" };
+  cbkept: "with the callback kept", cbmissed: "with the callback missed", used: "used",
+  inhand: "in hand now", notcalled: "not called yet", cb: "with a call back booked", cbover: "with the call back overdue",
+  pool: "not given yet", lead: "turned lead" };
+const RESULT_WORDS = { no_answer: "· no answer", busy: "· busy", callback: "· call back", not_interested: "· not interested",
+  wrong_number: "· wrong number", dnc: "· do not call", interested: "that made a lead", duplicate: "on numbers already a lead" };
+const CLOSE_WORDS = { not_interested: "closed as not interested", wrong_number: "closed as wrong number", dnc: "closed as do not call",
+  no_response: "closed with no response", removed: "removed" };
 
 /** "93 follow-ups missed", "4 leads not contacted yet", "12 open leads overdue". */
 export function drillTitle(d, total) {
   if (d.Metric === "new" && d.State === "untouched") return plural(total, "lead not contacted yet", "leads not contacted yet");
   const [one, many] = TITLE[d.Metric] ?? ["row", "rows"];
-  const tail = [STATE_WORDS[d.State], AGE_WORDS[d.AgeBucket], FLAG_WORDS[d.Flag]].filter(Boolean);
+  const tail = [RESULT_WORDS[d.Result], STATE_WORDS[d.State], AGE_WORDS[d.AgeBucket], FLAG_WORDS[d.Flag], CLOSE_WORDS[d.CloseReason]].filter(Boolean);
   return [plural(total, one, many), ...tail].join(" ");
 }
 
@@ -183,6 +205,7 @@ const BOM = "﻿";
 // Money is the plain number so Excel sums it; percent and days to one decimal.
 const csvCell = (column, v) => {
   if (v === null || v === undefined || Number.isNaN(v)) return null;
+  if (column.format === "time" || column.format === "age") return dayjs(v).format("YYYY-MM-DD HH:mm");
   return ["pct", "days", "ratio"].includes(column.format) ? Number(v).toFixed(1) : Number(v);
 };
 
