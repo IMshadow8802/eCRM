@@ -1,5 +1,6 @@
 const {
-  parseSalesArgs, previousRange, rangeDays, sumRows, SUM_KEYS, METRICS, MAX_ROWS, PREVIOUS_MAX_DAYS,
+  parseSalesArgs, previousRange, rangeDays, sumRows, extremes, SUM_KEYS, METRICS, FLAGS, RESULTS, CLOSE_REASONS,
+  MAX_ROWS, PREVIOUS_MAX_DAYS,
 } = require("../../../src/utils/salesReport");
 const NOW = new Date(2026, 10, 18, 9, 40); // 18 Nov 2026, local
 
@@ -104,9 +105,9 @@ it("sumRows sums every metric column and treats null as 0", () => {
 
 it("exports the closed lists the procs accept", () => {
   expect(METRICS).toEqual(["new", "call", "visit", "meeting", "other", "visits", "fu_due", "fu_ontime",
-    "fu_late", "fu_skipped", "fu_missed", "fu_open", "won", "lost", "open", "all", "dial", "dial_first", "contact"]);
+    "fu_late", "fu_skipped", "fu_missed", "fu_open", "won", "lost", "open", "all", "dial", "dial_first", "contact", "given"]);
   expect([MAX_ROWS, PREVIOUS_MAX_DAYS]).toEqual([2000, 92]);
-  expect(SUM_KEYS).toHaveLength(42); // 31 + 11 calling counts (149)
+  expect(SUM_KEYS).toHaveLength(70); // 31 + 11 calling counts (149) + 28 (159)
 });
 
 it("sumRows keeps money totals exact to the paisa", () => {
@@ -142,5 +143,51 @@ describe("calling figures (149)", () => {
     for (const k of ["ListCost", "SheetRows", "SkippedDup", "SkippedBad"]) expect(t).not.toHaveProperty(k);
     expect(SUM_KEYS).toEqual(expect.arrayContaining(["Dials", "DialContacts", "DialReached", "DialNoDial", "DialSecSum", "DialSecN",
       "CbBooked", "CbKept", "CbMissed", "ListContacts", "ListUsed"]));
+  });
+});
+
+describe("calling report (159)", () => {
+  const rows = (b) => parseSalesArgs({ GroupBy: "caller", Metric: "dial", ...b }, { rows: true, today: NOW });
+  it("passes Result and CloseReason through, null when absent", () => {
+    expect(rows({}).args).toMatchObject({ Result: null, CloseReason: null });
+    expect(rows({ Result: "interested", State: "won" }).args).toMatchObject({ Result: "interested", State: "won" });
+    expect(rows({ Metric: "contact", CloseReason: "removed" }).args.CloseReason).toBe("removed");
+  });
+  it.each(RESULTS)("accepts Result %s", (Result) => expect(rows({ Result }).error).toBeUndefined());
+  it.each(CLOSE_REASONS)("accepts CloseReason %s", (CloseReason) => expect(rows({ Metric: "contact", CloseReason }).error).toBeUndefined());
+  it.each(["inhand", "notcalled", "cb", "cbover", "pool", "lead"])("accepts Flag %s", (Flag) =>
+    expect(rows({ Metric: "contact", Flag }).error).toBeUndefined());
+  it("accepts the given family", () => expect(rows({ Metric: "given" }).args.Metric).toBe("given"));
+  it.each([
+    [{ Result: "reached" }, /Result must be one of/],
+    [{ Result: "Interested" }, /Result must be one of/],
+    [{ CloseReason: "duplicate" }, /CloseReason must be one of/],
+    [{ Flag: "held" }, /Flag must be one of/],
+  ])("400s %j", (b, msg) => expect(rows(b).error).toMatch(msg));
+  it("the summary args carry no drill filters", () => {
+    expect(parseSalesArgs({ GroupBy: "caller", Result: "busy" }, { today: NOW }).args).not.toHaveProperty("Result");
+  });
+  it("every flag fits the proc's VARCHAR(10)", () => expect(Math.max(...FLAGS.map((f) => f.length))).toBeLessThanOrEqual(10));
+  it("sumRows adds the 159 counts and leaves the times alone", () => {
+    const t = sumRows([
+      { HandNow: 2, Given: 5, DialLeads: 1, DialDup: 1, LeadWonValue: "1500.50", ListClosedRemoved: 1, LastCallAt: new Date(2026, 10, 28, 17, 50) },
+      { HandNow: "3", Given: null, DialLeads: 2, LeadWonValue: 0.25, LastCallAt: null },
+    ]);
+    expect(t).toMatchObject({ HandNow: 5, Given: 5, DialLeads: 3, DialDup: 1, LeadWonValue: 1500.75, ListClosedRemoved: 1, ListPool: 0 });
+    expect(t).not.toHaveProperty("LastCallAt");
+    expect(t).not.toHaveProperty("OldestHeldAt");
+  });
+  it("extremes picks the latest call and the oldest waiting contact", () => {
+    const e = extremes([
+      { LastCallAt: new Date(2026, 10, 28, 17, 22), OldestHeldAt: "2026-11-28T10:00:00.000Z" },
+      { LastCallAt: new Date(2026, 10, 28, 17, 51), OldestHeldAt: null },
+      { LastCallAt: null, OldestHeldAt: new Date("2026-11-27T09:00:00.000Z") },
+    ]);
+    expect(e.LastCallAt).toEqual(new Date(2026, 10, 28, 17, 51));
+    expect(e.OldestHeldAt).toEqual(new Date("2026-11-27T09:00:00.000Z"));
+  });
+  it("extremes is null for lines without times", () => {
+    expect(extremes([{ Dials: 0 }, { LastCallAt: "not a date" }])).toEqual({ LastCallAt: null, OldestHeldAt: null });
+    expect(extremes([])).toEqual({ LastCallAt: null, OldestHeldAt: null });
   });
 });

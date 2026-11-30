@@ -13,11 +13,17 @@ const GROUP_BYS = ["team", "source", "person", "reason", "caller", "calllist"]; 
 // sp_RptSalesRows @Metric: visits = visit + meeting, fu_due = the five fu_*, all = everything but open.
 const METRICS = ["new", "call", "visit", "meeting", "other", "visits", "fu_due", "fu_ontime",
   "fu_late", "fu_skipped", "fu_missed", "fu_open", "won", "lost", "open", "all",
-  "dial", "dial_first", "contact"]; // 149 calling families
+  "dial", "dial_first", "contact", "given"]; // 149 calling families; 159 + given (hand-out log)
 const SHAPES = ["events", "leads"];
 const STATES = ["open", "won", "lost", "junk", "untouched"];
 const AGE_BUCKETS = ["0_7", "8_30", "31_90", "90p"];
-const FLAGS = ["overdue", "nonext", "stale", "reached", "nodial", "cbbooked", "cbkept", "cbmissed", "used"];
+const FLAGS = ["overdue", "nonext", "stale", "reached", "nodial", "cbbooked", "cbkept", "cbmissed", "used",
+  "inhand", "notcalled", "cb", "cbover", "pool", "lead"]; // 159: contact rows (in hand now, a list's split)
+// 159 @Result on dial / dial_first rows. 'interested' = a lead was made; 'duplicate' = Interested on a number
+// that is already a lead or customer (no lead made). The eight add up to Calls.
+const RESULTS = ["no_answer", "busy", "callback", "not_interested", "wrong_number", "dnc", "interested", "duplicate"];
+// 159 @CloseReason on closed contact rows; 'removed' covers removed + duplicate.
+const CLOSE_REASONS = ["not_interested", "wrong_number", "dnc", "no_response", "removed"];
 const MAX_ROWS = 2000;          // drill cap; the controller clamps MaxRows to it
 const PREVIOUS_MAX_DAYS = 92;   // the previous-period line is skipped over this
 const ANY_TIME_FROM = "2000-01-01"; // "Any time" for the dated calling reports (before any data)
@@ -31,7 +37,13 @@ const SUM_KEYS = ["New", "Calls", "Visits", "Meetings", "Other",
   "DaysOpenSum", "DaysOpenN",
   // 149 calling counts. ListCost / SheetRows / SkippedDup / SkippedBad are a list's attributes, never summed.
   "Dials", "DialContacts", "DialReached", "DialNoDial", "DialSecSum", "DialSecN",
-  "CbBooked", "CbKept", "CbMissed", "ListContacts", "ListUsed"];
+  "CbBooked", "CbKept", "CbMissed", "ListContacts", "ListUsed",
+  // 159 calling report. LastCallAt / OldestHeldAt are times, not counts: see extremes().
+  "HandNow", "HandNotCalled", "HandCb", "HandCbOver", "Given",
+  "DialNoAnswer", "DialBusy", "DialCallback", "DialNotInt", "DialWrong", "DialDnc", "DialLeads", "DialDup",
+  "LeadOpen", "LeadWon", "LeadWonValue", "LeadLost",
+  "ListPool", "ListLeads", "ListLeadOpen", "ListLeadWon", "ListLeadWonValue", "ListLeadLost",
+  "ListClosedNotInt", "ListClosedWrong", "ListClosedDnc", "ListClosedNoResp", "ListClosedRemoved"];
 
 const pad = (n) => String(n).padStart(2, "0");
 // Local calendar day, never toISOString() (UTC rolls IST mornings back a day).
@@ -107,11 +119,15 @@ function parseSalesArgs(body, { rows = false, today = new Date() } = {}) {
   const State = b.State ?? null;
   const AgeBucket = b.AgeBucket ?? null;
   const Flag = b.Flag ?? null;
+  const Result = b.Result ?? null;
+  const CloseReason = b.CloseReason ?? null;
   const listErr = (Metric == null ? `Metric must be one of ${METRICS.join(", ")}` : oneOf("Metric", Metric, METRICS))
     ?? oneOf("Shape", Shape, SHAPES)
     ?? oneOf("State", State, STATES)
     ?? oneOf("AgeBucket", AgeBucket, AGE_BUCKETS)
-    ?? oneOf("Flag", Flag, FLAGS);
+    ?? oneOf("Flag", Flag, FLAGS)
+    ?? oneOf("Result", Result, RESULTS)
+    ?? oneOf("CloseReason", CloseReason, CLOSE_REASONS);
   if (listErr) return { error: listErr };
 
   const PersonId = positiveInt(b.PersonId);
@@ -128,7 +144,7 @@ function parseSalesArgs(body, { rows = false, today = new Date() } = {}) {
       Unassigned: bit(b.Unassigned),
       GroupKey: positiveInt(b.GroupKey),
       GroupKeyIsNull: bit(b.GroupKeyIsNull),
-      State, AgeBucket, Flag,
+      State, AgeBucket, Flag, Result, CloseReason,
     },
   };
 }
@@ -141,7 +157,16 @@ const sumRows = (lines) =>
   Object.fromEntries(SUM_KEYS.map((k) =>
     [k, Math.round(lines.reduce((s, r) => s + (Number(r[k]) || 0), 0) * 100) / 100]));
 
+/** 159: the totals line's times: the latest LastCallAt and the oldest OldestHeldAt (null when no line has one). */
+function extremes(lines) {
+  const pick = (k, better) => lines.reduce((best, r) => {
+    const t = r[k] == null ? NaN : new Date(r[k]).getTime();
+    return Number.isNaN(t) || (best != null && !better(t, best.getTime())) ? best : new Date(t);
+  }, null);
+  return { LastCallAt: pick("LastCallAt", (a, b) => a > b), OldestHeldAt: pick("OldestHeldAt", (a, b) => a < b) };
+}
+
 module.exports = {
-  GROUP_BYS, METRICS, SHAPES, STATES, AGE_BUCKETS, FLAGS, MAX_ROWS, PREVIOUS_MAX_DAYS, SUM_KEYS,
-  parseSalesArgs, previousRange, rangeDays, sumRows,
+  GROUP_BYS, METRICS, SHAPES, STATES, AGE_BUCKETS, FLAGS, RESULTS, CLOSE_REASONS, MAX_ROWS, PREVIOUS_MAX_DAYS, SUM_KEYS,
+  parseSalesArgs, previousRange, rangeDays, sumRows, extremes,
 };

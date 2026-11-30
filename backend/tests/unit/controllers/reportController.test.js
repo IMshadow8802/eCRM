@@ -610,3 +610,91 @@ describe("calling figures on the sales report (149)", () => {
     expect(res.json.mock.calls[0][0].data).toMatchObject({ total: 3, previous: null });
   });
 });
+
+describe("calling report (159)", () => {
+  const rs = (lines) => ({ recordsets: [lines, [], [{ NodeOk: 1 }]] });
+  const callingReq = (body, admin = false) => {
+    const req = baseReq({ body });
+    req.access = mockAccess({ admin, modules: [["sales_reports", "v"], ["calling", "ve"], ["leads", "v", "Own"]] }, 7);
+    req.scope = scopeFor(req.access, "sales_reports", 7);
+    return req;
+  };
+  const day = { FromDate: "2026-11-28", ToDate: "2026-11-28" };
+
+  it("caller lines: one call, no previous line, times kept as times, totals add counts and pick the times", async () => {
+    const late = new Date(2026, 10, 28, 17, 51);
+    database.executeStoredProcedure.mockResolvedValue(rs([
+      { GroupKey: 3, GroupLabel: "Kasak", LineKind: "group", Dials: 175, HandNow: 9, Given: 169, DialLeads: 1,
+        LastCallAt: new Date(2026, 10, 28, 17, 50), OldestHeldAt: new Date(2026, 10, 28, 18, 1) },
+      { GroupKey: 4, GroupLabel: "Roshan", LineKind: "group", Dials: 0, HandNow: 0, Given: 0, DialLeads: 0,
+        LastCallAt: null, OldestHeldAt: null },
+      { GroupKey: 5, GroupLabel: "Deeksha", LineKind: "group", Dials: 124, HandNow: 0, Given: 122, DialLeads: 2,
+        LastCallAt: late, OldestHeldAt: new Date(2026, 10, 28, 17, 43) },
+    ]));
+    const res = mockRes();
+    await reportController.sales(callingReq({ GroupBy: "caller", ...day }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledTimes(1);
+    const data = res.json.mock.calls[0][0].data;
+    expect(data.previous).toBeNull();
+    expect(data.rows[0].LastCallAt).toBeInstanceOf(Date);
+    expect(data.rows[1]).toMatchObject({ GroupLabel: "Roshan", Dials: 0, LastCallAt: null });
+    expect(data.totals).toMatchObject({ Dials: 299, HandNow: 9, Given: 291, DialLeads: 3, LastCallAt: late,
+      OldestHeldAt: new Date(2026, 10, 28, 17, 43) });
+  });
+
+  it("calllist lines keep ListStatus as text", async () => {
+    database.executeStoredProcedure.mockResolvedValue(rs([{ GroupKey: 4, GroupLabel: "Surat", ListStatus: "paused", ListPool: 10 }]));
+    const res = mockRes();
+    await reportController.sales(callingReq({ GroupBy: "calllist", ...day }), res);
+    expect(res.json.mock.calls[0][0].data.rows[0]).toMatchObject({ ListStatus: "paused", ListPool: 10 });
+    expect(res.json.mock.calls[0][0].data.totals).toMatchObject({ ListPool: 10, LastCallAt: null, OldestHeldAt: null });
+  });
+
+  it("other reports keep plain totals (no times)", async () => {
+    database.executeStoredProcedure.mockResolvedValue(rs([{ GroupKey: 1, New: 1 }]));
+    const res = mockRes();
+    await reportController.sales(callingReq({ GroupBy: "source", ...day }), res);
+    expect(res.json.mock.calls[0][0].data.totals).not.toHaveProperty("LastCallAt");
+  });
+
+  it("salesRows passes Result / CloseReason / Flag / State exactly as sp_RptSalesRows names them", async () => {
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[], [{ Total: 0 }], [], [{ HiddenCount: 0 }]] });
+    await reportController.salesRows(callingReq({ GroupBy: "caller", Metric: "dial", GroupKey: 3, Result: "interested", State: "won", ...day }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][0]).toBe("sp_RptSalesRows");
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({
+      CompId: 5, UserId: 7, GroupBy: "caller", Metric: "dial", GroupKey: 3, Result: "interested", State: "won",
+      CloseReason: null, Flag: null, MaxRows: 2000 });
+    database.executeStoredProcedure.mockClear();
+    await reportController.salesRows(callingReq({ GroupBy: "calllist", Metric: "contact", GroupKey: 4, CloseReason: "dnc", ...day }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Metric: "contact", CloseReason: "dnc", Result: null });
+    database.executeStoredProcedure.mockClear();
+    await reportController.salesRows(callingReq({ GroupBy: "caller", Metric: "contact", Flag: "notcalled", GroupKey: 3, ...day }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Metric: "contact", Flag: "notcalled" });
+  });
+
+  it("salesRows 400s an unknown Result before any database call", async () => {
+    const res = mockRes();
+    await reportController.salesRows(callingReq({ GroupBy: "caller", Metric: "dial", Result: "picked_up" }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("salesRows: calling columns kept as text / times, the number dropped at CanOpen 0, WonValueTotal in sums", async () => {
+    const at = new Date(2026, 10, 28, 17, 50);
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[
+      { Metric: "dial", Src: "K", RefId: 9, LeadName: "R. Gupta", MobileNo: "9800000021", CanOpen: true, Notes: "wants 5 kW",
+        AttemptsBefore: 0, CallbackAt: null, HeldByName: "Kasak", HeldAt: at, Tries: 1, LastResult: "interested",
+        LastCalledAt: at, ContactStatus: "lead", CallListStatus: "active", LeadCanOpen: true, ContactId: 41, Detail1: "interested" },
+      { Metric: "dial", Src: "K", RefId: 10, LeadName: null, MobileNo: "9800000099", CanOpen: false, Notes: null, LeadCanOpen: false,
+        StatusCode: "converted" },
+    ], [{ Total: 2, AmountTotal: "0.00", WonValueTotal: "25000.00" }], [], [{ HiddenCount: 0 }]] });
+    const res = mockRes();
+    await reportController.salesRows(callingReq({ GroupBy: "caller", Metric: "dial", Result: "interested", GroupKey: 3, ...day }), res);
+    const data = res.json.mock.calls[0][0].data;
+    expect(data.rows[0]).toMatchObject({ MobileNo: "9800000021", CanOpen: 1, Notes: "wants 5 kW", HeldByName: "Kasak",
+      HeldAt: at, LastCalledAt: at, LastResult: "interested", ContactStatus: "lead", CallListStatus: "active",
+      Tries: 1, AttemptsBefore: 0, LeadCanOpen: 1, ContactId: 41 });
+    expect(data.rows[1]).toMatchObject({ MobileNo: null, CanOpen: 0, StatusCode: "converted", LeadCanOpen: 0 });
+    expect(data).toMatchObject({ total: 2, sums: { WonValueTotal: 25000 } });
+  });
+});

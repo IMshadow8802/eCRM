@@ -4,7 +4,7 @@ const { asyncRoute, positiveInt } = require("../utils/controllerKit");
 const { parseReportArgs, TAT_METRICS } = require("../utils/reportKit");
 const { success, error } = require("../utils/responseHelper");
 const { dayKey, toSqlIst } = require("../utils/workCalendar");
-const { parseSalesArgs, previousRange, rangeDays, sumRows, MAX_ROWS, PREVIOUS_MAX_DAYS } = require("../utils/salesReport");
+const { parseSalesArgs, previousRange, rangeDays, sumRows, extremes, MAX_ROWS, PREVIOUS_MAX_DAYS } = require("../utils/salesReport");
 const { visibleUserIds } = require("./workSettingsController");
 
 class ReportController {
@@ -175,14 +175,18 @@ controller.tatClocks = asyncRoute(
 // in the database (132, Ruling 7), fed only the session person — no lists.
 // Totals are summed here from the lines (no totals from SQL); an 'own' line's
 // TeamSize is the whole team and is passed through as the proc sent it.
-const LINE_KEEP = ["GroupKey", "GroupLabel", "LineKind"];
+const LINE_KEEP = ["GroupKey", "GroupLabel", "LineKind", "LastCallAt", "OldestHeldAt", "ListStatus"]; // 159: + times, list state
 const ROW_KEEP = ["EventAt", "Metric", "Src", "LeadName", "CreatedAt", "MobileNo", "Company", "PersonName",
   "OwnerName", "SourceName", "StatusName", "StatusCode", "Detail1", "Detail2", "LostReason", "Remarks",
-  "QuoteNo", "LastActivityAt", "NextFollowupDate", "CallListName"];
+  "QuoteNo", "LastActivityAt", "NextFollowupDate", "CallListName",
+  // 159 calling rows
+  "Notes", "CallbackAt", "HeldByName", "HeldAt", "LastResult", "LastCalledAt", "ContactStatus", "CallListStatus"];
+const CALLING = ["caller", "calllist"];
 const toPath = (rows = []) => rows.map((r) => ({ Id: num(r.Id), Name: r.Name }));
-// Previous period only for a dated, non-Open-leads range of at most 92 days.
+// Previous period only for a dated, non-Open-leads range of at most 92 days. 159: none on the calling
+// lines (the Calling report has no previous-period comparison; it would run the heavy proc twice).
 const previousOf = ({ FromDate, ToDate, GroupBy }) =>
-  (FromDate && ToDate && GroupBy !== "person" && rangeDays(FromDate, ToDate) <= PREVIOUS_MAX_DAYS
+  (FromDate && ToDate && GroupBy !== "person" && !CALLING.includes(GroupBy) && rangeDays(FromDate, ToDate) <= PREVIOUS_MAX_DAYS
     ? previousRange(FromDate, ToDate) : null);
 
 controller.sales = asyncRoute(
@@ -204,7 +208,8 @@ controller.sales = asyncRoute(
       .map((r) => ("ListCost" in r && !req.scope?.isAdmin ? { ...r, ListCost: null } : r));
     return success(res, "Report fetched successfully", {
       rows,
-      totals: sumRows(rows),
+      // 159: calling lines also total their times (latest call, oldest waiting)
+      totals: CALLING.includes(args.GroupBy) ? { ...sumRows(rows), ...extremes(rows) } : sumRows(rows),
       // the previous call's lines only (RS1); its path / NodeOk are the same call's
       previous: prev ? { totals: sumRows(prevResult?.recordsets?.[0] ?? []), range: prev } : null,
       path: toPath(rs[1]),
@@ -233,7 +238,9 @@ controller.salesRows = asyncRoute(
       prev && run({ FromDate: prev.from, ToDate: prev.to, MaxRows: 0 }),
     ]);
     const rs = result?.recordsets ?? [];
-    const rows = (rs[0] ?? []).map((r) => numRow(r, ROW_KEEP));
+    // 159: a number only travels with CanOpen = 1 (the proc NULLs it too)
+    const rows = (rs[0] ?? []).map((r) => numRow(r, ROW_KEEP))
+      .map((r) => (r.CanOpen === 0 && r.MobileNo != null ? { ...r, MobileNo: null } : r));
     const { Total = 0, AmountTotal = 0, ...sums } = rs[1]?.[0] ?? {};
     const p = prevResult?.recordsets?.[0]?.[0] ?? {};
     // RS4 (last, only when MaxRows > 0): matches on leads out of view. The proc
