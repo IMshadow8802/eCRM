@@ -1,0 +1,31 @@
+// src/api/shopQueries.js — shop-floor phase 1 (162–166): price list + stock,
+// walk-ins, footfall, the nightly summary. Endpoints only; pages call them
+// through useApiQuery / useApiMutation / useServerTable, or `call` (callingQueries)
+// where a modal shows the server's sentence in place.
+const names = (base, list) => Object.fromEntries(list.map((n) => [n, `${base}/${n}`]));
+
+export const PRODUCT_ENDPOINTS = names("/api/products", ["lookup", "startImport", "importChunk", "finishImport", "priceChanges"]);
+export const WALKIN_ENDPOINTS = names("/api/walkins", ["save", "fetch", "returning", "saveFootfall", "today"]);
+export const SHOP_REPORT_ENDPOINTS = names("/api/reports", ["footfall", "footfallRows", "dailySummary"]);
+
+// tblBranch.Kind. Access never reads it; it tells a showroom from a region node and a godown.
+export const OFFICE_KINDS = [
+  { value: "office", label: "Office" },
+  { value: "store", label: "Showroom" },
+  { value: "godown", label: "Godown" },
+];
+
+// tblWalkIn.Outcome — the only branching key on a walk-in. Colours are reportKey keys.
+export const OUTCOMES = [
+  { value: "purchased", label: "Purchased", hint: "Bill made", key: "won" },
+  { value: "considering", label: "Considering", hint: "Becomes a lead", key: "new" },
+  { value: "followup", label: "Follow-up booked", hint: "Lead + a follow-up date", key: "call" },
+  { value: "browsing", label: "Just browsing", hint: "Counted, nothing else", key: "stock" },
+];
+export const outcomeOf = (v) => OUTCOMES.find((o) => o.value === v);
+
+// Every query a walk-in or door count can change.
+export const WALKIN_QUERY_KEYS = [["walk-ins"], ["walkins-today"], ["footfall"], ["footfall-rows"], ["leads"]];
+export const refreshWalkIns = (qc) => WALKIN_QUERY_KEYS.forEach((queryKey) => qc.invalidateQueries({ queryKey }));
+
+export const PIN_RE = /^[1-9]\d{5}$/;

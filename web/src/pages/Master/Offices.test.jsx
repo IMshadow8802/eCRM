@@ -75,7 +75,7 @@ describe("Offices", () => {
     await user.type(screen.getByLabelText(/^Name/), "Gurgaon");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(savedBody()).toBeDefined());
-    expect(savedBody()).toEqual({ Id: 0, BranchName: "Gurgaon", ParentId: 1, Address: "", IsActive: true });
+    expect(savedBody()).toEqual({ Id: 0, BranchName: "Gurgaon", ParentId: 1, Address: "", IsActive: true, Kind: "office", Pincode: "", StockCode: "" });
     await waitFor(() => expect(refetch).toHaveBeenCalled());
   });
 
@@ -129,7 +129,7 @@ describe("Offices", () => {
     await user.click(screen.getByText("Active"));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(savedBody()).toEqual({ Id: 2, BranchName: "Delhi", ParentId: 4, Address: "CP", IsActive: false })
+      expect(savedBody()).toEqual({ Id: 2, BranchName: "Delhi", ParentId: 4, Address: "CP", IsActive: false, Kind: "office", Pincode: "", StockCode: "" })
     );
   });
 
@@ -154,6 +154,37 @@ describe("Offices", () => {
     await user.click(screen.getByLabelText("Edit HO"));
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Move or deactivate the people in this office first")).toBeInTheDocument();
+  });
+
+  it("shows a showroom's type and stock code, and saves type, PIN and stock code", async () => {
+    branches.push({ Id: 11, BranchName: "Rohini", ParentId: 2, IsActive: true, PeopleCount: 3, Kind: "store", Pincode: "110085", StockCode: "ROHINI" });
+    branches.push({ Id: 12, BranchName: "Bawana WH", ParentId: 2, IsActive: true, PeopleCount: 0, Kind: "godown" });
+    const user = userEvent.setup();
+    renderWithProviders(<Offices />);
+    const row = screen.getByTestId("office-row-11");
+    expect(within(row).getByText("Showroom")).toBeInTheDocument();
+    expect(within(row).getByText("ROHINI")).toBeInTheDocument();
+    expect(within(screen.getByTestId("office-row-12")).getByText("Godown")).toBeInTheDocument();
+    expect(within(screen.getByTestId("office-row-2")).queryByText("Office")).toBeNull();
+    await user.click(screen.getByLabelText("Edit Rohini"));
+    expect(screen.getByLabelText(/^PIN code/)).toHaveValue("110085");
+    await user.clear(screen.getByLabelText(/^Stock code/));
+    await user.type(screen.getByLabelText(/^Stock code/), " rohini2 ");
+    await user.click(screen.getByLabelText(/^Type/));
+    await user.click(await screen.findByRole("option", { name: "Godown" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedBody()).toMatchObject({ Id: 11, Kind: "godown", Pincode: "110085", StockCode: "ROHINI2" }));
+  });
+
+  it("refuses a bad PIN before saving and keeps only digits", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Offices />);
+    await user.click(screen.getByLabelText("Edit HO"));
+    await user.type(screen.getByLabelText(/^PIN code/), "01a2345678");
+    expect(screen.getByLabelText(/^PIN code/)).toHaveValue("012345");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("PIN code must be 6 digits")).toBeInTheDocument();
+    expect(savedBody()).toBeUndefined();
   });
 
   it("cancel closes the modal without saving", async () => {

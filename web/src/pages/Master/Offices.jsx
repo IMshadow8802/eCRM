@@ -2,8 +2,10 @@
 //
 // Offices admin: tblBranch drawn as a tree through ParentId, with add-under,
 // edit/move and deactivate. Backend contract (admin only for the write):
-//   fetchBranches -> { branches: [{ Id, BranchName, ParentId, IsActive, Address, PeopleCount }] }
-//   saveBranch { Id, BranchName, ParentId, Address, IsActive } -> { id }
+//   fetchBranches -> { branches: [{ Id, BranchName, ParentId, IsActive, Address, PeopleCount, Kind, Pincode, StockCode }] }
+//   saveBranch { Id, BranchName, ParentId, Address, IsActive, Kind, Pincode, StockCode } -> { id }
+// Kind (office / showroom / godown) is a tag access never reads: walk-ins and
+// footfall count showrooms; StockCode is this office's column in the stock sheet.
 // The server refuses loops, duplicate names and deactivating an office with
 // people in it; that message is shown in the modal as-is.
 import React, { useState } from "react";
@@ -25,6 +27,7 @@ import {
 } from "../../components/ui";
 import { SALES_ENDPOINTS } from "../../api/salesQueries";
 import { saveBranch } from "../../api/masterQueries";
+import { OFFICE_KINDS, PIN_RE } from "../../api/shopQueries";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { toTree, descendantsOf } from "../../utils/officeTree";
 import { rem } from "../../utils/rem";
@@ -38,6 +41,7 @@ const Offices = () => {
 
   const [form, setForm] = useState(null); // null = modal closed
   const [nameError, setNameError] = useState("");
+  const [pinError, setPinError] = useState("");
   const [serverError, setServerError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -52,10 +56,11 @@ const Offices = () => {
   const open = (next) => {
     setForm(next);
     setNameError("");
+    setPinError("");
     setServerError("");
   };
   const openAdd = (parentId = null) =>
-    open({ Id: 0, BranchName: "", ParentId: parentId, Address: "", IsActive: true });
+    open({ Id: 0, BranchName: "", ParentId: parentId, Address: "", IsActive: true, Kind: "office", Pincode: "", StockCode: "" });
   const openEdit = (r) =>
     open({
       Id: r.Id,
@@ -63,6 +68,9 @@ const Offices = () => {
       ParentId: r.ParentId ?? null,
       Address: r.Address || "",
       IsActive: r.IsActive !== false && r.IsActive !== 0,
+      Kind: r.Kind || "office",
+      Pincode: r.Pincode || "",
+      StockCode: r.StockCode || "",
     });
 
   // An office cannot move under itself or anything below it. Inactive offices
@@ -82,6 +90,11 @@ const Offices = () => {
       setNameError("Name is required");
       return;
     }
+    const pin = form.Pincode.trim();
+    if (pin && !PIN_RE.test(pin)) {
+      setPinError("PIN code must be 6 digits");
+      return;
+    }
     setIsSaving(true);
     setServerError("");
     try {
@@ -91,6 +104,10 @@ const Offices = () => {
         ParentId: form.ParentId,
         Address: form.Address.trim(),
         IsActive: form.IsActive,
+        Kind: form.Kind,
+        // "" clears a PIN or stock code on the server; null would keep the old one.
+        Pincode: pin,
+        StockCode: form.StockCode.trim().toUpperCase(),
       });
       if (res.data?.success) {
         enqueueSnackbar(`Office ${form.Id ? "updated" : "added"}`, { variant: "success" });
@@ -165,6 +182,12 @@ const Offices = () => {
                   >
                     {r.BranchName}
                   </span>
+                  {r.Kind && r.Kind !== "office" && (
+                    <Chip size="sm" tone={r.Kind === "store" ? "primary" : "default"} label={OFFICE_KINDS.find((k) => k.value === r.Kind)?.label ?? r.Kind} />
+                  )}
+                  {r.StockCode && (
+                    <span style={{ fontSize: "calc(12rem / 15)", color: p.text.tertiary, fontFamily: p.fontFamilies.mono }}>{r.StockCode}</span>
+                  )}
                   {inactive && <Chip size="sm" label="Inactive" />}
                 </Box>
                 <span style={{ fontSize: "calc(12rem / 15)", color: p.text.tertiary, whiteSpace: "nowrap" }}>
@@ -211,11 +234,40 @@ const Offices = () => {
                 options={parentOptions}
                 disableClearable
               />
+              <Combobox
+                label="Type"
+                value={OFFICE_KINDS.find((o) => o.value === form.Kind) ?? OFFICE_KINDS[0]}
+                onChange={(opt) => set("Kind")(opt?.value || "office")}
+                options={OFFICE_KINDS}
+                disableClearable
+                hint="Walk-ins and footfall are logged at showrooms. A godown only holds stock."
+                data-testid="office-kind"
+              />
               <TextInput
                 label="Address"
                 value={form.Address}
                 onChange={(e) => set("Address")(e.target.value)}
               />
+              <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
+                <TextInput
+                  label="PIN code"
+                  inputMode="numeric"
+                  value={form.Pincode}
+                  onChange={(e) => {
+                    set("Pincode")(e.target.value.replace(/\D/g, "").slice(0, 6));
+                    setPinError("");
+                  }}
+                  error={pinError}
+                  data-testid="office-pincode"
+                />
+                <TextInput
+                  label="Stock code"
+                  value={form.StockCode}
+                  onChange={(e) => set("StockCode")(e.target.value)}
+                  hint="This office's column heading in the stock sheet"
+                  data-testid="office-stockcode"
+                />
+              </Box>
               {form.Id > 0 && (
                 <Checkbox
                   label="Active"
