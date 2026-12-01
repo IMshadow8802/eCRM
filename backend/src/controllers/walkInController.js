@@ -25,6 +25,11 @@ const bit = (v) => (v === true || v === 1 || v === "1" || v === "true" ? 1 : 0);
 const money = (v) => (v == null || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : undefined);
 // A YYYY-MM-DD filter: null when blank, undefined when bad.
 const day = (v) => (v == null || v === "" ? null : parseDay(v) ? v : undefined);
+// 167 F2: the form's idempotency key. null when absent, undefined when not a UUID.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (v) => (v == null || v === "" ? null : UUID.test(String(v)) ? String(v).toLowerCase() : undefined);
+// The status row is always the LAST set; a nested procedure's row (sp_SaveLead, sp_SetLeadStatus) may come first.
+const lastRow = (result) => result?.recordsets?.at(-1)?.[0] ?? null;
 
 const relay = (res, row, data = (r) => r) => (spOk(row)
   ? success(res, spMessage(row, "Done"), data(row), spStatus(row))
@@ -55,7 +60,7 @@ module.exports = {
     const Void = bit(b.Void);
     if (Void) {
       if (!Id) return validationError(res, "Pick a walk-in to void");
-      return relay(res, firstRow(await database.executeStoredProcedure("sp_SaveWalkIn", { CompId, UserId, Id, Void: 1 })),
+      return relay(res, lastRow(await database.executeStoredProcedure("sp_SaveWalkIn", { CompId, UserId, Id, Void: 1 })),
         (r) => ({ Id: r.Id, LeadId: r.LeadId ?? null, CustomerId: r.CustomerId ?? null }));
     }
     const Mobile = normalizeMobile(b.Mobile);
@@ -70,17 +75,19 @@ module.exports = {
     const FollowUpAt = optionalDateTime(b.FollowUpAt);
     if (VisitAt === undefined) return validationError(res, "Visit time must be a date and time");
     if (FollowUpAt === undefined) return validationError(res, "Pick when to follow up");
+    const ClientKey = uuid(b.ClientKey);
+    if (ClientKey === undefined) return validationError(res, "Invalid form key — reopen the form");
     const result = await database.executeStoredProcedure("sp_SaveWalkIn", {
       Id, CompId, UserId, BranchId: positiveInt(b.BranchId), VisitAt, Mobile, Name: text(b.Name, 200),
       Pincode: text(b.Pincode, 10), CategoryIdsJson: cats.length ? JSON.stringify(cats) : null,
       ProductId: positiveInt(b.ProductId), BrandId: positiveInt(b.BrandId), Budget, Outcome: b.Outcome,
       SoldProductId: positiveInt(b.SoldProductId), BillAmount, BillNo: text(b.BillNo, 30),
       ServedBy: positiveInt(b.ServedBy), Note: text(b.Note, 500), WaOptIn: bit(b.WaOptIn), FollowUpAt,
-      LeadId: positiveInt(b.LeadId), Void: 0,
+      LeadId: positiveInt(b.LeadId), Void: 0, ClientKey,
     });
-    // The status row is always the LAST set; sp_SaveLead's own row may come first (164 §4.4).
+    // sp_SaveLead's own row may come first (164 §4.4).
     const sets = result?.recordsets ?? [];
-    let row = sets.at(-1)?.[0] ?? null;
+    let row = lastRow(result);
     if (row && spStatus(row) === 400 && spMessage(row) === LEAD_FAILED && sets.length >= 2 && sets[0]?.[0]?.ResponseMess) {
       row = { ...row, ResponseMess: sets[0][0].ResponseMess };
     }

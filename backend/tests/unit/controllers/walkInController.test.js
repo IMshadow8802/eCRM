@@ -25,7 +25,7 @@ describe("save", () => {
     expect(sp()[0]).toEqual(["sp_SaveWalkIn", {
       Id: 0, CompId: 1, UserId: 7, BranchId: 25, VisitAt: null, Mobile: "9825012345", Name: "Asha", Pincode: "110085",
       CategoryIdsJson: "[4,9]", ProductId: null, BrandId: null, Budget: 45000, Outcome: "purchased", SoldProductId: 3,
-      BillAmount: 41990, BillNo: "B-1", ServedBy: null, Note: null, WaOptIn: 0, FollowUpAt: null, LeadId: null, Void: 0,
+      BillAmount: 41990, BillNo: "B-1", ServedBy: null, Note: null, WaOptIn: 0, FollowUpAt: null, LeadId: null, Void: 0, ClientKey: null,
     }]);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(json(res).data).toEqual({ Id: 50, LeadId: null, CustomerId: 8 });
@@ -88,6 +88,31 @@ describe("save", () => {
     const res = mockRes();
     await c.save(req({ ...purchase, Outcome: "considering" }), res);
     expect(json(res).message).toBe("The lead could not be created; nothing was saved");
+  });
+
+  it("167 F2: passes the form's ClientKey (lower-cased); a malformed one is 400 before the DB", async () => {
+    const key = "3F2B8C1E-9D4A-4C6B-8E2F-1A2B3C4D5E6F";
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[status(200, "Walk-in already saved", { Id: 50, LeadId: 9, CustomerId: null })]] });
+    const res = mockRes();
+    await c.save(req({ ...purchase, ClientKey: key }), res);
+    expect(sp()[0][1].ClientKey).toBe(key.toLowerCase());
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(json(res).data).toEqual({ Id: 50, LeadId: 9, CustomerId: null });
+    const bad = mockRes();
+    await c.save(req({ ...purchase, ClientKey: "not-a-uuid" }), bad);
+    expect(bad.status).toHaveBeenCalledWith(400);
+    expect(sp()).toHaveLength(1);
+  });
+
+  it("167 F5: void reads the LAST set (sp_SetLeadStatus's row comes first when the lead is closed)", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [
+      [{ Id: 9, ResponseCode: 200, ResponseMess: "Lead status updated successfully" }],
+      [status(200, "Walk-in voided and its lead closed", { Id: 50, LeadId: 9, CustomerId: null })],
+    ] });
+    const res = mockRes();
+    await c.save(req({ Id: 50, Void: 1 }), res);
+    expect(json(res).message).toBe("Walk-in voided and its lead closed");
+    expect(json(res).data).toEqual({ Id: 50, LeadId: 9, CustomerId: null });
   });
 
   it("void needs only the id; without one it is 400", async () => {
