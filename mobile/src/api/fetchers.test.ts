@@ -160,6 +160,13 @@ describe.each(CASES)("%s", (_name, c) => {
 
 // ----------------------------------------------- fetchers that reshape the reply
 
+describe("fetchBranches", () => {
+  it("[M14 regression] turns the string office ids sp_FetchBranches returns into numbers", async () => {
+    respond({ success: true, data: { branches: [{ Id: "25", BranchName: "EP Rohini", Kind: "store" }] } });
+    await expect(users.fetchBranches()).resolves.toEqual([{ Id: 25, BranchName: "EP Rohini", Kind: "store" }]);
+  });
+});
+
 describe("fetchLoggedByMe", () => {
   const pagination = { currentPage: 2, pageSize: 10, totalRecords: 11, totalPages: 2 };
 

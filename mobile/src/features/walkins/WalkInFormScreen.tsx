@@ -84,7 +84,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
   const stores = useMemo(() => (branches.data ?? []).filter((b) => b.Kind === "store" && b.IsActive !== false), [branches.data]);
   const storeId = storePick ?? (stores.some((s) => s.Id === homeId) ? homeId : stores.length === 1 ? stores[0]!.Id : null);
   // "Served by": the people of this store the caller may hand a lead to (a manager's pick); empty = just me.
-  const staff = (users.data ?? []).filter((u) => u.BranchId === storeId);
+  const staff = (users.data ?? []).filter((u) => Number(u.BranchId) === storeId);
   const others = staff.some((u) => u.Id !== userId);
   const brandId = brandPick !== undefined ? brandPick : (model?.BrandId ?? null);
 
