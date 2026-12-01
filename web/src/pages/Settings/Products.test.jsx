@@ -376,13 +376,17 @@ describe("Products shop-floor fields (162/163)", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("links to Brands and Price changes; Import shows only with settings add and opens the import modal", async () => {
+  it("links to Brands and Price changes; Import shows only with settings add and edit and opens the import modal", async () => {
     const { unmount } = renderPage();
     expect(screen.getByTestId("brands-btn")).toBeInTheDocument();
     expect(screen.getByTestId("price-changes-btn")).toBeInTheDocument();
     expect(screen.queryByTestId("import-btn")).toBeNull();
     unmount();
     useAuthStore.setState({ access: { isAdmin: false, modules: { settings: { view: true, add: true } } } });
+    const second = renderPage();
+    expect(screen.queryByTestId("import-btn")).toBeNull();
+    second.unmount();
+    useAuthStore.setState({ access: { isAdmin: false, modules: { settings: { view: true, add: true, edit: true } } } });
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByTestId("import-btn"));

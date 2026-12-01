@@ -86,7 +86,8 @@ export default function Products() {
   const [errors, setErrors] = useState({});
   const [importing, setImporting] = useState(false);
   const navigate = useNavigate();
-  const canImport = useAccess("settings").add;
+  const settingsCan = useAccess("settings");
+  const canImport = settingsCan.add && settingsCan.edit; // the import adds models and rewrites prices
 
   const { lookups: categories } = useLookups("product_category", { showErrorMessage: false });
   const categoryOptions = categories.map((c) => ({ value: String(c.Id), label: c.Value }));

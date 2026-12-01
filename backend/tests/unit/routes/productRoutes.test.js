@@ -107,10 +107,14 @@ describe("productRoutes — 163 price list + stock", () => {
   });
 
   it.each([["startImport", {}], ["importChunk", { ImportId: 1, rows: [] }], ["finishImport", { ImportId: 1 }]])(
-    "%s needs settings add", async (name, body) => {
+    "%s needs settings add and edit (it rewrites existing prices)", async (name, body) => {
       asManager();
       expect((await request(app).post(`/api/products/${name}`).send(body)).status).toBe(403);
       mockAcc = mockAccess({ modules: [["settings", "a"]] });
+      expect((await request(app).post(`/api/products/${name}`).send(body)).status).toBe(403);
+      mockAcc = mockAccess({ modules: [["settings", "e"]] });
+      expect((await request(app).post(`/api/products/${name}`).send(body)).status).toBe(403);
+      mockAcc = mockAccess({ modules: [["settings", "ae"]] });
       const r = await request(app).post(`/api/products/${name}`).send(body);
       expect(r.status).toBe(200);
       expect(r.body.hit).toBe(name);
