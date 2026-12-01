@@ -58,6 +58,18 @@ function format(f, day) {
   return out.join("\n");
 }
 
+/** The bell's one-line preview (167): the headline figures, never the WhatsApp markup. */
+function headline(f) {
+  const t = f?.totals;
+  if (t && n(t.Stores) > 0) {
+    return `Footfall ${INR.format(n(t.Footfall))} · Walk-ins ${INR.format(n(t.WalkIns))} · Bills ${INR.format(n(t.Bills))} · ${rupees(t.Revenue)}`;
+  }
+  const leads = (f?.leads ?? []).reduce((a, l) => a + n(l.Leads), 0);
+  const open = n(f?.complaints?.OpenComplaints);
+  const bits = [leads && `New leads ${INR.format(leads)}`, open && `Open complaints ${INR.format(open)}`].filter(Boolean);
+  return bits.length ? bits.join(" · ") : "Nothing to report today";
+}
+
 /**
  * Once a day per company: at or after SummaryAtMin (IST minute of day), when today has
  * no summary yet. The unique (CompId, Day) in sp_SaveDailySummary is the double-fire guard;
@@ -71,7 +83,7 @@ async function summaryStep(compId, now, summaryAtMin) {
   if (existing?.recordsets?.[0]?.length) return false;
   const figs = await figures(compId, day, null);
   const saved = await database.executeStoredProcedure("sp_SaveDailySummary", {
-    CompId: compId, Day: day, Body: format(figs, day), FiguresJson: JSON.stringify(figs),
+    CompId: compId, Day: day, Body: format(figs, day), FiguresJson: JSON.stringify(figs), NotifyBody: headline(figs),   // 167
   });
   const row = saved?.recordsets?.[0]?.[0];
   if (Number(row?.ResponseCode) !== 200) throw new Error(row?.ResponseMess || "summary not saved");
@@ -79,4 +91,4 @@ async function summaryStep(compId, now, summaryAtMin) {
   return Boolean(row.Created);
 }
 
-module.exports = { figures, format, summaryStep, longDay };
+module.exports = { figures, format, headline, summaryStep, longDay };

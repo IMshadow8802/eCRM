@@ -58,6 +58,16 @@ describe("format", () => {
   });
 });
 
+describe("headline (167: the bell preview, no WhatsApp asterisks)", () => {
+  it("is the showroom figures and revenue on one line", () => {
+    expect(ds.headline(full)).toBe("Footfall 120 · Walk-ins 95 · Bills 22 · ₹9,45,300");
+  });
+  it("without showrooms it falls back to new leads and open complaints, else says nothing to report", () => {
+    expect(ds.headline({ leads: full.leads, complaints: full.complaints })).toBe("New leads 14 · Open complaints 14");
+    expect(ds.headline({})).toBe("Nothing to report today");
+  });
+});
+
 describe("figures", () => {
   it("maps the five sets; missing sets are empty", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Stores: 1 }], [{ BranchId: 1 }]] });
@@ -89,6 +99,7 @@ describe("summaryStep", () => {
     const p = calls("sp_SaveDailySummary")[0];
     expect(p).toMatchObject({ CompId: 1, Day: DAY });
     expect(p.Body).toContain("1 Dec 2026");
+    expect(p.NotifyBody).toBe("Footfall 120 · Walk-ins 95 · Bills 22 · ₹9,45,300");   // 167: not "*Daily summary - …"
     expect(JSON.parse(p.FiguresJson).totals.Stores).toBe(29);
     expect(calls("sp_DailySummaryFigures")[0].UserId).toBeNull();
     expect(emitToUser.mock.calls).toEqual([[9, "notifications"], [4, "notifications"]]);
