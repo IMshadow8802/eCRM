@@ -5,7 +5,9 @@ import userEvent from "@testing-library/user-event";
 import renderWithProviders from "../../../test/renderWithProviders";
 import { mockShop, walkInRow } from "../../../test/shopMocks";
 import useAuthStore from "../../../stores/useAuthStore";
-import WalkInModal, { storesOf } from "./WalkInModal";
+import WalkInModal, { storesOf, newClientKey } from "./WalkInModal";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 vi.mock("../../../components/ui/DateField", () => import("../../../test/DateFieldStub"));
 
@@ -45,8 +47,46 @@ describe("WalkInModal", () => {
     expect(cap.saveWalkIn).toEqual({
       Id: 0, BranchId: 25, Mobile: "9810823710", Name: "Harjeet Kaur", Pincode: "110085", CategoryIds: [31], ProductId: 7, BrandId: 90,
       Budget: 45000, Outcome: "considering", SoldProductId: null, BillAmount: null, BillNo: null, ServedBy: null, Note: null,
-      WaOptIn: false, FollowUpAt: null, LeadId: null,
+      WaOptIn: false, FollowUpAt: null, LeadId: null, ClientKey: expect.stringMatching(UUID),
     });
+  });
+
+  it("167 F2: a retried save sends the same ClientKey; a new form gets a new one", async () => {
+    const cap = mockShop({ fail: { saveWalkIn: (b, n) => (n === 1 ? { message: "Network Error", status: 503 } : null) } });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    const first = renderWithProviders(<WalkInModal open onClose={onClose} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user);
+    await user.click(screen.getByTestId("outcome-browsing"));
+    await user.click(screen.getByTestId("walkin-save"));
+    expect(await screen.findByTestId("walkin-error")).toBeInTheDocument();
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const [a, b] = cap.calls.saveWalkIn.map((x) => x.ClientKey);
+    expect(a).toMatch(UUID);
+    expect(b).toBe(a);
+    first.unmount();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user);
+    await user.click(screen.getByTestId("outcome-browsing"));
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.calls.saveWalkIn).toHaveLength(3));
+    expect(cap.calls.saveWalkIn[2].ClientKey).toMatch(UUID);
+    expect(cap.calls.saveWalkIn[2].ClientKey).not.toBe(a);
+  });
+
+  it("newClientKey falls back to getRandomValues outside a secure context", () => {
+    Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true });
+    try {
+      const k = newClientKey();
+      expect(k).toMatch(UUID);
+      expect(newClientKey()).not.toBe(k);
+    } finally {
+      delete globalThis.crypto.randomUUID;
+    }
+    expect(typeof globalThis.crypto.randomUUID).toBe("function");
   });
 
   it("bill fields appear only on Purchased, and the bill amount is required", async () => {
@@ -208,7 +248,7 @@ describe("WalkInModal", () => {
     expect(screen.getByText(/already made a lead or a bill/)).toBeInTheDocument();
     expect(await screen.findByTestId("walkin-servedby-input")).toHaveValue("Rohit Sharma");
     await user.click(screen.getByTestId("walkin-save"));
-    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Id: 501, Outcome: "considering", CategoryIds: [31], ServedBy: 17, LeadId: null }));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Id: 501, Outcome: "considering", CategoryIds: [31], ServedBy: 17, LeadId: null, ClientKey: null }));
     expect(cap.returning).toBeUndefined();
     await user.click(screen.getByTestId("walkin-void"));
     await user.click(screen.getByTestId("walkin-void-confirm"));

@@ -135,6 +135,10 @@ function ReturningStrip({ r, linked, onLink, canLink }) {
   );
 }
 
+// crypto.randomUUID needs a secure context; getRandomValues works on plain http too.
+export const newClientKey = () => globalThis.crypto?.randomUUID?.()
+  ?? "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+
 export default function WalkInModal({ open, onClose, walkIn = null }) {
   const p = useTheme().tokens;
   const qc = useQueryClient();
@@ -158,6 +162,9 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmVoid, setConfirmVoid] = useState(false);
+  // 167 F2: one key per opened form, kept across retries, so a save whose answer was lost and is
+  // tapped again returns the first walk-in instead of logging a second. Each open mounts a new form.
+  const [clientKey] = useState(newClientKey);
   const set = (k) => (v) => { setF((x) => ({ ...x, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
 
   // The branches arrive after the first render: fill the home showroom once they do.
@@ -233,6 +240,7 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
       WaOptIn: f.WaOptIn,
       FollowUpAt: f.Outcome === "followup" && f.FollowDate ? `${f.FollowDate}T${f.FollowTime ?? "00:00"}` : null,
       LeadId: editing ? null : linkLead,
+      ClientKey: editing ? null : clientKey,
     };
     const r = await call(WALKIN_ENDPOINTS.save, body);
     setBusy(false);
