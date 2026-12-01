@@ -21,7 +21,7 @@ describe("ModelLookup", () => {
     const opt = await screen.findByTestId("model-option-7");
     expect(cap.lookup).toEqual({ Q: "ua55", Top: 8 });
     expect(within(opt).getByText("₹41,990 · MRP ₹52,900 · Incentive ₹500")).toBeInTheDocument();
-    expect(within(opt).getByText("Here 3 · Nearest: Pitampura 4")).toBeInTheDocument();
+    expect(within(opt).getByText("Here 3 · Other showrooms with stock: Pitampura 4")).toBeInTheDocument();
     expect(within(opt).getByText("Stock as of 01-12-2026 18:05")).toBeInTheDocument();
     await user.click(opt);
     expect(screen.getByTestId("model-lookup-input")).toHaveValue('UA55DU7700 — Samsung 55" Crystal 4K');
@@ -60,6 +60,11 @@ describe("ModelLookup", () => {
     expect(modelLines(m)).toEqual({ price: "₹41,990", stock: "Here 0 · None in stock anywhere", asOf: "No stock sheet uploaded yet" });
     expect(modelLines(modelRow({ nearest: [{ BranchName: "Karnal", Qty: 2, DistanceKm: 12.34 }], HomeQty: null })).stock).toBe("Here 0 · Nearest: Karnal 2 (12.3 km)");
     expect(modelLines(modelRow({ nearest: [], TotalStock: 5 })).stock).toBe("Here 3");
+    // S2 regression: with no office coordinates the list is not "nearest" (Rohini showed Lajpat Nagar as nearest)
+    expect(modelLines(modelRow({ nearest: [{ BranchName: "Lajpat Nagar", Qty: 1, DistanceKm: null }, { BranchName: "Karnal", Qty: 2, DistanceKm: null }] })).stock)
+      .toBe("Here 3 · Other showrooms with stock: Lajpat Nagar 1 · Karnal 2");
+    expect(modelLines(modelRow({ nearest: [{ BranchName: "Karnal", Qty: 2, DistanceKm: 12.34 }, { BranchName: "Narela", Qty: 1, DistanceKm: null }] })).stock)
+      .toBe("Here 3 · Nearest: Karnal 2 (12.3 km) · Narela 1");
     expect(modelLabel(null)).toBe("");
     expect(modelLabel({ Code: "X" })).toBe("X");
   });
@@ -76,7 +81,7 @@ describe("ModelLookup", () => {
     await user.type(screen.getByTestId("quick-model-input"), "ua55");
     await user.click(await screen.findByTestId("model-option-7"));
     const facts = await screen.findByTestId("quick-model-facts");
-    expect(within(facts).getByText(/Nearest: Pitampura 4/)).toBeInTheDocument();
+    expect(within(facts).getByText(/Other showrooms with stock: Pitampura 4/)).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByTestId("quick-model-facts")).toBeNull());
   });

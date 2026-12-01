@@ -23,12 +23,16 @@ const fs = (px) => `calc(${px}rem / 15)`;
 const money = (v) => formatCurrency(v, { empty: "—" }).replace(/\.00$/, "");
 export const modelLabel = (m) => (m ? [m.Code, m.Name].filter(Boolean).join(" — ") : "");
 
-/** Price · MRP · incentive, then stock here and nearest, then "as of". */
+/**
+ * Price · MRP · incentive, then stock here and elsewhere, then "as of". The list
+ * is called "Nearest" only when some office has a distance; without coordinates
+ * the order is by region, not distance, so it says "Other showrooms with stock".
+ */
 export function modelLines(m) {
   const price = [`${money(m.Price)}`, m.MRP != null && `MRP ${money(m.MRP)}`, m.Incentive != null && Number(m.Incentive) > 0 && `Incentive ${money(m.Incentive)}`]
     .filter(Boolean).join(" · ");
   const near = (m.nearest ?? []).map((n) => `${n.BranchName} ${n.Qty}${n.DistanceKm != null ? ` (${Number(n.DistanceKm).toFixed(1)} km)` : ""}`);
-  const stock = [`Here ${Number(m.HomeQty ?? 0)}`, near.length ? `Nearest: ${near.join(" · ")}` : Number(m.TotalStock ?? 0) === 0 ? "None in stock anywhere" : null]
+  const stock = [`Here ${Number(m.HomeQty ?? 0)}`, near.length ? `${(m.nearest ?? []).some((n) => n.DistanceKm != null) ? "Nearest" : "Other showrooms with stock"}: ${near.join(" · ")}` : Number(m.TotalStock ?? 0) === 0 ? "None in stock anywhere" : null]
     .filter(Boolean).join(" · ");
   const asOf = m.StockAsOf ? `Stock as of ${formatDateTime(m.StockAsOf)}` : "No stock sheet uploaded yet";
   return { price, stock, asOf };
