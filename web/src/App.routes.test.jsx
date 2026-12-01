@@ -58,6 +58,11 @@ describe("section landing redirects", () => {
         "/settings/ticket-categories",
         "/settings/priorities",
         "/offices/*",
+        "/settings/products/price-changes",
+        "/sales/walk-ins",
+        "/reports/sales/footfall",
+        "/reports/sales/footfall/rows",
+        "/reports/sales/daily-summary",
       ]),
     );
   });

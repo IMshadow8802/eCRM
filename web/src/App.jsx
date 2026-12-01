@@ -47,6 +47,12 @@ const QuotationList = lazy(() => import("./pages/Sales/Quotations/QuotationList"
 const CustomFields = lazy(() => import("./pages/Settings/CustomFields"));
 const Lookups = lazy(() => import("./pages/Settings/Lookups"));
 const Products = lazy(() => import("./pages/Settings/Products"));
+// Shop floor (162–166): price list, walk-ins, footfall, the nightly summary.
+const PriceChanges = lazy(() => import("./pages/Settings/PriceChanges"));
+const WalkIns = lazy(() => import("./pages/Sales/WalkIns/WalkIns"));
+const FootfallReport = lazy(() => import("./pages/Reports/sales/FootfallReport"));
+const FootfallRows = lazy(() => import("./pages/Reports/sales/FootfallRows"));
+const DailySummary = lazy(() => import("./pages/Reports/DailySummary"));
 // Team reports + the rebuilt sales reports.
 const TatReport = lazy(() => import("./pages/Reports/TatReport"));
 const AttendanceReport = lazy(() => import("./pages/Reports/AttendanceReport"));
@@ -115,6 +121,12 @@ export const routesConfig = [
   { path: "/settings/custom-fields", element: <ProtectedRoute element={<CustomFields />} /> },
   { path: "/settings/lookups", element: <ProtectedRoute element={<Lookups />} /> },
   { path: "/settings/products", element: <ProtectedRoute element={<Products />} /> },
+  // Sub-path of Products, so whoever opens Products opens it (canAccessPath).
+  { path: "/settings/products/price-changes", element: <ProtectedRoute element={<PriceChanges />} /> },
+  { path: "/sales/walk-ins", element: <ProtectedRoute element={<WalkIns />} /> },
+  { path: "/reports/sales/footfall", element: <ProtectedRoute element={<FootfallReport />} /> },
+  { path: "/reports/sales/footfall/rows", element: <ProtectedRoute element={<FootfallRows />} /> },
+  { path: "/reports/sales/daily-summary", element: <ProtectedRoute element={<DailySummary />} /> },
   // Sales reports rebuild. The old spec-4a pages are gone with no redirect (decision 32).
   { path: "/reports/sales/team", element: <ProtectedRoute element={<SalesReport report="team" />} /> },
   { path: "/reports/sales/sources", element: <ProtectedRoute element={<SalesReport report="sources" />} /> },
