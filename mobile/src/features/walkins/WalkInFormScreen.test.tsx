@@ -217,6 +217,36 @@ it("[M11] a returning number fills an empty Name with the known one, as a real v
   expect(screen.getByDisplayValue("Meera Joshi")).toBeOnTheScreen();
 });
 
+it("a returning number with only a past walk-in fills an empty Name and PIN from LastName / LastPincode; a typed PIN is kept", async () => {
+  jest.mocked(fetchReturning).mockResolvedValue({ ...BACK, OpenLeadId: null, OpenLeadName: null, LastName: "Ravi Kumar", LastPincode: "110034" });
+  await mount();
+  await screen.findAllByText("EP Model Town");
+  await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+  expect(await screen.findByDisplayValue("Ravi Kumar")).toBeOnTheScreen();
+  expect(screen.getByPlaceholderText("6 digits").props.value).toBe("110034");
+  await fireEvent.changeText(screen.getByPlaceholderText("6 digits"), "110052");
+  expect(screen.getByPlaceholderText("6 digits").props.value).toBe("110052");
+});
+
+it("absent LastPincode leaves PIN empty", async () => {
+  jest.mocked(fetchReturning).mockResolvedValue({ ...BACK, CustomerName: "Meera J" });
+  await mount();
+  await screen.findAllByText("EP Model Town");
+  await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+  expect(await screen.findByDisplayValue("Meera J")).toBeOnTheScreen();
+  expect(screen.getByPlaceholderText("6 digits").props.value).toBe("");
+});
+
+it("a PIN typed before the number is not replaced by LastPincode", async () => {
+  jest.mocked(fetchReturning).mockResolvedValue({ ...BACK, LastPincode: "110001" });
+  await mount();
+  await screen.findAllByText("EP Model Town");
+  await fireEvent.changeText(screen.getByPlaceholderText("6 digits"), "110052");
+  await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+  expect(await screen.findByDisplayValue("Meera Joshi")).toBeOnTheScreen();
+  expect(screen.getByPlaceholderText("6 digits").props.value).toBe("110052");
+});
+
 it("unticking the open lead makes a new one; a failed convert stops the save", async () => {
   jest.mocked(fetchReturning).mockResolvedValue({ ...BACK, Visits: 0, LastVisitAt: null, LastOutcome: null, CustomerName: "Meera J", PhoneMark: "dnc", PhoneMarkNote: "asked" });
   jest.mocked(convertLead).mockResolvedValue(envelope(null, { success: false, message: "Lead not found" }));

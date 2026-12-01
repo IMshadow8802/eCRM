@@ -1107,6 +1107,9 @@ export interface WalkInReturning {
   CustomerName: string | null;
   PhoneMark: string | null;
   PhoneMarkNote: string | null;
+  /** 167 §8: the name and PIN of this number's latest walk-in; absent before 167. */
+  LastName?: string | null;
+  LastPincode?: string | null;
 }
 
 /** sp_WalkInToday RS1 — today (Prev* = same weekday last week). */

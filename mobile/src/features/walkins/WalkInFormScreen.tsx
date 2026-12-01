@@ -94,12 +94,13 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
     enabled: /^\d{10}$/.test(mobile) && storeId != null,
   });
   const back = returning.data;
-  // A returning number fills an empty Name with the known one, as a real (editable) value.
+  // A returning number fills an empty Name / PIN code with the known ones, as real (editable) values.
   const [seenBack, setSeenBack] = useState(back);
   if (back !== seenBack) {
     setSeenBack(back);
-    const known = back ? (back.CustomerName ?? (back.OpenLeadHidden ? null : back.OpenLeadName)) : null;
+    const known = back ? (back.CustomerName ?? (back.OpenLeadHidden ? null : back.OpenLeadName) ?? back.LastName) : null;
     if (known && !name.trim()) setName(known);
+    if (back?.LastPincode && !pin.trim()) setPin(back.LastPincode);
   }
   const openLead = back?.OpenLeadId && !back.OpenLeadHidden ? back : null;
   const leadId = openLead && useLead && outcome && outcome !== "browsing" ? openLead.OpenLeadId : null;

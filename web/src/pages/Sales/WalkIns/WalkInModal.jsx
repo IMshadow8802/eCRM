@@ -153,10 +153,12 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
     params: { Mobile: f.Mobile, BranchId: f.BranchId }, enabled: lookupReturning, showErrorMessage: false, retry: false, staleTime: 0,
   });
   const returning = lookupReturning ? retData?.returning ?? null : null;
-  // A returning customer's name fills an empty Name once.
+  // A returning customer's name and PIN fill an empty Name / PIN code once (LastName/LastPincode: 167).
   useEffect(() => {
-    const known = returning?.OpenLeadName ?? returning?.CustomerName;
-    if (known) setF((x) => (x.Name ? x : { ...x, Name: known }));
+    if (!returning) return;
+    const known = returning.CustomerName ?? returning.OpenLeadName ?? returning.LastName;
+    const pin = returning.LastPincode;
+    setF((x) => ({ ...x, Name: x.Name || known || "", Pincode: x.Pincode || pin || "" }));
   }, [returning]);
   // A different number or showroom drops a link made for the old one.
   useEffect(() => { if (!editing) setF((x) => (x.LeadId ? { ...x, LeadId: null } : x)); }, [f.Mobile, f.BranchId, editing]);

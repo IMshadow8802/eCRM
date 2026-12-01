@@ -141,6 +141,36 @@ describe("WalkInModal", () => {
     expect(strip).toHaveTextContent("Someone else at this showroom has an open lead");
     expect(within(strip).getByText("Do not call")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/)).toHaveValue("H. Kaur");
+    // absent LastPincode (167 not applied) leaves PIN empty
+    expect(screen.getByLabelText(/^PIN code/)).toHaveValue("");
+  });
+
+  it("a returning number with only a past walk-in fills an empty Name and PIN from LastName / LastPincode, editable", async () => {
+    const cap = mockShop({ returning: { ...RETURNING, OpenLeadId: null, OpenLeadName: null, OpenLeadOwnerName: null, LastName: "Gurpreet Singh", LastPincode: "110085" } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await user.type(screen.getByLabelText(/^Mobile/), "9810823710");
+    await screen.findByTestId("returning-strip");
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Gurpreet Singh");
+    expect(screen.getByLabelText(/^PIN code/)).toHaveValue("110085");
+    await user.clear(screen.getByLabelText(/^PIN code/));
+    await user.type(screen.getByLabelText(/^PIN code/), "110034");
+    await user.click(screen.getByTestId("outcome-browsing"));
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Name: "Gurpreet Singh", Pincode: "110034" }));
+  });
+
+  it("a typed PIN is kept when the returning record brings another", async () => {
+    mockShop({ returning: { ...RETURNING, LastName: "Someone Else", LastPincode: "110001" } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await user.type(screen.getByLabelText(/^PIN code/), "110085");
+    await user.type(screen.getByLabelText(/^Mobile/), "9810823710");
+    await screen.findByTestId("returning-strip");
+    expect(screen.getByLabelText(/^PIN code/)).toHaveValue("110085");
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Harjeet Kaur");
   });
 
   it("shows the server's sentence in the form", async () => {
