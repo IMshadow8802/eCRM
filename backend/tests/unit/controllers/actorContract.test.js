@@ -66,6 +66,15 @@ describe("actor contract — calling controllers", () => {
   it.each(present)("%s never reads UserId/CompId off req.user", (f) => expect(read(f)).not.toMatch(PERSON_FROM_SESSION_RAW));
 });
 
+// Shop floor (162-165): walk-ins, footfall, the summary and the product endpoints
+// pass actor(req) only; stores and rows allowed are SQL's answer.
+const SHOP_FLOOR = ["walkIn", "product"];
+describe("actor contract — shop-floor controllers", () => {
+  it.each(SHOP_FLOOR.map(file))("%s never names a list parameter", (f) => expect(read(f)).not.toMatch(LIST_PARAMS));
+  it.each(SHOP_FLOOR.map(file))("%s never takes the person or company from the request", (f) => expect(read(f)).not.toMatch(PERSON_FROM_REQUEST));
+  it.each(SHOP_FLOOR.map(file))("%s never reads UserId/CompId off req.user", (f) => expect(read(f)).not.toMatch(PERSON_FROM_SESSION_RAW));
+});
+
 describe("actor contract — pending list stays honest", () => {
   if (PENDING.length === 0) {
     it("every controller is converted", () => expect(DONE).toHaveLength(4));

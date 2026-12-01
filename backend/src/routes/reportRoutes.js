@@ -1,6 +1,7 @@
 const express = require("express");
 const reportController = require("../controllers/reportController");
 const attendanceReport = require("../controllers/attendanceReport");
+const walkIn = require("../controllers/walkInController");
 const { verifyToken } = require("../middleware/auth");
 const { loadScope, requireModule, open } = require("../middleware/permission");
 const { allowEmptyPayload, requirePayload } = require("../middleware/payloadValidation");
@@ -19,6 +20,10 @@ router.post("/resolutionSummary", allowEmptyPayload, requireModule("support_repo
 // Sales reports rebuild (sql/122): every summary + its drill.
 router.post("/sales", allowEmptyPayload, requireModule("sales_reports", "view"), reportController.sales);
 router.post("/salesRows", allowEmptyPayload, requireModule("sales_reports", "view"), reportController.salesRows);
+// Shop floor (164/165): footfall per store + its drill, and the nightly summary text.
+router.post("/footfall", allowEmptyPayload, requireModule("sales_reports", "view"), walkIn.footfall);
+router.post("/footfallRows", allowEmptyPayload, requireModule("sales_reports", "view"), walkIn.footfallRows);
+router.post("/dailySummary", allowEmptyPayload, requireModule("sales_reports", "view"), walkIn.dailySummary);
 
 // P4 Team Reports — open to every signed-in user; the data is scoped per caller
 // (self + ReportsTo subtree + attendance reach), out-of-reach rows are dropped.

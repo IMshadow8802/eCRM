@@ -28,6 +28,11 @@ jest.mock("../../../src/controllers/reportController", () => ({
   sales: hit("sales"),
   salesRows: hit("salesRows"),
 }));
+jest.mock("../../../src/controllers/walkInController", () => ({
+  footfall: jest.fn((req, res) => res.status(200).json({ success: true, hit: "footfall" })),
+  footfallRows: jest.fn((req, res) => res.status(200).json({ success: true, hit: "footfallRows" })),
+  dailySummary: jest.fn((req, res) => res.status(200).json({ success: true, hit: "dailySummary" })),
+}));
 jest.mock("../../../src/controllers/attendanceReport", () => ({
   attendance: jest.fn((req, res) => res.status(200).json({ success: true, hit: "attendance" })),
 }));
@@ -51,6 +56,9 @@ describe("reportRoutes", () => {
     // Sales reports rebuild
     ["/api/reports/sales", "sales"],
     ["/api/reports/salesRows", "salesRows"],
+    ["/api/reports/footfall", "footfall"],
+    ["/api/reports/footfallRows", "footfallRows"],
+    ["/api/reports/dailySummary", "dailySummary"],
   ])("routes %s to the %s handler", async (path, handler) => {
     const r = await request(app).post(path).send({});
     expect(r.status).toBe(200);
@@ -137,4 +145,12 @@ describe("reportRoutes", () => {
     const res = await request(app).post(path).send({});
     expect(res.status).toBe(404);
   });
+});
+
+it.each(["footfall", "footfallRows", "dailySummary"])("shop floor: /api/reports/%s needs sales_reports, leads is not enough", async (name) => {
+  const saved = mockAcc;
+  mockAcc = mockAccess({ modules: [["leads", "vaed"]] });
+  const r = await request(app).post(`/api/reports/${name}`).send({});
+  mockAcc = saved;
+  expect(r.status).toBe(403);
 });
