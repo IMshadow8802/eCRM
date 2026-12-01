@@ -25,6 +25,18 @@ describe("Price changes", () => {
     expect(within(other).getByText(/by hand/)).toBeInTheDocument();
   });
 
+  it("167: heads the amount column Change, shows the name under the code without a dash, and a first value as Set", async () => {
+    mockShop({ changes: [change(), change({ Id: 3, Code: "QA75", Name: "Samsung TV QA75", Field: "mrp", OldValue: null, NewValue: 90000, Change: null, ChangePct: null, Kind: "set" })] });
+    renderWithProviders(<PriceChanges />);
+    const row = (await screen.findByText("UA55DU7700")).closest("tr");
+    expect(within(row).getByText("Crystal 55")).toBeInTheDocument();
+    expect(row.textContent).not.toMatch(/UA55DU7700\s*—/);
+    expect(screen.queryByRole("columnheader", { name: /^By$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^Change/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^Type/ })).toBeInTheDocument();
+    expect(within(screen.getByText("QA75").closest("tr")).getByText("Set")).toBeInTheDocument();
+  });
+
   it("filters by kind and field", async () => {
     const cap = mockShop({ changes: [change({ Kind: "increase", Change: 500, ChangePct: 1.2 })] });
     renderWithProviders(<PriceChanges />);

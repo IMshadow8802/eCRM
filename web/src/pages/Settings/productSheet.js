@@ -14,9 +14,12 @@ export const BASE_TARGETS = [
   { value: "Price", label: "Price" },
   { value: "MRP", label: "MRP" },
   { value: "Incentive", label: "Incentive" },
+  { value: "Brand", label: "Brand" },
+  { value: "Category", label: "Category" },
   { value: "ignore", label: "Ignore" },
 ];
 const MONEY = ["Price", "MRP", "Incentive"];
+const TEXT = ["Brand", "Category"];   // 167: names; the server matches them (a new brand is added, an unknown category reported)
 
 /** The column choices: the fixed ones, then "Stock at <office>" for every office with a stock code. */
 export function targetsFor(offices = []) {
@@ -29,6 +32,8 @@ export function targetsFor(offices = []) {
 const RULES = [
   ["MRP", (h) => /\bmrp\b/.test(h.replace(/\bm r p\b/, "mrp"))],
   ["Incentive", (h) => /\b(incentive|spiff|commission)/.test(h)],
+  ["Brand", (h) => /\b(brand|make)\b/.test(h)],
+  ["Category", (h) => /\b(category|type)\b/.test(h)],
   ["Code", (h) => /\b(model|sku|item code|code)\b/.test(h) && !/\bname\b/.test(h)],
   ["Price", (h) => /\b(price|rate|selling|dp|nlc|offer)\b/.test(h)],
   ["Name", (h) => /\b(name|description|product)\b/.test(h)],
@@ -73,6 +78,7 @@ export function buildRows(rows, mapping) {
       const v = cells[j];
       if (target === "Code") row.Code = cellText(v).toUpperCase();
       else if (target === "Name") row.Name = cellText(v) || null;
+      else if (TEXT.includes(target)) { const t = cellText(v); if (t) row[target] = t; }
       else if (MONEY.includes(target)) { const m = cleanMoney(v); if (m != null) row[target] = m; }
       else if (target.startsWith("stock:")) { const q = cleanQty(v); if (q !== undefined) stock[target.slice(6)] = q; }
     });

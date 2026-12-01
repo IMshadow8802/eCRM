@@ -24,6 +24,7 @@ describe("ProductImportModal", () => {
         counts: { Rows: b.rows.length, NewModels: 1, PriceChanges: 0, StockRows: b.rows.length, Skipped: n === 1 ? 1 : 0 },
         skipped: n === 1 ? [{ RowNo: 4, Code: "M4", Reason: "name_taken" }] : [],
         unknownStockCodes: n === 2 ? [{ StockCode: "KARNAL", Cells: 3 }] : [],
+        unknownCategories: n >= 2 ? [{ Category: "Speakers", Rows: 2 }] : [],
       }),
     });
     const onClose = vi.fn();
@@ -44,6 +45,7 @@ describe("ProductImportModal", () => {
     expect(within(screen.getByTestId("pcount-Rows")).getByText("1,001")).toBeInTheDocument();
     expect(within(screen.getByTestId("skipped-table")).getByText(/name another product already has/)).toBeInTheDocument();
     expect(screen.getByTestId("unknown-codes")).toHaveTextContent("KARNAL (3)");
+    expect(screen.getByTestId("unknown-categories")).toHaveTextContent("Speakers (4)");
     await user.click(screen.getByTestId("product-import-close"));
     expect(onClose).toHaveBeenCalled();
   });

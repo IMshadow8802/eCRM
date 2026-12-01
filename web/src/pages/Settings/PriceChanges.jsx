@@ -1,6 +1,8 @@
 // src/pages/Settings/PriceChanges.jsx — /settings/products/price-changes (163).
 // The price log (tblProductPriceLog): every price, MRP or incentive a sheet or
-// the product form changed, newest first. Drops / increases / new. Read-only, no
+// the product form changed, newest first. Drops / increases / new (a model that
+// upload or save created; 167). A first MRP / incentive on an existing model is
+// "Set" and shows under All only. Read-only, no
 // export (owner ruling 4). A sub-path of /settings/products, so whoever opens
 // Products opens this (canAccessPath grants sub-paths).
 import { useMemo, useState } from "react";
@@ -27,7 +29,7 @@ const FIELDS = [
   { value: "mrp", label: "MRP" },
   { value: "incentive", label: "Incentive" },
 ];
-const KIND_CHIP = { drop: ["Dropped", "info"], increase: ["Rose", "warning"], new: ["New", "default"] };
+const KIND_CHIP = { drop: ["Dropped", "info"], increase: ["Rose", "warning"], new: ["New", "success"], set: ["Set", "default"] };   // 167: set = a first value on a model that already existed
 const money = (v) => formatCurrency(v, { empty: "—" });
 
 export default function PriceChanges() {
@@ -37,17 +39,17 @@ export default function PriceChanges() {
 
   const columns = useMemo(() => [
     { accessorKey: "Code", header: "Model", enableSorting: false, Cell: ({ row: { original: c } }) => (
-      <span><b>{c.Code}</b>{c.Name && c.Name !== c.Code && <span style={{ color: p.text.secondary }}>{` — ${c.Name}`}</span>}</span>
+      <Box><Box sx={{ fontWeight: 700 }}>{c.Code}</Box>{c.Name && c.Name !== c.Code && <Box sx={{ fontSize: "calc(12rem / 15)", color: p.text.secondary }}>{c.Name}</Box>}</Box>
     ) },
     { accessorKey: "BrandName", header: "Brand", enableSorting: false, Cell: ({ cell }) => cell.getValue() || "—" },
     { accessorKey: "Field", header: "What", enableSorting: false, Cell: ({ cell }) => FIELDS.find((f) => f.value === cell.getValue())?.label ?? cell.getValue() },
-    { accessorKey: "Kind", header: "Change", enableSorting: false, Cell: ({ cell }) => {
+    { accessorKey: "Kind", header: "Type", enableSorting: false, Cell: ({ cell }) => {
       const [label, tone] = KIND_CHIP[cell.getValue()] ?? [cell.getValue(), "default"];
       return <Chip size="sm" tone={tone} label={label} />;
     } },
     { accessorKey: "OldValue", header: "Was", enableSorting: false, Cell: ({ cell }) => money(cell.getValue()) },
     { accessorKey: "NewValue", header: "Now", enableSorting: false, Cell: ({ cell }) => money(cell.getValue()) },
-    { accessorKey: "Change", header: "By", enableSorting: false, Cell: ({ row: { original: c } }) => (c.Change == null ? "—"
+    { accessorKey: "Change", header: "Change", enableSorting: false, Cell: ({ row: { original: c } }) => (c.Change == null ? "—"
       : `${Number(c.Change) > 0 ? "+" : ""}${money(c.Change)}${c.ChangePct != null ? ` (${Number(c.ChangePct) > 0 ? "+" : ""}${Number(c.ChangePct).toFixed(1)}%)` : ""}`) },
     { accessorKey: "ChangedAt", header: "When", enableSorting: false, Cell: ({ row: { original: c } }) => (
       <span>{formatDateTime(c.ChangedAt)}<span style={{ color: p.text.tertiary }}>{c.ImportId ? " · sheet" : " · by hand"}{c.ChangedByName ? ` · ${c.ChangedByName}` : ""}</span></span>

@@ -161,16 +161,16 @@ const SHOP_GUIDES = {
     steps: [
       { hi: "दिन चुनें: showrooms के आंकड़े, channel के हिसाब से नई leads, SLA से बाहर शिकायतें और खत्म हुए models — WhatsApp के लिए तैयार text में।",
         en: "Pick a day: the showroom figures, new leads by channel, complaints past SLA and models out of stock — as text ready for WhatsApp." },
-      { hi: "Copy से text copy होता है; 'Share on WhatsApp' WhatsApp खोलता है जहाँ आप ग्रुप या व्यक्ति चुनते हैं। Admin के लिए रात का सारांश तय समय पर बनकर bell में आता है (Work calendar › Rules में समय)।",
-        en: "Copy copies the text; 'Share on WhatsApp' opens WhatsApp where you pick the group or person. For admins the nightly summary is written at the set time and arrives in the bell (time in Work calendar › Rules)." },
+      { hi: "Copy से text copy होता है; 'Share on WhatsApp' WhatsApp खोलता है जहाँ आप ग्रुप या व्यक्ति चुनते हैं। Admin के लिए रात का सारांश तय समय पर बनकर bell में आता है (समय admin इसी page के नीचे 'Send it every evening' में बदलते हैं)।",
+        en: "Copy copies the text; 'Share on WhatsApp' opens WhatsApp where you pick the group or person. For admins the nightly summary is written at the set time and arrives in the bell (an admin sets the time at the bottom of this page, under 'Send it every evening')." },
     ],
   },
   priceChanges: {
     titleHi: "दाम में बदलाव",
     titleEn: "Price changes",
     steps: [
-      { hi: "हर upload या हाथ से किए बदलाव में जो price, MRP या incentive बदला, वह यहाँ है — सबसे नया पहले। Drops / Increases / New से छाँटें।",
-        en: "Every price, MRP or incentive that an upload or a hand edit changed, newest first. Filter by Drops / Increases / New." },
+      { hi: "हर upload या हाथ से किए बदलाव में जो price, MRP या incentive बदला, वह यहाँ है — सबसे नया पहले। Drops / Increases / New से छाँटें। New = upload या save से बना नया model (एक row); पहले से मौजूद model पर पहली बार MRP या incentive 'Set' है और All में दिखता है।",
+        en: "Every price, MRP or incentive that an upload or a hand edit changed, newest first. Filter by Drops / Increases / New. New = a model that upload or save created (one row); a first MRP or incentive on a model that already existed is 'Set' and shows under All." },
       { hi: "खाली cell वाला दाम नहीं बदलता, इसलिए वह यहाँ नहीं आता।", en: "A blank cell in the sheet keeps the old price, so it never shows here." },
     ],
   },

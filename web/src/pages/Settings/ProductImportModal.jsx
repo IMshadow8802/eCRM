@@ -70,7 +70,7 @@ export default function ProductImportModal({ open, onClose }) {
     if (!state) {
       const s = await call(PRODUCT_ENDPOINTS.startImport, { FileName: sheet.name });
       if (!s.ok) { setBusy(false); return setError(s.message); }
-      state = { importId: s.data?.importId, at: 0, counts: { ...ZERO }, skipped: [], unknown: new Map(), done: false, totals: null };
+      state = { importId: s.data?.importId, at: 0, counts: { ...ZERO }, skipped: [], unknown: new Map(), cats: new Map(), done: false, totals: null };
     }
     for (let i = state.at; i < parts.length; i += 1) {
       const r = await call(PRODUCT_ENDPOINTS.importChunk, { ImportId: state.importId, rows: parts[i] });
@@ -83,7 +83,9 @@ export default function ProductImportModal({ open, onClose }) {
       for (const [k] of COUNTS) counts[k] += Number(r.data?.counts?.[k] ?? 0);
       const unknown = new Map(state.unknown);
       for (const u of r.data?.unknownStockCodes ?? []) unknown.set(u.StockCode, (unknown.get(u.StockCode) ?? 0) + Number(u.Cells ?? 0));
-      state = { ...state, at: i + 1, counts, skipped: [...state.skipped, ...(r.data?.skipped ?? [])], unknown };
+      const cats = new Map(state.cats);
+      for (const u of r.data?.unknownCategories ?? []) cats.set(u.Category, (cats.get(u.Category) ?? 0) + Number(u.Rows ?? 0));
+      state = { ...state, at: i + 1, counts, skipped: [...state.skipped, ...(r.data?.skipped ?? [])], unknown, cats };
     }
     const f = await call(PRODUCT_ENDPOINTS.finishImport, { ImportId: state.importId, RowsRead: rows.length });
     setBusy(false);
@@ -106,7 +108,7 @@ export default function ProductImportModal({ open, onClose }) {
             <CloudUpload size={32} color={p.primary.main} />
             <Box sx={{ fontWeight: 700 }}>Drop the sheet here, or browse</Box>
             <Box sx={{ fontSize: fs(13), color: p.text.secondary }}>
-              .xlsx or .csv · one row per model · columns for model number, price, MRP, incentive, and one stock column per showroom or godown (headed with its stock code)
+              .xlsx or .csv · one row per model · columns for model number, price, MRP, incentive, brand, category, and one stock column per showroom or godown (headed with its stock code)
             </Box>
             <input type="file" accept=".xlsx,.csv" hidden data-testid="product-sheet-file" onChange={(e) => onFile(e.target.files?.[0])} />
           </Box>
@@ -148,6 +150,11 @@ export default function ProductImportModal({ open, onClose }) {
             {run?.unknown?.size > 0 && (
               <Note tone="warning" testId="unknown-codes">
                 {`No office has these stock codes, so their cells were left out: ${[...run.unknown].map(([c, n]) => `${c} (${n})`).join(", ")}. Add the code on the Offices page and import again.`}
+              </Note>
+            )}
+            {run?.cats?.size > 0 && (
+              <Note tone="warning" testId="unknown-categories">
+                {`These categories are not on the Lookups page, so those models kept their category (prices and stock were saved): ${[...run.cats].map(([c, n]) => `${c} (${n})`).join(", ")}. Add the category under Lookups and import again.`}
               </Note>
             )}
             {run?.skipped?.length > 0 && (

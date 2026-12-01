@@ -21,6 +21,18 @@ describe("productSheet", () => {
     expect(guessMapping(["SKU", "Selling price", "Description"])).toEqual(["Code", "Price", "Name"]);
   });
 
+  it("167: guesses Brand from brand / make and Category from category / type", () => {
+    expect(guessMapping(["Model", "Brand", "Product Category", "Price"])).toEqual(["Code", "Brand", "Category", "Price"]);
+    expect(guessMapping(["Model", "Make", "Type", "Product name"])).toEqual(["Code", "Brand", "Category", "Name"]);
+  });
+
+  it("167: Brand and Category travel as trimmed text, blank left out", () => {
+    expect(buildRows([["a1", " LG ", " TV "], ["a2", "", ""]], ["Code", "Brand", "Category"])).toEqual([
+      { RowNo: 1, Code: "A1", Brand: "LG", Category: "TV" },
+      { RowNo: 2, Code: "A2" },
+    ]);
+  });
+
   it("cleans money and stock cells", () => {
     expect([cleanMoney("₹ 41,990.00"), cleanMoney(""), cleanMoney("Rs. 500"), cleanMoney("abc")]).toEqual(["41990.00", null, "500", "abc"]);
     expect([cleanQty("3"), cleanQty("1,200"), cleanQty("4.0"), cleanQty(""), cleanQty("2.5"), cleanQty("-1")]).toEqual([3, 1200, 4, undefined, "2.5", "-1"]);
