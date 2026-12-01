@@ -14,6 +14,7 @@ import { fetchLeadDetail } from "../../api/leadQueries";
 import { fetchTicketDetail } from "../../api/ticketQueries";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import { notificationBadge } from "../../theme";
+import { localDay } from "../sales/leadHelpers";
 import type { AppNotification } from "../../types/api";
 import {
   Band, BandSheet, EmptyState, ErrorCard, GroupHeader, HeaderButton, ListGroup, ListRow, Screen, SkeletonRows, Text,
@@ -107,6 +108,10 @@ export default function NotificationsScreen() {
       // the phone's Today is Home — the one tab every role has.
       case "user":
         navigation.navigate("Tabs", { screen: "Home" });
+        break;
+      // 165: the nightly summary — its text is too long for a notification body.
+      case "summary":
+        navigation.navigate("Summary", { day: localDay(new Date(n.CreatedDate)) });
         break;
     }
   };

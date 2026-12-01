@@ -284,6 +284,8 @@ describe("tap → read + open", () => {
     // 149: calling notifications open the caller's screen; a due callback its Callbacks tab.
     ["contacts handed out", { Type: "call_assigned", EntityType: "call_list", EntityId: 3 }, ["Calling"]],
     ["a callback due", { Type: "call_callback_due", EntityType: "call_contact", EntityId: 9 }, ["Calling", { tab: "callbacks" }]],
+    // 165: the nightly summary opens its text for the day it was sent.
+    ["the nightly summary", { Type: "daily_summary", EntityType: "summary", EntityId: 5, CreatedDate: "2026-12-01T21:30:00+05:30" }, ["Summary", { day: "2026-12-01" }]],
   ] as const)("tapping %s opens the right place", async (_label, patch, target) => {
     jest.mocked(fetchNotifications).mockResolvedValue(reply([note({ ...patch, Title: "Tap me" })]));
     await mountInbox();
