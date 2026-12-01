@@ -881,6 +881,72 @@ END
 GO
 
 -- ===========================================================================
+-- §8 sp_WalkInReturning + LastName, LastPincode (from the number's latest visible
+--    walk-in) so the counter form can prefill the name and PIN of a returning
+--    customer. From the live definition (162-166); only the lv apply and the
+--    select list change.
+-- ===========================================================================
+CREATE OR ALTER PROC dbo.sp_WalkInReturning
+    @CompId   INT,
+    @UserId   INT,
+    @Mobile   VARCHAR(20),
+    @BranchId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @Mobile = LTRIM(RTRIM(@Mobile));
+    IF @Mobile IS NULL OR @Mobile NOT LIKE '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+       OR NOT EXISTS (SELECT 1 FROM dbo.fn_WalkInOffices(@CompId, @UserId) WHERE BranchId = @BranchId AND CanWrite = 1)
+        RETURN;
+
+    DECLARE @VL TABLE (LeadId INT NOT NULL PRIMARY KEY);
+    INSERT INTO @VL SELECT LeadId FROM dbo.fn_VisibleLeads(@CompId, @UserId);
+
+    SELECT @Mobile AS Mobile,
+           ISNULL(v.Visits, 0) AS Visits, lv.VisitAt AS LastVisitAt, lv.BranchId AS LastVisitBranchId,
+           lv.BranchName AS LastVisitBranchName, lv.Outcome AS LastOutcome, lv.ServedByName AS LastServedByName,
+           CASE WHEN ol.Visible = 1 THEN ol.Id END AS OpenLeadId,
+           CASE WHEN ol.Visible = 1 THEN ol.Name END AS OpenLeadName,
+           CASE WHEN ol.Visible = 1 THEN ol.StatusName END AS OpenLeadStatus,
+           CASE WHEN ol.Visible = 1 THEN ol.OwnerId END AS OpenLeadOwnerId,
+           CASE WHEN ol.Visible = 1 THEN ol.OwnerName END AS OpenLeadOwnerName,
+           CAST(CASE WHEN ol.Id IS NOT NULL AND ol.Visible = 0 THEN 1 ELSE 0 END AS BIT) AS OpenLeadHidden,
+           cu.Id AS CustomerId, cu.Name AS CustomerName,
+           mk.Mark AS PhoneMark, mk.Note AS PhoneMarkNote,
+           lv.Name AS LastName, lv.Pincode AS LastPincode          -- 167
+    FROM (SELECT 1 AS x) d
+    OUTER APPLY (SELECT COUNT(*) AS Visits FROM dbo.tblWalkIn w
+                 JOIN dbo.fn_VisibleWalkIns(@CompId, @UserId) vw ON vw.WalkInId = w.Id
+                 WHERE w.CompId = @CompId AND w.Mobile = @Mobile AND w.DeletedAt IS NULL) v
+    OUTER APPLY (SELECT TOP (1) w.VisitAt, w.BranchId, b.BranchName, w.Outcome, w.Name, w.Pincode,
+                        CAST(COALESCE(NULLIF(u.FullName, ''), u.Username) AS NVARCHAR(200)) AS ServedByName
+                 FROM dbo.tblWalkIn w
+                 JOIN dbo.fn_VisibleWalkIns(@CompId, @UserId) vw ON vw.WalkInId = w.Id
+                 LEFT JOIN dbo.tblBranch b ON b.Id = w.BranchId
+                 LEFT JOIN dbo.tblUser u ON u.Id = w.ServedBy
+                 WHERE w.CompId = @CompId AND w.Mobile = @Mobile AND w.DeletedAt IS NULL
+                 ORDER BY w.VisitAt DESC, w.Id DESC) lv
+    OUTER APPLY (SELECT TOP (1) l.Id, l.Name, st.Value AS StatusName, l.OwnerId,
+                        CAST(COALESCE(NULLIF(o.FullName, ''), o.Username) AS NVARCHAR(200)) AS OwnerName,
+                        CAST(CASE WHEN EXISTS (SELECT 1 FROM @VL x WHERE x.LeadId = l.Id) THEN 1 ELSE 0 END AS BIT) AS Visible
+                 FROM dbo.tblLeads l
+                 JOIN dbo.tblLookup st ON st.Id = l.StatusId
+                 LEFT JOIN dbo.tblUser o ON o.Id = l.OwnerId
+                 WHERE l.CompId = @CompId AND l.BranchId = @BranchId AND st.Code IN ('open', 'qualified')
+                   AND (l.MobileNo = @Mobile OR l.AltMobile = @Mobile)
+                 ORDER BY CASE WHEN EXISTS (SELECT 1 FROM @VL x WHERE x.LeadId = l.Id) THEN 0 ELSE 1 END, l.CreatedAt DESC, l.Id DESC) ol
+    OUTER APPLY (SELECT TOP (1) c.Id, c.Name FROM dbo.tblCustomer c
+                 WHERE c.CompId = @CompId AND c.BranchId = @BranchId AND c.Mobile = @Mobile AND c.IsActive = 1 ORDER BY c.Id) cu
+    OUTER APPLY (SELECT TOP (1) pm.Mark, pm.Note FROM dbo.fn_PhoneMark(@CompId) pm
+                 WHERE pm.Mobile = @Mobile
+                 ORDER BY CASE pm.Mark WHEN 'dnc' THEN 0 ELSE 1 END, pm.SetAt DESC) mk;
+END
+GO
+-- VERIFY §8: EXEC dbo.sp_WalkInReturning @CompId = 1, @UserId = <a store user>, @Mobile = '<a logged number>', @BranchId = <store>;
+--            -- last two columns LastName, LastPincode filled
+
+
+-- ===========================================================================
 -- VERIFY AFTER APPLY (comments only)
 -- ---------------------------------------------------------------------------
 --   SELECT COL_LENGTH('dbo.tblProductPriceLog', 'IsNew');                       -- 1
