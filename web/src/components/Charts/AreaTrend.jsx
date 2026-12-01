@@ -43,6 +43,14 @@ const DeltaChip = ({ delta, tone }) => {
   );
 };
 
+/** First day → last day change in percent; null when the first day is 0 (no base to grow from). */
+export function deltaPct(rows, key) {
+  if (rows.length < 2) return 0;
+  const first = Number(rows[0][key] ?? 0);
+  const last = Number(rows[rows.length - 1][key] ?? 0);
+  return first ? ((last - first) / first) * 100 : null;
+}
+
 const LegendDot = ({ color, label, value }) => (
   <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
     <Box sx={{ width: "calc(10rem / 15)", height: "calc(10rem / 15)", borderRadius: 999, backgroundColor: color }} />
@@ -63,16 +71,8 @@ export default function AreaTrend({ data, height = 240 }) {
 
   const totalLeads = rows.reduce((s, r) => s + (r.leads ?? 0), 0);
   const totalConv = rows.reduce((s, r) => s + (r.converted ?? 0), 0);
-  const deltaLeads =
-    rows.length > 1
-      ? ((rows[rows.length - 1].leads - rows[0].leads) / (rows[0].leads || 1)) * 100
-      : 0;
-  const deltaConv =
-    rows.length > 1
-      ? ((rows[rows.length - 1].converted - rows[0].converted) /
-          (rows[0].converted || 1)) *
-        100
-      : 0;
+  const deltaLeads = deltaPct(rows, "leads");
+  const deltaConv = deltaPct(rows, "converted");
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%", gap: 1 }}>
@@ -94,7 +94,7 @@ export default function AreaTrend({ data, height = 240 }) {
               >
                 {totalLeads}
               </Typography>
-              <DeltaChip delta={deltaLeads} tone="primary" />
+              {deltaLeads != null && <DeltaChip delta={deltaLeads} tone="primary" />}
             </Box>
             <Typography sx={{ fontSize: "0.7333rem", color: "text.tertiary" }}>
               Leads
@@ -107,7 +107,7 @@ export default function AreaTrend({ data, height = 240 }) {
               >
                 {totalConv}
               </Typography>
-              <DeltaChip delta={deltaConv} tone="accent" />
+              {deltaConv != null && <DeltaChip delta={deltaConv} tone="accent" />}
             </Box>
             <Typography sx={{ fontSize: "0.7333rem", color: "text.tertiary" }}>
               Converted
