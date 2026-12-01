@@ -26,6 +26,9 @@ import { formatDateTime } from "../../utils/format";
 const fs = (px) => `calc(${px}rem / 15)`;
 const F = "YYYY-MM-DD";
 export const waLink = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+/** WhatsApp's *bold* drawn as bold for the screen; the raw text is what Copy and Share send. */
+export const waBold = (text) =>
+  text.split(/(\*[^*\n]+\*)/).map((part, i) => (/^\*[^*\n]+\*$/.test(part) ? <strong key={i}>{part.slice(1, -1)}</strong> : part));
 const pad2 = (n) => String(n).padStart(2, "0");
 const hhmm = (min) => `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`;
 const minutesOf = (t) => {
@@ -135,7 +138,7 @@ export default function DailySummary() {
             </Box>
             <Box component="pre" data-testid="summary-body"
               sx={{ m: 0, whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: p.fontFamilies.mono, fontSize: fs(13), lineHeight: 1.6, color: p.text.primary }}>
-              {body || "Nothing to report for this day."}
+              {body ? waBold(body) : "Nothing to report for this day."}
             </Box>
           </>
         )}

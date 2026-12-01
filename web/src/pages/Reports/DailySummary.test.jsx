@@ -28,6 +28,9 @@ describe("Daily summary", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     renderWithProviders(<DailySummary />, { route: "/reports/sales/daily-summary?day=2026-11-30" });
     expect(await screen.findByTestId("summary-body")).toHaveTextContent("Footfall 40 · Bills 6");
+    // 167: WhatsApp *bold* shows as bold on screen, without the asterisks; Copy / Share keep the raw text (below)
+    expect(screen.getByTestId("summary-body")).not.toHaveTextContent("*");
+    expect(screen.getByText("Daily summary - 1 Dec 2026").tagName).toBe("STRONG");
     expect(cap.dailySummary).toEqual({ Day: "2026-11-30" });
     expect(screen.getByTestId("summary-source")).toHaveTextContent("Sent 30-11-2026 21:30");
     await user.click(screen.getByTestId("summary-copy"));
