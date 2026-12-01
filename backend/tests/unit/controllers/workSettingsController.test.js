@@ -63,6 +63,20 @@ describe("saveCompanySetting", () => {
     expect(res.json.mock.calls[0][0].message).toBe(msg);
     expect(database.executeStoredProcedure).not.toHaveBeenCalled();
   });
+  it("165: SummaryAtMin absent goes as null (leave), -1 (off) and 1290 pass through", async () => {
+    database.executeStoredProcedure.mockResolvedValue(ok());
+    await c.saveCompanySetting(req(good), mockRes());
+    await c.saveCompanySetting(req({ ...good, SummaryAtMin: -1 }), mockRes());
+    await c.saveCompanySetting(req({ ...good, SummaryAtMin: "1290" }), mockRes());
+    expect(calls("sp_SaveCompanySetting").map((p) => p.SummaryAtMin)).toEqual([null, -1, 1290]);
+  });
+  it.each([[1440], [-2], ["9pm"], [10.5]])("165: SummaryAtMin %j is 400 before the DB", async (v) => {
+    const res = mockRes();
+    await c.saveCompanySetting(req({ ...good, SummaryAtMin: v }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0].message).toBe("Summary time must be within the day");
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
   it("saves and clears the settings cache", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce(ok());
     const res = mockRes();

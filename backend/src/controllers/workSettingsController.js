@@ -75,7 +75,7 @@ class WorkSettingsController {
   saveCompanySetting = asyncRoute(
     async (req, res) => {
       const { LateGraceMin, SessionBufferMin, WarnPct, NotifyNotSignedIn, GoLiveDate, CommissionDueOn,
-        CallStartMin, CallEndMin, CallbackCap } = req.body;
+        CallStartMin, CallEndMin, CallbackCap, SummaryAtMin } = req.body;
       if (!inRange(LateGraceMin, 0, 120)) return validationError(res, "Count-as-late-after must be 0 to 120 minutes");
       if (!inRange(SessionBufferMin, 0, 480)) return validationError(res, "Stay-signed-in-after-shift must be 0 to 480 minutes");
       if (!inRange(WarnPct, 50, 95)) return validationError(res, "Warning percentage must be 50 to 95 percent");
@@ -93,6 +93,10 @@ class WorkSettingsController {
         return validationError(res, "Calling hours must start before they end");
       }
       if (given(CallbackCap) && !inRange(CallbackCap, 1, 200)) return validationError(res, "Callback limit must be 1 to 200");
+      // 165: -1 turns the nightly summary off, 0-1439 is its minute of the day, absent leaves it.
+      if (given(SummaryAtMin) && Number(SummaryAtMin) !== -1 && !inRange(SummaryAtMin, 0, 1439)) {
+        return validationError(res, "Summary time must be within the day");
+      }
       const opt = (v) => (given(v) ? Number(v) : null);
       const result = await database.executeStoredProcedure("sp_SaveCompanySetting", {
         CompId: req.user.CompId,
@@ -105,6 +109,7 @@ class WorkSettingsController {
         CallStartMin: opt(CallStartMin),
         CallEndMin: opt(CallEndMin),
         CallbackCap: opt(CallbackCap),
+        SummaryAtMin: opt(SummaryAtMin),
       });
       calendarContext.clearSettingsCache();
       return reply(res, firstRow(result));

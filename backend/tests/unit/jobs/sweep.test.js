@@ -143,6 +143,35 @@ describe("runOnce", () => {
     expect(console.error).toHaveBeenCalledWith("[sweep] company 1 user 7 not-signed-in failed:", "deadlock");
   });
 
+  // 165 nightly summary: runs per company at/after SummaryAtMin; its failure is that step's alone.
+  it("runs the summary step once SummaryAtMin has passed, and emits to the notified admins", async () => {
+    stub({ companies: [{ CompId: 1, SummaryAtMin: 1290 }], cands: [] });
+    const base = database.executeStoredProcedure.getMockImplementation();
+    database.executeStoredProcedure.mockImplementation(async (name, p) => (name === "sp_SaveDailySummary"
+      ? { recordsets: [[{ Id: 5, ResponseCode: 200, ResponseMess: "Summary saved", Created: true, Notified: 1 }], [{ UserId: 9, NotificationId: 1 }]] }
+      : base(name, p)));
+    await sweep.runOnce(ist("21:31"));
+    expect(calls("sp_SaveDailySummary")).toHaveLength(1);
+    expect(emitToUser).toHaveBeenCalledWith(9, "notifications");
+    jest.clearAllMocks();
+    stub({ companies: [{ CompId: 1, SummaryAtMin: 1290 }], cands: [] });
+    await sweep.runOnce(ist("21:00"));
+    expect(calls("sp_DailySummaryFigures")).toHaveLength(0);
+  });
+
+  it("a summary failure does not skip the calling step or the next company", async () => {
+    stub({ companies: [{ CompId: 1, SummaryAtMin: 0 }, { CompId: 2, SummaryAtMin: null }], cands: [] });
+    const base = database.executeStoredProcedure.getMockImplementation();
+    database.executeStoredProcedure.mockImplementation(async (name, p) => {
+      if (name === "sp_DailySummaryFigures") throw new Error("figures down");
+      return base(name, p);
+    });
+    await sweep.runOnce(ist("10:00"));
+    expect(calls("sp_CallSweep").map((c) => c.CompId)).toEqual([1, 2]);
+    expect(calls("sp_PresenceSweep").map((c) => c.CompId)).toEqual([1, 2]);
+    expect(console.error).toHaveBeenCalledWith("[sweep] company 1 dailySummary failed:", "figures down");
+  });
+
   it("tatStep is an exported no-op", async () => {
     await expect(sweep.tatStep(1, new Date())).resolves.toBeUndefined();
   });

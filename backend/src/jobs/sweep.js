@@ -8,6 +8,7 @@ const database = require("../config/database");
 const calendarContext = require("../services/calendarContext");
 const sessionService = require("../services/sessionService");
 const tatService = require("../services/tatService");
+const dailySummary = require("../services/dailySummary");
 const { emitToUser } = require("../realtime/events");
 const { SCOPES } = require("../realtime/contract");
 const { currentShift, effectiveStart, dateKey } = require("../utils/workCalendar");
@@ -75,11 +76,12 @@ async function runOnce(now = new Date()) {
   const step = async (CompId, name, fn) => {
     try { return (await fn()) ?? 0; } catch (err) { console.error(`[sweep] company ${CompId} ${name} failed:`, err.message); return 0; }
   };
-  for (const { CompId } of companies) {
+  for (const { CompId, SummaryAtMin } of companies) {
     expired += await step(CompId, "expireSessions", () => expireSessions(CompId));
     marked += await step(CompId, "notSignedIn", () => notSignedIn(CompId, now));
     await step(CompId, "tat", () => tatStep(CompId, now));
     await step(CompId, "calling", () => callStep(CompId));
+    await step(CompId, "dailySummary", () => dailySummary.summaryStep(CompId, now, SummaryAtMin));
   }
   return { companies: companies.length, expired, notSignedIn: marked };
 }
