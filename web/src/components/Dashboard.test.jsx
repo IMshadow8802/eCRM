@@ -101,6 +101,19 @@ describe("Dashboard", () => {
    * Asserted by comparing the two rows to each other rather than to fixed
    * numbers, so retuning the card retunes both.
    */
+  it("shows the Stores today row only where the Walk-ins page is on the menu", () => {
+    useApiQuery.mockImplementation(({ endpoint }) => (endpoint === "/api/walkins/today"
+      ? { data: { totals: { Stores: 2, Footfall: 40, WalkIns: 30, CapturedPct: 75, Bills: 6, Revenue: 250000, ConversionPct: 15, PrevFootfall: 32, PrevWalkIns: 30, PrevCapturedPct: 70, PrevBills: 7, PrevRevenue: 260000, PrevConversionPct: 15 }, stores: [] }, isLoading: false }
+      : { data: REAL, isLoading: false }));
+    const { unmount } = renderPage();
+    expect(screen.queryByTestId("stores-today")).toBeNull();
+    unmount();
+    useAuthStore.setState({ access: LEADS_USER, menuRights: [menu("/sales/walk-ins")] });
+    renderPage();
+    expect(screen.getByTestId("stores-today")).toHaveTextContent("2 showrooms");
+    expect(screen.getByTestId("today-WalkIns")).toHaveTextContent("30");
+  });
+
   it("gives the KPI cards and the bento tiles the same surface", () => {
     useApiQuery.mockReturnValue({ data: REAL, isLoading: false });
     const { container } = renderPage();
