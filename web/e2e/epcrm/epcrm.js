@@ -97,7 +97,8 @@ export const test = base.extend({
         if (r.url().startsWith(`${API}/api/`) && r.status() >= 400) problems.push(`[${user}] ${r.status()} ${new URL(r.url()).pathname}`);
       });
       page.on("requestfailed", (r) => {
-        if (r.url().startsWith(`${API}/api/`)) problems.push(`[${user}] failed ${new URL(r.url()).pathname}: ${r.failure()?.errorText}`);
+        // net::ERR_ABORTED = the browser cancelled an in-flight call because the page navigated away — not a failure.
+        if (r.url().startsWith(`${API}/api/`) && r.failure()?.errorText !== "net::ERR_ABORTED") problems.push(`[${user}] failed ${new URL(r.url()).pathname}: ${r.failure()?.errorText}`);
       });
       await signInPage(page, user);
       return page;
