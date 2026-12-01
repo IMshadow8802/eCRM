@@ -30,6 +30,8 @@ import { useHeaderSlot } from "./ui/headerSlot";
 import { buildDynamicMenu, menuTrail } from "../utils/menuBuilder";
 import { chrome } from "../styles/tokens";
 import { rem } from "../utils/rem";
+import { canAccessPath } from "../utils/routeAccess";
+import { QuickModelLookup } from "./ui/ModelLookup";
 
 const RECORD_LISTS = { ticket: "/support/tickets", lead: "/sales/leads" };
 const LIST_ONLY_TYPE = /_moved_away$|_bulk_|^stranded_work$/;
@@ -58,6 +60,8 @@ const TopNav = ({ onOpenMobileSidebar }) => {
   const { user, logout, menuRights, companyName } = useAuthStore();
   // A calling-list notice opens the list for its managers; a caller's own ("contacts given to you") lives on the phone.
   const managesCalling = useAccess("calling").view;
+  // Price & stock lookup: a shop-floor tool, shown where the shop floor is (the Walk-ins menu row).
+  const shopFloor = canAccessPath(menuRights, "/sales/walk-ins");
   const themeMode = useThemeStore((s) => s.mode);
   const toggleThemeMode = useThemeStore((s) => s.toggleMode);
 
@@ -184,6 +188,8 @@ const TopNav = ({ onOpenMobileSidebar }) => {
 
         <Box sx={{ flex: 1 }} />
 
+        {shopFloor && !isMobile && <QuickModelLookup />}
+
         <ConnectionStatus />
 
         <NotificationBell
@@ -208,6 +214,10 @@ const TopNav = ({ onOpenMobileSidebar }) => {
               navigate(n.Type === "call_callback_missed" ? `${list}?tab=contacts&missed=1` : list);
             } else if (entity === "user" && n?.Type === "presence_not_signed_in") {
               navigate("/today?tab=team");
+            } else if (entity === "summary") {
+              // The nightly summary is written the evening of its day.
+              const day = String(n.CreatedAt ?? "").slice(0, 10);
+              navigate(`/reports/sales/daily-summary${day ? `?day=${day}` : ""}`);
             } else if (entity === "workspace") {
               // Workspace invites had no handler at all — clicking the bell
               // item did nothing. WorkspaceSwitcher auto-prompts any pending

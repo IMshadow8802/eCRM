@@ -311,6 +311,25 @@ describe("TopNav notification routing", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it("the nightly summary notice opens that day's summary", () => {
+    renderTopNav();
+    capturedOnOpenEntity({ EntityType: "summary", Type: "daily_summary", EntityId: 3, CreatedAt: "2026-12-01T21:30:00" });
+    expect(mockNavigate).toHaveBeenLastCalledWith("/reports/sales/daily-summary?day=2026-12-01");
+    capturedOnOpenEntity({ EntityType: "summary", EntityId: 3 });
+    expect(mockNavigate).toHaveBeenLastCalledWith("/reports/sales/daily-summary");
+  });
+
+  it("shows the price & stock lookup only where the Walk-ins menu row is granted", () => {
+    const base = useAuthStore.getMockImplementation();
+    setMatchMedia({});
+    renderTopNav();
+    expect(screen.queryByTestId("quick-model-lookup")).toBeNull();
+    useAuthStore.mockImplementation(() => ({ ...base(), menuRights: [{ menuid: 1, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] }));
+    renderTopNav();
+    expect(screen.getByTestId("quick-model-lookup")).toBeInTheDocument();
+    useAuthStore.mockImplementation(base);
+  });
+
   it("a not-signed-in alert opens the team tab of Today", () => {
     renderTopNav();
     capturedOnOpenEntity({ EntityType: "user", Type: "presence_not_signed_in", EntityId: 5 });
