@@ -1,16 +1,18 @@
-import type { ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import type { StackNavigationProp } from "@react-navigation/stack";
-import { Bell, CalendarClock, Clock, Hand, Headset, ListChecks, Lock, Plus, Search, Target, Timer, Users } from "lucide-react-native";
+import { Bell, CalendarClock, Clock, DoorOpen, Hand, Headset, ListChecks, Lock, Plus, Search, Store, Target, Timer, Users } from "lucide-react-native";
 
 import { fetchMyCallList } from "../../api/callingQueries";
 import { fetchLookups, LOOKUP_KIND } from "../../api/configQueries";
 import { fetchFollowUps } from "../../api/followupQueries";
 import { fetchLeads } from "../../api/leadQueries";
 import { fetchNotifications } from "../../api/notificationQueries";
+import { apiErrorMessage } from "../../api/errors";
 import { fetchTickets } from "../../api/ticketQueries";
+import { fetchWalkInToday, saveFootfall } from "../../api/walkInQueries";
 import { overdueFollowUpsCountQuery, overdueTicketsCountQuery } from "../../navigation/badges";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import { useCreate } from "../../navigation/Shell";
@@ -20,8 +22,8 @@ import {
 } from "../../theme";
 import type { CallContact, DayTask, FollowUp, Ticket } from "../../types/api";
 import {
-  Avatar, Band, BandSheet, EmptyState, GroupHeader, HeaderButton, HeroCard, IconButton, ListGroup,
-  ListRow, ModuleTile, Screen, SearchField, Text, useLayout, type HeroStat, type ListRowProps,
+  Avatar, Band, BandSheet, Button, ComposeSheet, EmptyState, GroupHeader, HeaderButton, HeroCard, IconButton, ListGroup,
+  ListRow, ModuleTile, Screen, SearchField, Text, useLayout, useToast, type HeroStat, type ListRowProps, type SheetRef,
 } from "../../ui";
 import { useAccess } from "../auth/useAccess";
 import { CALLING_HOME_QUERY, titleOf } from "../calling/callingHelpers";
@@ -29,6 +31,7 @@ import { useUnreadCount } from "../notifications/useUnreadCount";
 import { firstOpenStatus, followUpTypeLabel, parseDate, openValue as sumOpenValue, followUpViewParams, leadCountQuery, leadQueueParams, rupees, type LeadQueue } from "../sales/leadHelpers";
 import { complaintCountQuery, complaintQueueParams, type ComplaintQueue } from "../support/ticketHelpers";
 import { greetingFor, longDate } from "../tasks/greeting";
+import { WALKIN_TODAY_QUERY } from "../walkins/walkInHelpers";
 import { parseIst } from "../tasks/tatChip";
 import { doneThisWeek, dueBucket, MY_DAY_QUERY, myDoneQuery, myTasksQuery, needsYou, shortSpan } from "../tasks/taskHelpers";
 
@@ -223,6 +226,32 @@ export default function HomeScreen() {
   });
   const fuOverdueCount = total(fuOverdue.data);
 
+  // ------------------------------------------------------------ shop floor (164)
+  // Only a company with showrooms has walk-ins: `Stores` = showrooms in the caller's reach.
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const homeBranchId = useAuthStore((s) => s.BranchId);
+  const shop = useQuery({ queryKey: WALKIN_TODAY_QUERY, queryFn: fetchWalkInToday, enabled: canLeads });
+  const shopTotals = shop.data?.totals;
+  const showShop = canLeads && (shopTotals?.Stores ?? 0) > 0;
+  const homeStore = shop.data?.stores.find((s) => s.BranchId === homeBranchId);
+  // The door count is a showroom manager's: leads edit with Office reach or wider (the server re-checks).
+  const doorKeeper = leadsAccess.edit && ["Office", "OfficeTree", "Company"].includes(leadsAccess.reach ?? "");
+  const doorSheet = useRef<SheetRef>(null);
+  const doorCount = homeStore?.DoorCount;
+  // One object per count: a new prefill object would reseed the sheet and wipe what is typed.
+  const doorInitial = useMemo(() => (doorCount != null ? { count: String(doorCount) } : undefined), [doorCount]);
+  const [doorError, setDoorError] = useState<string | null>(null);
+  const door = useMutation({
+    mutationFn: (count: number) => saveFootfall({ BranchId: homeStore!.BranchId, DoorCount: count }),
+    onSuccess: (r) => {
+      toast.success(r.message || "Door count saved");
+      doorSheet.current?.dismiss();
+      void queryClient.invalidateQueries({ queryKey: WALKIN_TODAY_QUERY });
+    },
+    onError: (err) => setDoorError(apiErrorMessage(err, "Could not save the door count.")),
+  });
+
   // ------------------------------------------------------------ inbox (G27)
   const inbox = useQuery({ queryKey: ["notifications"], queryFn: () => fetchNotifications() });
   const escalations = (inbox.data?.data?.notifications ?? [])
@@ -298,6 +327,36 @@ export default function HomeScreen() {
       />
     );
   }
+
+  // Walk-ins today (figures from /api/walkins/today; only the card opens a list — my walk-ins).
+  const shopCard = showShop ? (
+    <HeroCard
+      testID="walkin-card"
+      icon={Store}
+      title="Walk-ins today"
+      subtitle={homeStore && shopTotals?.Stores === 1 ? homeStore.BranchName : `${shopTotals?.Stores} showrooms`}
+      onOpen={() => navigation.navigate("WalkIns")}
+      size={tablet ? "tablet" : "phone"}
+      stats={[
+        { label: "Walk-ins", value: shopTotals?.WalkIns },
+        { label: "Bills", value: shopTotals?.Bills },
+        { label: "Revenue", value: rupees(shopTotals?.Revenue) ?? undefined },
+      ]}
+    >
+      {doorKeeper && homeStore ? (
+        <Button
+          variant="onBrand"
+          size="sm"
+          icon={DoorOpen}
+          title={homeStore.DoorCount != null ? `Door count ${homeStore.DoorCount} · Edit` : "Enter today's door count"}
+          onPress={() => {
+            setDoorError(null);
+            doorSheet.current?.present();
+          }}
+        />
+      ) : null}
+    </HeroCard>
+  ) : null;
 
   // ------------------------------------------------------------ team card (§7.9)
   let teamCard: ReactNode = null;
@@ -375,6 +434,15 @@ export default function HomeScreen() {
   else if (canTasks) tiles = [tasksTile, inboxTile];
   else if (canComplaints) tiles = [inboxTile];
   else tiles = [];
+  if (showShop) {
+    const catalogTile: Tile = {
+      module: "catalog", title: "Price & stock", subtitle: "Type a model number",
+      value: shopTotals?.Stores, unit: "showrooms", onPress: () => navigation.navigate("ModelLookup"),
+    };
+    tiles = [catalogTile, ...tiles];
+    // Two columns: Inbox gives way, or fills the hole.
+    if (!tablet && tiles.length % 2 === 1) tiles = tiles.at(-1) === inboxTile ? tiles.slice(0, -1) : [...tiles, inboxTile];
+  }
 
   // ------------------------------------------------------------ needs you
   const ticketRow = (t: Ticket): ListRowProps & { key: string } => {
@@ -466,7 +534,7 @@ export default function HomeScreen() {
 
   // ------------------------------------------------------------ refresh
   const refreshable = [myTasks, myDone, myDay, ticketsMine, ticketsOverdue, ticketsResolved, leadsMine, leadsOverdue,
-    leadsNew, leadsWon, dueToday, fuOverdue, fuOverdueRows, inbox, calling, ...ticketsTeam, ...leadsTeam];
+    leadsNew, leadsWon, dueToday, fuOverdue, fuOverdueRows, inbox, calling, shop, ...ticketsTeam, ...leadsTeam];
   const refreshing = refreshable.some((q) => q.isRefetching && !q.isLoading);
   const refresh = () => {
     for (const q of refreshable) if (q.isFetched || q.isError) void q.refetch();
@@ -567,6 +635,7 @@ export default function HomeScreen() {
     ];
     body = (
       <View style={{ gap }}>
+        {shopCard}
         {/* T1: hero spans 2 of 3. My team, when there is one, takes the third
             column so the row has no hole; otherwise the first tile does. */}
         <View style={[styles.row, { gap }]}>
@@ -602,6 +671,7 @@ export default function HomeScreen() {
   } else {
     body = (
       <View style={{ gap }}>
+        {shopCard}
         {heroCard}
         {teamCard}
         {rows(tiles, 2)}
@@ -616,6 +686,20 @@ export default function HomeScreen() {
       <BandSheet scroll center={!hero} refresh={{ refreshing, onRefresh: refresh }}>
         <View testID="home-list">{body}</View>
       </BandSheet>
+      {doorKeeper && homeStore ? (
+        <ComposeSheet
+          ref={doorSheet}
+          title="Door count"
+          subtitle={`${homeStore.BranchName} · today`}
+          badge={{ tone: "sky", icon: DoorOpen }}
+          submitLabel="Save"
+          fields={[{ key: "count", label: "People through the door", placeholder: "e.g. 120", numeric: true, required: true }]}
+          initialValues={doorInitial}
+          busy={door.isPending}
+          error={doorError}
+          onSubmit={(v) => door.mutate(Number(v.count))}
+        />
+      ) : null}
     </Screen>
   );
 }

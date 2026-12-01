@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRoute } from "@react-navigation/native";
 
+import { fetchBranches } from "../api/userQueries";
 import { ensurePersonalWorkspace } from "../api/workspaceQueries";
 import { apiErrorMessage } from "../api/errors";
 import { useAccess } from "../features/auth/useAccess";
@@ -46,6 +47,10 @@ const ROUTE_OWNER: Record<StackRoute, RouteOwner> = {
   WorkspaceForm: "none",
   // A focused work screen (mockup P2 has no bar).
   Calling: "none",
+  WalkInForm: "none",
+  WalkIns: "Home",
+  ModelLookup: "Home",
+  Summary: "Home",
 };
 
 /** Until a record screen publishes its actions, the bar keeps showing its list's tab. */
@@ -133,10 +138,17 @@ export function Shell({ route, navigator, children }: ShellProps) {
   const userId = useAuthStore((s) => s.UserId);
   useHeartbeat();
 
+  const canLeads = useAccess("leads").add;
+  // 164: walk-ins exist only where the company has showrooms; first when the caller works in one.
+  const homeId = useAuthStore((s) => s.BranchId);
+  const branches = useQuery({ queryKey: ["branches"], queryFn: fetchBranches, enabled: canLeads });
+  const stores = (branches.data ?? []).filter((b) => b.Kind === "store" && b.IsActive !== false);
+  const atStore = stores.some((b) => b.Id === homeId);
   const addable: CreateKind[] = [
     ...(useAccess("tasks").add ? (["task"] as const) : []),
     ...(useAccess("complaints").add ? (["complaint"] as const) : []),
-    ...(useAccess("leads").add ? (["lead"] as const) : []),
+    ...(canLeads ? (["lead"] as const) : []),
+    ...(canLeads && stores.length ? (["walkin"] as const) : []),
   ];
   const single = addable.length === 1 ? addable[0]! : null;
   const sheet = useRef<SheetRef>(null);
@@ -155,6 +167,7 @@ export function Shell({ route, navigator, children }: ShellProps) {
     async (kind: CreateKind) => {
       if (kind === "complaint") return navigator.navigate("ComplaintForm", {});
       if (kind === "lead") return navigator.navigate("LeadForm", {});
+      if (kind === "walkin") return navigator.navigate("WalkInForm");
       // New task → the caller's personal workspace (spec: proposed), made if missing.
       try {
         const find = async () =>
@@ -236,7 +249,7 @@ export function Shell({ route, navigator, children }: ShellProps) {
         <View style={styles.fill}>{children}</View>
         {bottom}
       </View>
-      <CreateSheet ref={sheet} kinds={addable} onPick={(k) => void startCreate(k)} />
+      <CreateSheet ref={sheet} kinds={addable} first={atStore ? "walkin" : undefined} onPick={(k) => void startCreate(k)} />
     </ShellContext.Provider>
   );
 }

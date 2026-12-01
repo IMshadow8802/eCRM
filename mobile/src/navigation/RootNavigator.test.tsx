@@ -17,6 +17,7 @@ import { fetchTickets } from "../api/ticketQueries";
 import { fetchFollowUps } from "../api/followupQueries";
 import { fetchNotifications } from "../api/notificationQueries";
 import { ensurePersonalWorkspace, fetchWorkspaces } from "../api/workspaceQueries";
+import { fetchBranches } from "../api/userQueries";
 
 // @react-navigation/stack warns once, at import, that RN deprecated
 // InteractionManager — library noise, not ours. Swallow exactly that line.
@@ -115,6 +116,8 @@ jest.mock("../features/support/ComplaintFormScreen", () => mockStub("ComplaintFo
 jest.mock("../features/sales/LeadsScreen", () => mockList("Leads"));
 jest.mock("../features/sales/LeadDetailScreen", () => mockStub("LeadDetail"));
 jest.mock("../features/sales/LeadFormScreen", () => mockStub("LeadForm"));
+jest.mock("../features/walkins/WalkInFormScreen", () => mockStub("WalkInForm"));
+jest.mock("../api/userQueries", () => ({ ...jest.requireActual("../api/userQueries"), fetchBranches: jest.fn() }));
 jest.mock("../features/sales/FollowUpsScreen", () => mockList("FollowUps"));
 
 // The stack animates a screen in and sets state when that finishes. Fake
@@ -146,6 +149,7 @@ beforeEach(() => {
   serveCounts();
   jest.mocked(heartbeat).mockResolvedValue(envelope({ expiresAt: "2026-11-02T19:00:00.000Z" }));
   jest.mocked(fetchWorkspaces).mockResolvedValue([]);
+  jest.mocked(fetchBranches).mockResolvedValue([]);
 });
 afterEach(async () => {
   await act(async () => { jest.runOnlyPendingTimers(); });
@@ -515,6 +519,17 @@ describe("Create (04b)", () => {
     await fireEvent.press(await screen.findByText("+ Lead"));
     await act(async () => { jest.runOnlyPendingTimers(); });
     expect(await screen.findByText("LeadForm")).toBeOnTheScreen();
+  });
+
+  it("164: someone who works in a showroom gets New walk-in first, and it opens the walk-in form", async () => {
+    jest.mocked(fetchBranches).mockResolvedValue([{ Id: 4, BranchName: "EP Model Town", Kind: "store" }]);
+    seedAuth({ BranchId: 4, access: { modules: { leads: ADD } } });
+    await mountApp();
+    await fireEvent.press(await screen.findByText("+ New"));
+    expect(screen.getAllByRole("button", { name: /^New / }).map((b) => b.props.accessibilityLabel)).toEqual(["New walk-in", "New lead"]);
+    await fireEvent.press(screen.getByRole("button", { name: "New walk-in" }));
+    await act(async () => { jest.runOnlyPendingTimers(); });
+    expect(await screen.findByText("WalkInForm")).toBeOnTheScreen();
   });
 
   it("New task opens the form on the caller's personal workspace", async () => {

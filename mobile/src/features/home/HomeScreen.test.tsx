@@ -8,10 +8,11 @@ import { fetchNotifications } from "../../api/notificationQueries";
 import { fetchTasks } from "../../api/taskQueries";
 import { fetchTickets, type FetchTicketsParams } from "../../api/ticketQueries";
 import { fetchMyDay } from "../../api/todayQueries";
+import { fetchWalkInToday, saveFootfall } from "../../api/walkInQueries";
 import { overdueFollowUpsCountQuery, overdueTicketsCountQuery } from "../../navigation/badges";
 import { colors } from "../../theme";
 import type { AppNotification, DayTask, Lookup, ModuleKey } from "../../types/api";
-import { callContact, envelope, followUp, lead, makeTask, myCallList, pagination, ticket } from "../../test/fixtures";
+import { callContact, envelope, serverError, followUp, lead, makeTask, myCallList, pagination, ticket } from "../../test/fixtures";
 import { makeNavigation, renderWithProviders, seedAuth } from "../../test/renderWithProviders";
 import { flat } from "../../test/style";
 import { PHONE, setWindow, TABLET } from "../../test/window";
@@ -27,6 +28,7 @@ jest.mock("../../api/notificationQueries");
 jest.mock("../../api/taskQueries");
 jest.mock("../../api/ticketQueries");
 jest.mock("../../api/todayQueries");
+jest.mock("../../api/walkInQueries");
 
 const mockNav = makeNavigation<"Tabs">();
 jest.mock("@react-navigation/native", () => ({
@@ -113,6 +115,7 @@ beforeEach(() => {
   jest.mocked(fetchNotifications).mockResolvedValue(
     unread(63, [{ Id: 1, Type: "ticket_escalated", IsRead: false }, { Id: 2, Type: "ticket_escalated", IsRead: true }]),
   );
+  jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: null, stores: [] });
 });
 
 interface Node { props: Record<string, unknown>; parent: Node | null }
@@ -706,5 +709,53 @@ describe("149 · calling", () => {
     signInCaller();
     await renderWithProviders(<HomeScreen />);
     expect((await screen.findAllByText("Call back Anita Malhotra")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("164 · shop floor", () => {
+  const TOTALS = { Day: "2026-11-02", Footfall: 40, WalkIns: 12, CapturedPct: null, Bills: 3, Revenue: 143970, ConversionPct: 7.5, Stores: 1 };
+  const STORE = { BranchId: 4, BranchName: "EP Model Town", WalkIns: 12, DoorCount: null, Bills: 3, Revenue: 143970 };
+  const signInShop = (reach: "Own" | "Office", edit = false) =>
+    seedAuth({ UserId: ME, BranchId: 4, user: { FullName: "Ayush Mishra" }, access: { modules: { leads: { ...VIEW, add: true, edit, reach } } } });
+
+  it("a showroom's salesperson gets the walk-in card and the Price & stock tile; no door count", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    signInShop("Own");
+    await renderWithProviders(<HomeScreen />);
+    const card = await screen.findByTestId("walkin-card");
+    expect(within(card).getByText("EP Model Town")).toBeOnTheScreen();
+    expect(within(card).getByText("12")).toBeOnTheScreen();
+    expect(within(card).getByText("₹1,43,970")).toBeOnTheScreen();
+    expect(screen.queryByText("Enter today's door count")).toBeNull();
+    await fireEvent.press(within(card).getByLabelText("Open Walk-ins today"));
+    expect(mockNav.navigate).toHaveBeenLastCalledWith("WalkIns");
+    await fireEvent.press(screen.getByRole("button", { name: "Price & stock, 1 showrooms" }));
+    expect(mockNav.navigate).toHaveBeenLastCalledWith("ModelLookup");
+  });
+
+  it("no showrooms in reach: no card, no tile", async () => {
+    signInShop("Own");
+    await renderWithProviders(<HomeScreen />);
+    await screen.findByText("My leads");
+    await waitFor(() => expect(fetchWalkInToday).toHaveBeenCalled());
+    expect(screen.queryByTestId("walkin-card")).toBeNull();
+    expect(screen.queryByText("Price & stock")).toBeNull();
+  });
+
+  it("a showroom manager enters the door count from the card; a refusal stays in the sheet", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, DoorCount: 80 }] });
+    jest.mocked(saveFootfall).mockRejectedValueOnce(serverError(403, "Only a showroom manager can enter the door count"));
+    jest.mocked(saveFootfall).mockResolvedValue(envelope({ BranchId: 4 }, { message: "Door count saved" }));
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    expect(await screen.findByText("3 showrooms")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("Door count 80 · Edit"));
+    const field = screen.getByDisplayValue("80");
+    await fireEvent.changeText(field, "120");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Only a showroom manager can enter the door count")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saveFootfall).toHaveBeenLastCalledWith({ BranchId: 4, DoorCount: 120 }));
+    expect(await screen.findByText("Door count saved")).toBeOnTheScreen();
   });
 });

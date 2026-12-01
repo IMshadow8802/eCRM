@@ -31,6 +31,10 @@ import NotificationsScreen from "../features/notifications/NotificationsScreen";
 import MeScreen from "../features/profile/MeScreen";
 import TaskDetailScreen from "../features/tasks/TaskDetailScreen";
 import SearchScreen from "../features/search/SearchScreen";
+import WalkInFormScreen from "../features/walkins/WalkInFormScreen";
+import WalkInsTodayScreen from "../features/walkins/WalkInsTodayScreen";
+import ModelLookupScreen from "../features/catalog/ModelLookupScreen";
+import SummaryScreen from "../features/notifications/SummaryScreen";
 import useAuthStore from "../stores/useAuthStore";
 import { NAV_ITEMS, useTabs, type TabName } from "./tabs";
 import { Shell, type FocusedRoute, type ShellNavigator } from "./Shell";
@@ -82,6 +86,14 @@ export type RootStackParamList = {
   Search: undefined;
   /** 149: the caller's calling list, from Home's tile and calling notifications. */
   Calling: { tab?: "callbacks" } | undefined;
+  /** 164: log a walk-in (Create sheet, Home's walk-in card). */
+  WalkInForm: undefined;
+  /** My walk-ins today, from Home's walk-in card. */
+  WalkIns: undefined;
+  /** 163: price & stock by model number, from Home's tile. */
+  ModelLookup: undefined;
+  /** 165: the nightly summary text, from its notification. `day` = "yyyy-MM-dd". */
+  Summary: { day: string };
 };
 
 export type TabParamList = {
@@ -189,6 +201,10 @@ export default function RootNavigator() {
           <Stack.Screen name="Me" component={MeScreen} />
           <Stack.Screen name="Search" component={SearchScreen} />
           <Stack.Screen name="Calling" component={CallingScreen} />
+          <Stack.Screen name="WalkInForm" component={WalkInFormScreen} />
+          <Stack.Screen name="WalkIns" component={WalkInsTodayScreen} />
+          <Stack.Screen name="ModelLookup" component={ModelLookupScreen} />
+          <Stack.Screen name="Summary" component={SummaryScreen} />
         </>
       ) : (
         <Stack.Screen name="Login" component={LoginScreen} />
