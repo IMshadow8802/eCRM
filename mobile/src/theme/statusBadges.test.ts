@@ -1,6 +1,6 @@
 import {
   Archive, BadgeCheck, Bell, CalendarCheck, CalendarClock, CalendarX, Check, ChevronsUp, Circle, CircleCheck, CircleDot,
-  CirclePause, CirclePlay, CircleX, Clock, Ellipsis, FileText, Flag, Headset, House, Inbox, LayoutDashboard,
+  CirclePause, CirclePlay, CircleX, Clock, Ellipsis, FileText, Flag, Headset, House, Inbox, LayoutDashboard, PackageSearch,
   ListChecks, Lock, MapPin, MessageSquare, OctagonAlert, Pencil, Phone, PhoneCall, Plus, Sparkles,
   SquareCheckBig, Target, Timer, TriangleAlert, Trophy, Undo2, UserCheck, UserMinus, UserPlus, Users,
 } from "lucide-react-native";
@@ -125,6 +125,7 @@ describe("E §1.6 status → badge", () => {
       leads: { bar: Target, tile: Target },
       followups: { bar: CalendarClock, tile: CalendarCheck },
       calling: { bar: PhoneCall, tile: PhoneCall },
+      catalog: { bar: PackageSearch, tile: PackageSearch },
       more: { bar: Ellipsis, tile: Ellipsis },
     });
   });
