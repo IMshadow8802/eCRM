@@ -18,7 +18,7 @@ const { pagination } = require("../services/callingService");
 // Numeric form fields arrive as strings from the web; the SP wants decimals.
 const num = (v) => (v === "" || v == null ? null : Number(v));
 const text = (v, n = 200) => (v == null || String(v).trim() === "" ? null : String(v).trim().slice(0, n));
-const KINDS = ["drop", "increase", "new"];
+const KINDS = ["drop", "increase", "new", "set"];
 const FIELDS = ["price", "mrp", "incentive"];
 
 // Status row -> the reply; `data` shapes a success.
@@ -147,7 +147,7 @@ class ProductController {
       if (!input.every((r) => r && typeof r === "object" && !Array.isArray(r))) return validationError(res, "Every row must be an object");
       const { rows, skipped } = cleanRows(input);
       const counts = { Rows: input.length, NewModels: 0, PriceChanges: 0, StockRows: 0, Skipped: skipped.length };
-      if (!rows.length) return success(res, "Chunk imported", { counts, skipped, unknownStockCodes: [] });
+      if (!rows.length) return success(res, "Chunk imported", { counts, skipped, unknownStockCodes: [], unknownCategories: [] });
       const result = await database.executeStoredProcedure("sp_ImportProducts", {
         CompId, UserId, ImportId, RowsJson: JSON.stringify(rows),
       });
@@ -163,6 +163,7 @@ class ProductController {
         },
         skipped: [...skipped, ...(result.recordsets[1] ?? [])].sort((a, b) => a.RowNo - b.RowNo),
         unknownStockCodes: result.recordsets[2] ?? [],
+        unknownCategories: result.recordsets[3] ?? [],   // 167: category names that match no product category
       });
     },
     "Failed to import the price list",

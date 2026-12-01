@@ -7,7 +7,7 @@ const c = require("../../../src/controllers/workSettingsController");
 const { visibleUserIds } = c;
 const { mockRes } = require("../../helpers/mockRes");
 const { mockAccess } = require("../../helpers/mockAccess");
-const { DEFAULT_DAYS } = require("../../../src/utils/workCalendar");
+const { DEFAULT_DAYS, at } = require("../../../src/utils/workCalendar");
 
 const ok = (extra = {}) => ({ recordsets: [[{ ResponseCode: 200, ResponseMess: "ok", Id: 4, ...extra }]] });
 const fail = (code, msg) => ({ recordsets: [[{ ResponseCode: code, ResponseMess: msg }]] });
@@ -69,6 +69,23 @@ describe("saveCompanySetting", () => {
     await c.saveCompanySetting(req({ ...good, SummaryAtMin: -1 }), mockRes());
     await c.saveCompanySetting(req({ ...good, SummaryAtMin: "1290" }), mockRes());
     expect(calls("sp_SaveCompanySetting").map((p) => p.SummaryAtMin)).toEqual([null, -1, 1290]);
+  });
+  it("167: a body with only SummaryAtMin keeps every other setting (read from sp_FetchWorkSettings)", async () => {
+    database.executeStoredProcedure
+      .mockResolvedValueOnce({ recordsets: [[{ LateGraceMin: 5, SessionBufferMin: 45, WarnPct: 70, NotifyNotSignedIn: false, GoLiveDate: "2026-10-10" }]] })
+      .mockResolvedValueOnce(ok());
+    const res = mockRes();
+    await c.saveCompanySetting(req({ SummaryAtMin: 1290 }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(calls("sp_SaveCompanySetting")[0]).toMatchObject({
+      LateGraceMin: 5, SessionBufferMin: 45, WarnPct: 70, NotifyNotSignedIn: 0, GoLiveDate: at("2026-10-10", 0), SummaryAtMin: 1290,
+      CommissionDueOn: null, CallStartMin: null, CallEndMin: null, CallbackCap: null,
+    });
+  });
+  it("167: a full body does not read the current settings", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok());
+    await c.saveCompanySetting(req(good), mockRes());
+    expect(calls("sp_FetchWorkSettings")).toHaveLength(0);
   });
   it.each([[1440], [-2], ["9pm"], [10.5]])("165: SummaryAtMin %j is 400 before the DB", async (v) => {
     const res = mockRes();

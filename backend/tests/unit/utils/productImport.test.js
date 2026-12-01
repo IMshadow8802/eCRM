@@ -54,6 +54,13 @@ describe("cleanRows", () => {
       { RowNo: 2, Code: "B", Name: null, Incentive: 0, Stock: { X: 1 } },
     ]);
   });
+  it("167: Brand and Category travel trimmed (200 chars) only when the cell has text", () => {
+    expect(cleanRows([{ Code: "a", Brand: " LG ", Category: " TV " }, { Code: "b", Brand: "  ", Category: null }, { Code: "c", Brand: 5, Category: "x".repeat(250) }]).rows).toEqual([
+      { RowNo: 1, Code: "A", Name: null, Brand: "LG", Category: "TV" },
+      { RowNo: 2, Code: "B", Name: null },
+      { RowNo: 3, Code: "C", Name: null, Brand: "5", Category: "x".repeat(200) },
+    ]);
+  });
   it("a missing code is no_code", () => {
     expect(cleanRows([{ RowNo: 2 }]).skipped).toEqual([{ RowNo: 2, Code: null, Reason: "no_code" }]);
   });

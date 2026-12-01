@@ -74,8 +74,17 @@ class WorkSettingsController {
 
   saveCompanySetting = asyncRoute(
     async (req, res) => {
+      // 167: an absent core key keeps its stored value (the Daily summary page sends SummaryAtMin alone);
+      // sp_SaveCompanySetting needs all five, so they are filled from the current settings.
+      const CORE = ["LateGraceMin", "SessionBufferMin", "WarnPct", "NotifyNotSignedIn", "GoLiveDate"];
+      let body = req.body;
+      if (CORE.some((k) => !(k in body))) {
+        const cur = (await database.executeStoredProcedure("sp_FetchWorkSettings", { CompId: req.user.CompId }))?.recordsets?.[0]?.[0] ?? {};
+        const stored = { ...cur, GoLiveDate: dayKey(cur.GoLiveDate) ?? null };
+        body = { ...Object.fromEntries(CORE.map((k) => [k, stored[k]])), ...body };
+      }
       const { LateGraceMin, SessionBufferMin, WarnPct, NotifyNotSignedIn, GoLiveDate, CommissionDueOn,
-        CallStartMin, CallEndMin, CallbackCap, SummaryAtMin } = req.body;
+        CallStartMin, CallEndMin, CallbackCap, SummaryAtMin } = body;
       if (!inRange(LateGraceMin, 0, 120)) return validationError(res, "Count-as-late-after must be 0 to 120 minutes");
       if (!inRange(SessionBufferMin, 0, 480)) return validationError(res, "Stay-signed-in-after-shift must be 0 to 480 minutes");
       if (!inRange(WarnPct, 50, 95)) return validationError(res, "Warning percentage must be 50 to 95 percent");

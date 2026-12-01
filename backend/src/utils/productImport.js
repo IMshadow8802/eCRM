@@ -57,9 +57,14 @@ function cleanRows(rows = []) {
     const money = { Price: cleanMoney(r.Price), MRP: cleanMoney(r.MRP), Incentive: cleanMoney(r.Incentive) };
     if (Object.values(money).some(Number.isNaN)) return skipped.push({ RowNo, Code: code, Reason: "bad_number" });
     const row = { RowNo, Code: code, Name: text(r.Name, 200) };
+    // 167: brand / category names; a blank cell is left out (keeps the stored one)
+    const Brand = text(r.Brand, 200);
+    const Category = text(r.Category, 200);
     for (const [k, v] of Object.entries(money)) if (v !== undefined) row[k] = v;
     const Stock = cleanStock(r.Stock);
     if (Stock) row.Stock = Stock;
+    if (Brand) row.Brand = Brand;
+    if (Category) row.Category = Category;
     return out.push(row);
   });
   return { rows: out, skipped };

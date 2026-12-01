@@ -198,24 +198,26 @@ describe("productController import", () => {
         [{ Id: 9, ResponseCode: 200, ResponseMess: "Chunk imported", Rows: 2, NewModels: 1, PriceChanges: 3, StockRows: 2, Skipped: 1 }],
         [{ RowNo: 3, Code: "UA65", Reason: "name_taken" }],
         [{ StockCode: "GODOWN9", Cells: 2 }],
+        [{ Category: "Speakers", Rows: 1 }],
       ],
     });
     const res = mockRes();
     await productController.importChunk(baseReq({ ImportId: 9, rows: [
-      { RowNo: 1, Code: " ua55 ", Price: "41,990", Stock: { rohini: 3 } },
+      { RowNo: 1, Code: " ua55 ", Price: "41,990", Stock: { rohini: 3 }, Brand: " LG ", Category: "Speakers" },
       { RowNo: 2, Code: "9.82E+09", Price: 1 },
       { RowNo: 3, Code: "UA65", Name: "TV" },
     ] }), res);
     const p = database.executeStoredProcedure.mock.calls[0][1];
     expect(p).toMatchObject({ CompId: 5, UserId: 7, ImportId: 9 });
     expect(JSON.parse(p.RowsJson)).toEqual([
-      { RowNo: 1, Code: "UA55", Name: null, Price: 41990, Stock: { ROHINI: 3 } },
+      { RowNo: 1, Code: "UA55", Name: null, Price: 41990, Stock: { ROHINI: 3 }, Brand: "LG", Category: "Speakers" },
       { RowNo: 3, Code: "UA65", Name: "TV" },
     ]);
     expect(res.json.mock.calls[0][0].data).toEqual({
       counts: { Rows: 3, NewModels: 1, PriceChanges: 3, StockRows: 2, Skipped: 2 },
       skipped: [{ RowNo: 2, Code: "9.82E+09", Reason: "bad_code" }, { RowNo: 3, Code: "UA65", Reason: "name_taken" }],
       unknownStockCodes: [{ StockCode: "GODOWN9", Cells: 2 }],
+      unknownCategories: [{ Category: "Speakers", Rows: 1 }],
     });
   });
 
@@ -224,6 +226,7 @@ describe("productController import", () => {
     await productController.importChunk(baseReq({ ImportId: 9, rows: [{ RowNo: 1, Code: "" }] }), res);
     expect(database.executeStoredProcedure).not.toHaveBeenCalled();
     expect(res.json.mock.calls[0][0].data.counts).toEqual({ Rows: 1, NewModels: 0, PriceChanges: 0, StockRows: 0, Skipped: 1 });
+    expect(res.json.mock.calls[0][0].data.unknownCategories).toEqual([]);
   });
 
   it("importChunk relays the SP's 409 (finished import / lock)", async () => {
@@ -238,7 +241,7 @@ describe("productController import", () => {
     const res = mockRes();
     await productController.importChunk(baseReq({ ImportId: 9, rows: [{ Code: "A" }] }), res);
     expect(res.json.mock.calls[0][0].data).toEqual({
-      counts: { Rows: 1, NewModels: 0, PriceChanges: 0, StockRows: 0, Skipped: 0 }, skipped: [], unknownStockCodes: [],
+      counts: { Rows: 1, NewModels: 0, PriceChanges: 0, StockRows: 0, Skipped: 0 }, skipped: [], unknownStockCodes: [], unknownCategories: [],
     });
   });
 
@@ -275,6 +278,14 @@ describe("productController.priceChanges", () => {
     await productController.priceChanges(baseReq(body), res);
     expect(res.status).toHaveBeenCalledWith(400);
     expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("167: Kind 'set' (a first value on an existing model) is accepted", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [] });
+    const res = mockRes();
+    await productController.priceChanges(baseReq({ Kind: "set" }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Kind: "set" });
   });
 
   it("all filters empty go as null", async () => {
