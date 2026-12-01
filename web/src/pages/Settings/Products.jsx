@@ -4,11 +4,15 @@
 // for the pickers that consume it and wrong here: the one screen that can
 // reactivate a product must be able to see the deactivated ones, so the table
 // asks for `IsActive: null` (all).
-import { useMemo, useState } from "react";
+// Shop floor (162/163): MRP, incentive, brand and total stock per model; the
+// price list arrives by sheet (ProductImportModal, lazy — it carries the sheet
+// reader); Price changes lists what each import moved. No export (owner ruling).
+import { lazy, Suspense, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Box } from "@mui/material";
 import { MaterialReactTable } from "material-react-table";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { History, Pencil, Plus, Tag, Trash2, Upload } from "lucide-react";
 import { useSnackbar } from "notistack";
 
 import PageHeader from "../../components/ui/PageHeader";
@@ -31,6 +35,9 @@ import { useLookups } from "../../hooks/useLookups";
 import { useConfirmation } from "../../hooks";
 import { SALES_ENDPOINTS } from "../../api/salesQueries";
 import { formatCurrency } from "../../utils/format";
+import { useAccess } from "../../hooks/useAccess";
+
+const ProductImportModal = lazy(() => import("./ProductImportModal"));
 
 const EMPTY = {
   Name: "",
@@ -43,6 +50,9 @@ const EMPTY = {
   TaxPct: "",
   Unit: "",
   Description: "",
+  MRP: "",
+  Incentive: "",
+  BrandId: "",
 };
 
 const toForm = (p) => ({
@@ -56,7 +66,11 @@ const toForm = (p) => ({
   TaxPct: p.TaxPct == null ? "" : String(p.TaxPct),
   Unit: p.Unit ?? "",
   Description: p.Description ?? "",
+  MRP: p.MRP == null ? "" : String(p.MRP),
+  Incentive: p.Incentive == null ? "" : String(p.Incentive),
+  BrandId: p.BrandId ? String(p.BrandId) : "",
 });
+const num = (v) => (v === "" ? null : Number(v));
 
 // A refusal from the SP carries a message worth showing; a transport failure
 // arrives as an axios error whose message ("Network Error") does not.
@@ -70,20 +84,29 @@ export default function Products() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
+  const [importing, setImporting] = useState(false);
+  const navigate = useNavigate();
+  const canImport = useAccess("settings").add;
 
   const { lookups: categories } = useLookups("product_category", { showErrorMessage: false });
   const categoryOptions = categories.map((c) => ({ value: String(c.Id), label: c.Value }));
+  const { lookups: brands } = useLookups("brand", { showErrorMessage: false });
+  const brandOptions = brands.map((b) => ({ value: String(b.Id), label: b.Value }));
 
   const columns = useMemo(
     () => [
       { accessorKey: "Name", header: "Name" },
-      { accessorKey: "Code", header: "Code", Cell: ({ cell }) => cell.getValue() || "—" },
+      { accessorKey: "Code", header: "Model no.", Cell: ({ cell }) => cell.getValue() || "—" },
+      { accessorKey: "BrandName", header: "Brand", Cell: ({ cell }) => cell.getValue() || "—" },
       { accessorKey: "CategoryName", header: "Category", Cell: ({ cell }) => cell.getValue() || "—" },
       {
         accessorKey: "UnitPrice",
         header: "Unit price",
         Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }),
       },
+      { accessorKey: "MRP", header: "MRP", Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
+      { accessorKey: "Incentive", header: "Incentive", Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
+      { accessorKey: "TotalStock", header: "Stock", Cell: ({ cell }) => Number(cell.getValue() ?? 0).toLocaleString("en-IN") },
       {
         accessorKey: "MarginPct",
         header: "Margin %",
@@ -193,6 +216,8 @@ export default function Products() {
       next.MarginPct = "Margin must be between 0 and 100";
     if (form.UnitPrice !== "" && Number(form.UnitPrice) < 0)
       next.UnitPrice = "Price cannot be negative";
+    if (form.MRP !== "" && Number(form.MRP) < 0) next.MRP = "MRP cannot be negative";
+    if (form.Incentive !== "" && Number(form.Incentive) < 0) next.Incentive = "Incentive cannot be negative";
     if (form.TaxPct !== "" && (Number(form.TaxPct) < 0 || Number(form.TaxPct) > 100))
       next.TaxPct = "GST % must be between 0 and 100";
     if (form.HSNCode.trim().length > 10)
@@ -215,6 +240,10 @@ export default function Products() {
       TaxPct: form.TaxPct === "" ? null : Number(form.TaxPct),
       Unit: form.Unit.trim() || null,
       Description: form.Description.trim() || null,
+      // Always sent: the SP stores a NULL here as NULL (162).
+      MRP: num(form.MRP),
+      Incentive: num(form.Incentive),
+      BrandId: form.BrandId ? Number(form.BrandId) : null,
     });
   };
 
@@ -224,6 +253,24 @@ export default function Products() {
         title="Products"
         subtitle="What you sell, at what price, and the margin reports count as profit."
         actions={
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+          <Tooltip title="The brands a model can belong to">
+            <Button onClick={() => navigate("/settings/lookups?kind=brand")} variant="ghost" size="sm" leftIcon={<Tag size={14} />} data-testid="brands-btn">
+              Brands
+            </Button>
+          </Tooltip>
+          <Tooltip title="Prices that dropped, rose or were new in each upload">
+            <Button onClick={() => navigate("/settings/products/price-changes")} variant="ghost" size="sm" leftIcon={<History size={14} />} data-testid="price-changes-btn">
+              Price changes
+            </Button>
+          </Tooltip>
+          {canImport && (
+            <Tooltip title="Upload the price list and stock sheet (.xlsx or .csv)">
+              <Button variant="outlined" size="sm" leftIcon={<Upload size={14} />} onClick={() => setImporting(true)} data-testid="import-btn">
+                Import price list
+              </Button>
+            </Tooltip>
+          )}
           <Button
             variant="primary"
             size="sm"
@@ -238,8 +285,14 @@ export default function Products() {
           >
             New Product
           </Button>
+          </Box>
         }
       />
+      {importing && (
+        <Suspense fallback={null}>
+          <ProductImportModal open onClose={() => { setImporting(false); refetch?.(); }} />
+        </Suspense>
+      )}
       <Helmet>
         <title>PRD Infotech | Products</title>
       </Helmet>
@@ -265,16 +318,38 @@ export default function Products() {
                 label="Code"
                 value={form.Code}
                 onChange={set("Code")}
-                placeholder="SKU / short code"
+                placeholder="Model number / SKU"
               />
             </FormRow>
-            <FormRow columns={1}>
+            <FormRow columns={2}>
               <FormSelect
                 label="Category"
                 value={form.CategoryId}
                 onChange={set("CategoryId")}
                 options={categoryOptions}
                 placeholder="Select a category"
+              />
+              <FormSelect
+                label="Brand"
+                value={form.BrandId}
+                onChange={set("BrandId")}
+                options={brandOptions}
+                placeholder="Select a brand"
+              />
+            </FormRow>
+            <FormRow columns={2}>
+              <FormNumberInput
+                label="MRP"
+                value={form.MRP}
+                onChange={set("MRP")}
+                error={errors.MRP}
+              />
+              <FormNumberInput
+                label="Incentive per unit"
+                value={form.Incentive}
+                onChange={set("Incentive")}
+                error={errors.Incentive}
+                placeholder="Paid to the salesperson per unit sold"
               />
             </FormRow>
             <FormRow columns={2}>

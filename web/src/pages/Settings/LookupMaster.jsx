@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Box } from "@mui/material";
+import { useSearchParams } from "react-router-dom";
 import { useSnackbar } from "notistack";
 
 import PageHeader from "../../components/ui/PageHeader";
@@ -89,7 +90,11 @@ export default function LookupMaster({
   const { enqueueSnackbar } = useSnackbar();
   const confirmation = useConfirmation();
 
-  const [activeKind, setActiveKind] = useState(kinds[0].value);
+  // ?kind=brand opens on that tab (the Products page links to its Brands).
+  const [searchParams] = useSearchParams();
+  const [activeKind, setActiveKind] = useState(
+    () => kinds.find((k) => k.value === searchParams.get("kind"))?.value ?? kinds[0].value,
+  );
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingLookup, setEditingLookup] = useState(null);

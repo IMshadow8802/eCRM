@@ -25,7 +25,7 @@ vi.mock("../../hooks/useServerTable", () => ({
 
 // Category options come from tblLookup Kind='product_category'.
 vi.mock("../../hooks/useLookups", () => {
-  const useLookups = vi.fn(() => ({ lookups: [{ Id: 12, Value: "Electronics" }] }));
+  const useLookups = vi.fn((kind) => ({ lookups: kind === "brand" ? [{ Id: 90, Value: "Samsung" }] : [{ Id: 12, Value: "Electronics" }] }));
   return { __esModule: true, useLookups, default: useLookups };
 });
 
@@ -70,6 +70,7 @@ vi.mock("notistack", async () => {
 });
 
 import Products from "./Products";
+import useAuthStore from "../../stores/useAuthStore";
 import useServerTable from "../../hooks/useServerTable";
 
 const renderPage = () => renderWithProviders(<Products />);
@@ -130,6 +131,9 @@ describe("Products page", () => {
         TaxPct: 18,
         Unit: "Nos",
         Description: "43-inch LED TV",
+        MRP: null,
+        Incentive: null,
+        BrandId: null,
       })
     );
   });
@@ -224,6 +228,9 @@ describe("Products page", () => {
         TaxPct: null,
         Unit: null,
         Description: null,
+        MRP: null,
+        Incentive: null,
+        BrandId: null,
       })
     );
   });
@@ -247,6 +254,9 @@ describe("Products page", () => {
         TaxPct: null,
         Unit: null,
         Description: null,
+        MRP: null,
+        Incentive: null,
+        BrandId: null,
       })
     );
   });
@@ -333,6 +343,53 @@ describe("Products delete flow", () => {
   });
 });
 
+describe("Products shop-floor fields (162/163)", () => {
+  beforeEach(() => {
+    useServerTable.mockClear();
+    post.mockReset();
+    post.mockResolvedValue({ data: { success: true, data: { Id: 1 } } });
+    useAuthStore.setState({ access: { isAdmin: false, modules: {} } });
+  });
+
+  it("saves MRP, incentive and brand; edits prefill them", async () => {
+    renderPage();
+    openRowActions({ original: { Id: 9, Name: "TV", IsActive: true, MRP: 52900, Incentive: 500, BrandId: 90 } });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /edit product/i }));
+    expect(await screen.findByLabelText(/^MRP/)).toHaveValue("52900");
+    await user.clear(screen.getByLabelText(/^Incentive/));
+    await user.type(screen.getByLabelText(/^Incentive/), "750");
+    await user.click(screen.getByRole("button", { name: "Update Product" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/products/saveProduct", expect.objectContaining({ Id: 9, MRP: 52900, Incentive: 750, BrandId: 90 })));
+  });
+
+  it("refuses a negative MRP or incentive before posting", async () => {
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("new-product-btn"));
+    await user.type(screen.getByLabelText(/^Name/), "X");
+    await user.type(screen.getByLabelText(/^MRP/), "-1");
+    await user.type(screen.getByLabelText(/^Incentive/), "-2");
+    await user.click(screen.getByRole("button", { name: "Create Product" }));
+    expect(screen.getByText("MRP cannot be negative")).toBeInTheDocument();
+    expect(screen.getByText("Incentive cannot be negative")).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("links to Brands and Price changes; Import shows only with settings add and opens the import modal", async () => {
+    const { unmount } = renderPage();
+    expect(screen.getByTestId("brands-btn")).toBeInTheDocument();
+    expect(screen.getByTestId("price-changes-btn")).toBeInTheDocument();
+    expect(screen.queryByTestId("import-btn")).toBeNull();
+    unmount();
+    useAuthStore.setState({ access: { isAdmin: false, modules: { settings: { view: true, add: true } } } });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("import-btn"));
+    expect(await screen.findByTestId("product-import-modal")).toBeInTheDocument();
+  });
+});
+
 describe("Products columns", () => {
   beforeEach(() => useServerTable.mockClear());
 
@@ -341,8 +398,12 @@ describe("Products columns", () => {
     expect(lastCfg().columns.map((c) => c.accessorKey)).toEqual([
       "Name",
       "Code",
+      "BrandName",
       "CategoryName",
       "UnitPrice",
+      "MRP",
+      "Incentive",
+      "TotalStock",
       "MarginPct",
       "TaxPct",
       "IsActive",
@@ -361,6 +422,11 @@ describe("Products columns", () => {
     expect(cellOf("MarginPct")(cell(null))).toBe("—");
     expect(cellOf("TaxPct")(cell(18))).toBe("18%");
     expect(cellOf("TaxPct")(cell(null))).toBe("—");
+    expect(cellOf("BrandName")(cell(null))).toBe("—");
+    expect(cellOf("MRP")(cell(52900))).toContain("52,900");
+    expect(cellOf("Incentive")(cell(null))).toBe("—");
+    expect(cellOf("TotalStock")(cell(1200))).toBe("1,200");
+    expect(cellOf("TotalStock")(cell(null))).toBe("0");
 
     // The status cell is the design-system Chip, which reads theme.tokens —
     // a bare render() has no theme, so wrap it like the row-actions helper does.

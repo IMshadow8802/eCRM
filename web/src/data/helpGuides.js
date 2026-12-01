@@ -117,7 +117,67 @@ const CALLING_REPORT_GUIDES = {
   },
 };
 
+
+// Shop floor (162–166): walk-ins, door count, footfall, price list, nightly summary.
+const SHOP_GUIDES = {
+  walkIns: {
+    titleHi: "Walk-ins कैसे दर्ज करें",
+    titleEn: "How to log walk-ins",
+    steps: [
+      { hi: "हर आने वाले ग्राहक के लिए 'Log walk-in' दबाएं: मोबाइल (10 अंक), नाम, PIN, showroom, वह किस category में आया, model और budget।",
+        en: "Press 'Log walk-in' for every customer who comes in: mobile (10 digits), name, PIN, showroom, the categories they looked at, the model and budget." },
+      { hi: "चार में से एक नतीजा चुनें: Purchased (bill की रकम ज़रूरी), Considering (lead बनती है), Follow-up booked (lead + follow-up की तारीख), Just browsing (सिर्फ़ गिना जाता है)।",
+        en: "Pick one of four outcomes: Purchased (the bill amount is required), Considering (a lead is made), Follow-up booked (a lead plus a follow-up date), Just browsing (only counted)." },
+      { hi: "मोबाइल भरते ही अगर यह ग्राहक पहले आ चुका है तो ऊपर पट्टी में उसकी पिछली visit और खुली lead दिखती है; उसी lead से जोड़ें ताकि दूसरी lead न बने।",
+        en: "As soon as the mobile is typed, a returning customer shows a strip with their last visit and open lead; link to that lead so no second lead is made." },
+      { hi: "आज की अपनी walk-in आप बदल सकते हैं। जिस walk-in से lead या bill बन चुका हो उसका नतीजा नहीं बदलता — उसे Void करके फिर से दर्ज करें। Showroom manager 'Door count' में दिन भर में दरवाज़े से आए लोगों की गिनती भरता है।",
+        en: "You can change your own walk-ins today. A walk-in that already made a lead or a bill keeps its outcome — void it and log it again. The showroom manager enters the day's door count with 'Door count'." },
+    ],
+  },
+  footfall: {
+    titleHi: "Footfall report कैसे पढ़ें",
+    titleEn: "How to read the Footfall report",
+    steps: [
+      { hi: "हर showroom की एक पंक्ति, region के नीचे जोड़ के साथ। Footfall = door count भरा हो तो वह, नहीं तो दर्ज walk-ins। Captured % = दर्ज walk-ins ÷ door count (door count न हो तो —)। Conversion % = bills ÷ footfall।",
+        en: "One line per showroom, with a total under each region. Footfall = the door count when entered, else the walk-ins logged. Captured % = walk-ins logged ÷ door count (— with no door count). Conversion % = bills ÷ footfall." },
+      { hi: "▲▼ पिछले हफ़्ते के उसी दिन (या उतने ही दिन पहले) से तुलना है। नीचे 14 दिन का रुझान, showroom × घंटे की तालिका और हर salesperson की पंक्ति है।",
+        en: "▲▼ compares with the same weekday last week (or the same number of days before). Below are the 14-day trend, the showroom × hour grid and one line per salesperson." },
+      { hi: "हर संख्या एक link है — क्लिक करने पर ठीक वही walk-ins खुलती हैं जो गिनी गईं। तारीखें और फ़िल्टर पेज के address में रहते हैं।",
+        en: "Every number is a link to exactly the walk-ins it counted. The address bar holds the dates and filters, so a copied link opens the same report." },
+    ],
+  },
+  footfallRows: {
+    titleHi: "Walk-ins की सूची",
+    titleEn: "The walk-ins behind a number",
+    steps: [
+      { hi: "रिपोर्ट की एक संख्या के पीछे की walk-ins, सबसे नई पहले। ऊपर की गिनती रिपोर्ट के खाने के बराबर होती है।",
+        en: "The walk-ins behind one number of the report, newest first. The count at the top equals the report's cell." },
+      { hi: "Lead वाली walk-in पर lead खोलने का link है।", en: "A walk-in that made a lead links to it." },
+    ],
+  },
+  dailySummary: {
+    titleHi: "रोज़ का सारांश",
+    titleEn: "The daily summary",
+    steps: [
+      { hi: "दिन चुनें: showrooms के आंकड़े, channel के हिसाब से नई leads, SLA से बाहर शिकायतें और खत्म हुए models — WhatsApp के लिए तैयार text में।",
+        en: "Pick a day: the showroom figures, new leads by channel, complaints past SLA and models out of stock — as text ready for WhatsApp." },
+      { hi: "Copy से text copy होता है; 'Share on WhatsApp' WhatsApp खोलता है जहाँ आप ग्रुप या व्यक्ति चुनते हैं। Admin के लिए रात का सारांश तय समय पर बनकर bell में आता है (Work calendar › Rules में समय)।",
+        en: "Copy copies the text; 'Share on WhatsApp' opens WhatsApp where you pick the group or person. For admins the nightly summary is written at the set time and arrives in the bell (time in Work calendar › Rules)." },
+    ],
+  },
+  priceChanges: {
+    titleHi: "दाम में बदलाव",
+    titleEn: "Price changes",
+    steps: [
+      { hi: "हर upload या हाथ से किए बदलाव में जो price, MRP या incentive बदला, वह यहाँ है — सबसे नया पहले। Drops / Increases / New से छाँटें।",
+        en: "Every price, MRP or incentive that an upload or a hand edit changed, newest first. Filter by Drops / Increases / New." },
+      { hi: "खाली cell वाला दाम नहीं बदलता, इसलिए वह यहाँ नहीं आता।", en: "A blank cell in the sheet keeps the old price, so it never shows here." },
+    ],
+  },
+};
+
 export const HELP_GUIDES = {
+  ...SHOP_GUIDES,
   ...CALLING_REPORT_GUIDES,
   callingLists: {
     titleHi: "Calling lists कैसे चलाएँ",
