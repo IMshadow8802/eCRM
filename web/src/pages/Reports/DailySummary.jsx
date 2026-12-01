@@ -3,7 +3,9 @@
 // admin when it exists, else built on demand within the caller's reach
 // (POST /api/reports/dailySummary). Copy, or Share on WhatsApp through a
 // wa.me link (no WhatsApp API: owner ruling 6). The day lives in ?day=, so the
-// nightly notification opens its own day.
+// nightly notification opens its own day. An admin also sets the nightly send
+// time here (167): EPCRM has no Work calendar page, where the same setting lives.
+import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -12,20 +14,79 @@ import { useSnackbar } from "notistack";
 import { Copy, MessageCircle } from "lucide-react";
 import dayjs from "dayjs";
 
-import { Button, Card, DateField, PageHeader, Skeleton, Tooltip } from "../../components/ui";
+import { Button, Card, DateField, PageHeader, Skeleton, Switch, TextInput, Tooltip } from "../../components/ui";
 import HelpGuide from "../../components/HelpGuide";
 import { HELP_GUIDES } from "../../data/helpGuides";
 import { useApiQuery } from "../../hooks/useApiQuery";
+import { useIsAdmin } from "../../hooks/useAccess";
 import { SHOP_REPORT_ENDPOINTS } from "../../api/shopQueries";
+import { WORK_ENDPOINTS, saveCompanySetting } from "../../api/workQueries";
 import { formatDateTime } from "../../utils/format";
 
 const fs = (px) => `calc(${px}rem / 15)`;
 const F = "YYYY-MM-DD";
 export const waLink = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+const pad2 = (n) => String(n).padStart(2, "0");
+const hhmm = (min) => `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`;
+const minutesOf = (t) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(t ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+/** Admin only: when the nightly summary is sent. Saves SummaryAtMin alone (the backend keeps every other setting). */
+function SummarySchedule() {
+  const p = useTheme().tokens;
+  const { enqueueSnackbar } = useSnackbar();
+  const { data, refetch } = useApiQuery({ queryKey: ["workSettings"], endpoint: WORK_ENDPOINTS.fetchWorkSettings, params: {}, showErrorMessage: false });
+  const stored = data?.settings?.SummaryAtMin;
+  const [on, setOn] = useState(false);
+  const [at, setAt] = useState("21:30");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!data) return;
+    setOn(stored != null);
+    setAt(hhmm(stored ?? 1290));
+  }, [data, stored]);
+
+  const save = async () => {
+    const SummaryAtMin = on ? minutesOf(at) : -1; // -1 = off
+    if (SummaryAtMin == null) return setErr("Pick the time to send it");
+    setErr(""); setBusy(true);
+    try {
+      const res = await saveCompanySetting({ SummaryAtMin });
+      if (!res.data?.success) throw new Error(res.data?.message || "Failed");
+      enqueueSnackbar("Summary time saved", { variant: "success" });
+      refetch();
+    } catch (e) {
+      enqueueSnackbar(e.response?.data?.message || e.message || "Failed", { variant: "error" });
+    } finally { setBusy(false); }
+  };
+
+  if (!data) return null;   // the switch must not be touched before the stored time is in
+  return (
+    <Card padding="md" data-testid="summary-schedule">
+      <Box sx={{ display: "flex", alignItems: "flex-end", gap: 1.5, flexWrap: "wrap" }}>
+        <Box sx={{ flex: "1 1 auto", minWidth: fs(240) }}>
+          <Box sx={{ fontWeight: 600, fontSize: fs(14) }}>Send it every evening</Box>
+          <Box sx={{ fontSize: fs(12), color: p.text.tertiary, mb: 0.5 }}>Admins get the day's summary in the bell at this time.</Box>
+          <Switch label={on ? "On" : "Off"} checked={on} onChange={(e) => setOn(e.target.checked)} data-testid="summary-on" />
+        </Box>
+        {on && (
+          <Box sx={{ width: fs(150) }}>
+            <TextInput size="sm" label="Send at" type="time" value={at} onChange={(e) => setAt(e.target.value)} error={err || undefined} data-testid="summary-at" />
+          </Box>
+        )}
+        <Button size="sm" variant="outlined" loading={busy} onClick={save} data-testid="summary-time-save">Save</Button>
+      </Box>
+    </Card>
+  );
+}
 
 export default function DailySummary() {
   const p = useTheme().tokens;
   const { enqueueSnackbar } = useSnackbar();
+  const isAdmin = useIsAdmin();
   const [searchParams, setSearchParams] = useSearchParams();
   const raw = searchParams.get("day");
   const day = /^\d{4}-\d{2}-\d{2}$/.test(raw ?? "") && dayjs(raw).format(F) === raw ? raw : dayjs().format(F);
@@ -79,6 +140,7 @@ export default function DailySummary() {
           </>
         )}
       </Card>
+      {isAdmin && <SummarySchedule />}
     </Box>
   );
 }

@@ -3,7 +3,12 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 
+import { http } from "msw";
+
 import renderWithProviders from "../../test/renderWithProviders";
+import { server } from "../../test/mocks/server";
+import { json, refuse } from "../../test/supportMocks";
+import useAuthStore from "../../stores/useAuthStore";
 import { mockShop } from "../../test/shopMocks";
 import DailySummary, { waLink } from "./DailySummary";
 
@@ -12,7 +17,7 @@ vi.mock("../../components/ui/DateField", () => import("../../test/DateFieldStub"
 const BODY = "*Daily summary - 1 Dec 2026*\nFootfall 40 · Bills 6 · ₹2.5 L";
 
 describe("Daily summary", () => {
-  beforeEach(() => { vi.restoreAllMocks(); });
+  beforeEach(() => { vi.restoreAllMocks(); useAuthStore.setState({ access: { isAdmin: false, modules: {} } }); });
 
   it("shows the stored text for the day in the address; Copy and Share on WhatsApp", async () => {
     const cap = mockShop({ summary: { day: "2026-11-30", body: BODY, stored: true, figures: {}, createdAt: "2026-11-30T21:30:00" } });
@@ -55,5 +60,64 @@ describe("Daily summary", () => {
     mockShop({ fail: { dailySummary: { message: "You do not have access to sales reports", status: 403 } } });
     renderWithProviders(<DailySummary />, { route: "/reports/sales/daily-summary" });
     expect(await screen.findByRole("alert")).toHaveTextContent("You do not have access to sales reports");
+  });
+
+  describe("nightly summary time (167: EPCRM has no Work calendar page)", () => {
+    const settings = (SummaryAtMin, saveFails = false) => {
+      const sent = [];
+      server.use(
+        http.post("*/api/work/fetchWorkSettings", () => json({ settings: { LateGraceMin: 10, SummaryAtMin }, calendars: [], holidays: [], tatPolicy: [] })),
+        http.post("*/api/work/saveCompanySetting", async ({ request }) => {
+          sent.push(await request.json());
+          return saveFails ? refuse("Summary time must be within the day") : json(null);
+        }),
+      );
+      return sent;
+    };
+
+    it("is hidden from someone who is not an admin", async () => {
+      mockShop();
+      settings(1290);
+      renderWithProviders(<DailySummary />);
+      expect(await screen.findByText("Built now from the figures you can see")).toBeInTheDocument();
+      expect(screen.queryByTestId("summary-schedule")).not.toBeInTheDocument();
+    });
+
+    it("an admin sees the stored time and saves only SummaryAtMin", async () => {
+      useAuthStore.setState({ access: { isAdmin: true, modules: {} } });
+      mockShop();
+      const sent = settings(1290);
+      const user = userEvent.setup();
+      renderWithProviders(<DailySummary />);
+      const at = await screen.findByTestId("summary-at");
+      await waitFor(() => expect(at).toHaveValue("21:30"));
+      fireEvent.change(at, { target: { value: "20:45" } });
+      await user.click(screen.getByTestId("summary-time-save"));
+      await waitFor(() => expect(sent).toEqual([{ SummaryAtMin: 1245 }]));
+      expect(await screen.findByText("Summary time saved")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("summary-on"));
+      await user.click(screen.getByTestId("summary-time-save"));
+      await waitFor(() => expect(sent.at(-1)).toEqual({ SummaryAtMin: -1 }));
+    });
+
+    it("an admin with the summary off can turn it on; a refusal shows; an empty time is refused before saving", async () => {
+      useAuthStore.setState({ access: { isAdmin: true, modules: {} } });
+      mockShop();
+      const sent = settings(null, true);
+      const user = userEvent.setup();
+      renderWithProviders(<DailySummary />);
+      const on = await screen.findByTestId("summary-on");
+      expect(screen.queryByTestId("summary-at")).not.toBeInTheDocument();
+      fireEvent.click(on);
+      const at = await screen.findByTestId("summary-at");
+      expect(at).toHaveValue("21:30");
+      await user.click(screen.getByTestId("summary-time-save"));
+      expect(await screen.findByText("Summary time must be within the day")).toBeInTheDocument();
+      expect(sent).toEqual([{ SummaryAtMin: 1290 }]);
+      fireEvent.change(at, { target: { value: "" } });
+      await user.click(screen.getByTestId("summary-time-save"));
+      expect(await screen.findByText("Pick the time to send it")).toBeInTheDocument();
+      expect(sent).toHaveLength(1);
+    });
   });
 });
