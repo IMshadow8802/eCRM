@@ -2,7 +2,7 @@
 // sp_SaveFootfall upserts it; a blank count removes the day's count, so footfall
 // falls back to the walk-ins logged. Only a showroom manager (leads edit + wide
 // reach) may — the server decides and its sentence shows here.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,6 +23,8 @@ export default function DoorCountModal({ open, onClose, stores = [], defaultStor
   const [count, setCount] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The caller's showrooms can arrive after the modal opens: take the default once it does.
+  useEffect(() => { if (defaultStore) setStore((s) => s ?? defaultStore); }, [defaultStore]);
 
   const save = async () => {
     if (!store) return setError("Pick a showroom");

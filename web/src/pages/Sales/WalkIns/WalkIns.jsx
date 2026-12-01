@@ -22,7 +22,7 @@ import { useAssignableUsers } from "../../../hooks/useAssignableUsers";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { OUTCOMES, WALKIN_ENDPOINTS } from "../../../api/shopQueries";
 import { formatDateTime, formatRupees } from "../../../utils/format";
-import WalkInModal, { storesOf } from "./WalkInModal";
+import WalkInModal, { storesOf, useMyStores } from "./WalkInModal";
 import DoorCountModal from "./DoorCountModal";
 import OutcomeChip from "./OutcomeChip";
 
@@ -42,6 +42,7 @@ export default function WalkIns() {
 
   const { data: branchData } = useApiQuery({ queryKey: ["branches"], endpoint: SALES_ENDPOINTS.users.fetchBranches, showErrorMessage: false });
   const stores = useMemo(() => storesOf(branchData?.branches), [branchData]);
+  const myStores = useMyStores(branchData?.branches);
   const { lookups: categories } = useLookups("product_category", { showErrorMessage: false });
   const catName = useMemo(() => new Map(categories.map((c) => [Number(c.Id), c.Value])), [categories]);
   const { users } = useAssignableUsers({ module: "leads" });
@@ -106,7 +107,7 @@ export default function WalkIns() {
         subtitle="Every customer who walked into a showroom: bought, thinking, booked a follow-up or just browsing."
         actions={
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-            {leads.edit && (
+            {leads.edit && leads.wide && (
               <Tooltip title="Enter the day's door count for a showroom">
                 <Button size="sm" variant="outlined" leftIcon={<DoorOpen size={14} />} onClick={() => setDoorOpen(true)} data-testid="door-count-btn">Door count</Button>
               </Tooltip>
@@ -123,7 +124,7 @@ export default function WalkIns() {
       <Helmet><title>PRD Infotech | Walk-ins</title></Helmet>
       <MaterialReactTable table={table} />
       {editing !== undefined && <WalkInModal open walkIn={editing} onClose={() => setEditing(undefined)} />}
-      {doorOpen && <DoorCountModal open stores={stores} defaultStore={store ?? (stores.length === 1 ? stores[0].value : null)} onClose={() => setDoorOpen(false)} />}
+      {doorOpen && <DoorCountModal open stores={myStores} defaultStore={store ?? (myStores.length === 1 ? myStores[0].value : null)} onClose={() => setDoorOpen(false)} />}
     </Box>
   );
 }

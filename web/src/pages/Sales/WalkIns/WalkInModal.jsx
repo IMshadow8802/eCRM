@@ -39,6 +39,20 @@ export const storesOf = (branches = []) => branches
   .filter((b) => b.Kind === "store" && b.IsActive !== false && b.IsActive !== 0)
   .map((b) => ({ value: Number(b.Id), label: b.BranchName, ParentId: b.ParentId }));
 
+/**
+ * The showrooms the caller works with: sp_WalkInToday's per-showroom rows (fn_WalkInOffices,
+ * the same offices sp_SaveWalkIn / sp_SaveFootfall check). A courtesy so a salesperson is not
+ * offered 29 showrooms the server refuses; an empty or unloaded list hides nothing.
+ */
+export function useMyStores(branches) {
+  const { data } = useApiQuery({ queryKey: ["walkins-today"], endpoint: WALKIN_ENDPOINTS.today, params: {}, showErrorMessage: false, retry: false, staleTime: 60 * 1000 });
+  return useMemo(() => {
+    const all = storesOf(branches);
+    const mine = new Set((data?.stores ?? []).map((s) => Number(s.BranchId)));
+    return mine.size ? all.filter((s) => mine.has(s.value)) : all;
+  }, [branches, data]);
+}
+
 function initial(walkIn, homeStore) {
   const w = walkIn ?? {};
   return {
@@ -130,7 +144,9 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
   const editing = Boolean(walkIn?.Id);
 
   const { data: branchData } = useApiQuery({ queryKey: ["branches"], endpoint: SALES_ENDPOINTS.users.fetchBranches, showErrorMessage: false });
-  const stores = useMemo(() => storesOf(branchData?.branches), [branchData]);
+  const allStores = useMemo(() => storesOf(branchData?.branches), [branchData]);
+  const myStores = useMyStores(branchData?.branches);
+  const stores = editing ? allStores : myStores;   // an edit shows its own showroom, fixed
   const homeStore = stores.find((s) => s.value === Number(home))?.value ?? (stores.length === 1 ? stores[0].value : null);
   const { lookups: categories } = useLookups("product_category", { showErrorMessage: false });
   const { lookups: brands } = useLookups("brand", { showErrorMessage: false });

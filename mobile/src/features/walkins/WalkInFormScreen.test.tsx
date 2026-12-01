@@ -4,7 +4,7 @@ import { fetchLookups } from "../../api/configQueries";
 import { convertLead } from "../../api/leadQueries";
 import { lookupModel } from "../../api/productQueries";
 import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
-import { fetchReturning, saveWalkIn } from "../../api/walkInQueries";
+import { fetchReturning, fetchWalkInToday, saveWalkIn } from "../../api/walkInQueries";
 import type { Access, AssignableUser, Lookup, WalkInReturning } from "../../types/api";
 import { envelope, localDay, modelHit, serverError } from "../../test/fixtures";
 import { fakeNow } from "../../test/pickers";
@@ -55,6 +55,7 @@ beforeEach(() => {
   );
   jest.mocked(fetchAssignableUsers).mockResolvedValue([person(42, "Priya Shah")]);
   jest.mocked(fetchReturning).mockResolvedValue(null);
+  jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: null, stores: [] });
   jest.mocked(lookupModel).mockResolvedValue([modelHit()]);
   jest.mocked(saveWalkIn).mockResolvedValue(envelope({ Id: 9, LeadId: null, CustomerId: 5 }, { message: "Walk-in saved and bill recorded" }));
   jest.mocked(convertLead).mockResolvedValue(envelope(null));
@@ -289,4 +290,13 @@ it("a picked model can be cleared; Product bought defaults to it", async () => {
   expect(screen.getByPlaceholderText("Same as UA55DU7700")).toBeOnTheScreen();
   await fireEvent.press(screen.getByLabelText("Clear model"));
   expect(screen.getAllByPlaceholderText("Type a model number")).toHaveLength(2);
+});
+
+it("offers only the showrooms this person works with (sp_WalkInToday's rows)", async () => {
+  seedAuth({ UserId: 42, BranchId: 1, access: grant(true) });
+  jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: null, stores: [{ BranchId: 5, BranchName: "EP Pitampura", WalkIns: 0, DoorCount: null } as never] });
+  await mount();
+  // the only showroom of their own is picked for them; the other is not offered
+  expect((await screen.findAllByText("EP Pitampura")).length).toBeGreaterThan(0);
+  expect(screen.queryByText("EP Model Town")).toBeNull();
 });

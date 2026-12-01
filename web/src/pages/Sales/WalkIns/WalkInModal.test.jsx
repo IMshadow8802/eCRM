@@ -173,6 +173,18 @@ describe("WalkInModal", () => {
     expect(screen.getByLabelText(/^Name/)).toHaveValue("Harjeet Kaur");
   });
 
+  it("offers only the showrooms the caller works with (sp_WalkInToday's rows); an edit keeps its own", async () => {
+    mockShop({ today: { totals: null, stores: [{ BranchId: 25, BranchName: "Rohini" }] } });
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await user.click(screen.getByTestId("walkin-store-input"));
+    await waitFor(async () => expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Rohini"]));
+    unmount();
+    renderWithProviders(<WalkInModal open onClose={() => {}} walkIn={walkInRow({ BranchId: 21, BranchName: "Pitampura" })} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Pitampura"));
+  });
+
   it("shows the server's sentence in the form", async () => {
     mockShop({ fail: { saveWalkIn: { message: "You cannot log walk-ins for this showroom", status: 403 } } });
     const user = userEvent.setup();

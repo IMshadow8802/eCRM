@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 
@@ -18,7 +19,7 @@ const as = (leads) => useAuthStore.setState({ isAuthenticated: true, token: null
 const TODAY = dayjs().format("YYYY-MM-DD");
 
 describe("Walk-ins page", () => {
-  beforeEach(() => { mockNavigate.mockReset(); as({ view: true, add: true, edit: true }); });
+  beforeEach(() => { mockNavigate.mockReset(); as({ view: true, add: true, edit: true, reach: "Office" }); });
 
   it("lists today's walk-ins with the actions first: edit and open lead", async () => {
     const cap = mockShop({ walkIns: [walkInRow(), walkInRow({ Id: 502, Name: "Ravi", Outcome: "purchased", BillAmount: 41990, BillNo: "R-9", LeadId: null, CanEdit: false })] });
@@ -75,6 +76,28 @@ describe("Walk-ins page", () => {
   });
 });
 
+describe("Walk-ins page: showrooms of my own", () => {
+  beforeEach(() => as({ view: true, add: true, edit: true, reach: "Office" }));
+
+  it("door count opens on the only showroom the caller works with and offers no other", async () => {
+    mockShop({ walkIns: [], today: { totals: null, stores: [{ BranchId: 25, BranchName: "Rohini" }] } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkIns />);
+    await user.click(screen.getByTestId("door-count-btn"));
+    await waitFor(() => expect(screen.getByTestId("door-store-input")).toHaveValue("Rohini"));
+    await user.click(screen.getByTestId("door-store-input"));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Rohini"]);
+  });
+
+  it("no door count for an own-reach salesperson (the server asks for wide reach)", async () => {
+    as({ view: true, add: true, edit: true, reach: "Own" });
+    mockShop({ walkIns: [] });
+    renderWithProviders(<WalkIns />);
+    expect(await screen.findByTestId("log-walkin-btn")).toBeInTheDocument();
+    expect(screen.queryByTestId("door-count-btn")).toBeNull();
+  });
+});
+
 describe("DoorCountModal", () => {
   const STORES = [{ value: 25, label: "Rohini" }, { value: 21, label: "Pitampura" }];
 
@@ -87,6 +110,20 @@ describe("DoorCountModal", () => {
     await user.click(screen.getByTestId("door-save"));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(cap.saveFootfall).toEqual({ BranchId: 25, Day: TODAY, DoorCount: 120 });
+  });
+
+  it("takes the default showroom when it arrives after opening (regression)", async () => {
+    mockShop();
+    let arrive;
+    function Late() {
+      const [loaded, setLoaded] = useState(false);
+      arrive = () => setLoaded(true);
+      return <DoorCountModal open stores={loaded ? STORES : []} defaultStore={loaded ? 25 : null} onClose={() => {}} />;
+    }
+    renderWithProviders(<Late />);
+    expect(screen.getByTestId("door-store-input")).toHaveValue("");
+    act(() => arrive());
+    await waitFor(() => expect(screen.getByTestId("door-store-input")).toHaveValue("Rohini"));
   });
 
   it("asks for a showroom and shows the server's refusal", async () => {

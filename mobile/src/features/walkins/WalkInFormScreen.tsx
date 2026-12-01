@@ -8,7 +8,7 @@ import { fetchLookups } from "../../api/configQueries";
 import { apiErrorMessage } from "../../api/errors";
 import { convertLead } from "../../api/leadQueries";
 import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
-import { fetchReturning, saveWalkIn } from "../../api/walkInQueries";
+import { fetchReturning, fetchWalkInToday, saveWalkIn } from "../../api/walkInQueries";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import useAuthStore from "../../stores/useAuthStore";
 import { metrics, spacing } from "../../theme";
@@ -21,7 +21,7 @@ import { useAccess } from "../auth/useAccess";
 import { useModelSearch } from "../catalog/useModelSearch";
 import { asOptions } from "../support/ticketHelpers";
 import { dueTitle, rupees } from "../sales/leadHelpers";
-import { amount, OUTCOMES, outcomeOf, quickWhen } from "./walkInHelpers";
+import { amount, OUTCOMES, outcomeOf, quickWhen, WALKIN_TODAY_QUERY } from "./walkInHelpers";
 
 type Props = StackScreenProps<RootStackParamList, "WalkInForm">;
 
@@ -81,7 +81,13 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
   const brands = useQuery(lookup("brand"));
   const users = useQuery({ queryKey: ["users", "assignable", "leads"], queryFn: () => fetchAssignableUsers({ Module: "leads" }) });
 
-  const stores = useMemo(() => (branches.data ?? []).filter((b) => b.Kind === "store" && b.IsActive !== false), [branches.data]);
+  // The showrooms this person works with (sp_WalkInToday's rows, the offices the save checks); empty = no hint.
+  const today = useQuery({ queryKey: WALKIN_TODAY_QUERY, queryFn: fetchWalkInToday });
+  const stores = useMemo(() => {
+    const all = (branches.data ?? []).filter((b) => b.Kind === "store" && b.IsActive !== false);
+    const mine = new Set((today.data?.stores ?? []).map((s) => Number(s.BranchId)));
+    return mine.size ? all.filter((b) => mine.has(b.Id)) : all;
+  }, [branches.data, today.data]);
   const storeId = storePick ?? (stores.some((s) => s.Id === homeId) ? homeId : stores.length === 1 ? stores[0]!.Id : null);
   // "Served by": the people of this store the caller may hand a lead to (a manager's pick); empty = just me.
   const staff = (users.data ?? []).filter((u) => Number(u.BranchId) === storeId);
