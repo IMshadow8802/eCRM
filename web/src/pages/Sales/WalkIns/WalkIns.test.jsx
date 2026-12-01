@@ -27,9 +27,9 @@ describe("Walk-ins page", () => {
     expect(cap.fetchWalkIns).toMatchObject({ Day: TODAY, BranchId: null, Outcome: null, ServedBy: null });
     expect(row.querySelector("td")).toContainElement(within(row).getByTestId("edit-walkin-501"));
     for (const t of ["11:20", "9810823710 · 110085", "Rohini", "Considering", "Rohit Sharma"]) expect(within(row).getByText(t)).toBeInTheDocument();
-    expect(within(row).getByText(/TV · UA55DU7700 · Samsung · budget ₹45,000.00/)).toBeInTheDocument();
+    expect(within(row).getByText(/TV · UA55DU7700 · Samsung · budget ₹45,000/)).toBeInTheDocument();
     const bought = screen.getByText("Ravi").closest("tr");
-    expect(within(bought).getByText("₹41,990.00 · R-9")).toBeInTheDocument();
+    expect(within(bought).getByText("₹41,990 · R-9")).toBeInTheDocument();
     expect(within(bought).queryByTestId("edit-walkin-502")).toBeNull();
     expect(within(bought).queryByTestId("lead-walkin-502")).toBeNull();
     const user = userEvent.setup();

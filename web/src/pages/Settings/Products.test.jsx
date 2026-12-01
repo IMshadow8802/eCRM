@@ -410,6 +410,12 @@ describe("Products columns", () => {
     ]);
   });
 
+  it("fits every column (plus the 80px actions) in a 1440px screen's table, about 1165px", () => {
+    renderPage();
+    const total = 80 + lastCfg().columns.reduce((a, c) => a + (c.size ?? 180), 0);
+    expect(total).toBeLessThanOrEqual(1165);
+  });
+
   it("renders the derived cells and their empty fallbacks", () => {
     renderPage();
     expect(cellOf("Code")(cell("TV43"))).toBe("TV43");

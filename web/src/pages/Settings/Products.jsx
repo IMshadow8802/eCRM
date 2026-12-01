@@ -95,31 +95,36 @@ export default function Products() {
 
   const columns = useMemo(
     () => [
-      { accessorKey: "Name", header: "Name" },
-      { accessorKey: "Code", header: "Model no.", Cell: ({ cell }) => cell.getValue() || "—" },
-      { accessorKey: "BrandName", header: "Brand", Cell: ({ cell }) => cell.getValue() || "—" },
-      { accessorKey: "CategoryName", header: "Category", Cell: ({ cell }) => cell.getValue() || "—" },
+      // Widths keep MRP, Incentive and Stock in view at 1440 px without a sideways scroll.
+      { accessorKey: "Name", header: "Name", size: 175 },
+      { accessorKey: "Code", header: "Model no.", size: 125, Cell: ({ cell }) => cell.getValue() || "—" },
+      { accessorKey: "BrandName", header: "Brand", size: 90, Cell: ({ cell }) => cell.getValue() || "—" },
+      { accessorKey: "CategoryName", header: "Category", size: 90, Cell: ({ cell }) => cell.getValue() || "—" },
       {
         accessorKey: "UnitPrice",
         header: "Unit price",
+        size: 105,
         Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }),
       },
-      { accessorKey: "MRP", header: "MRP", Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
-      { accessorKey: "Incentive", header: "Incentive", Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
-      { accessorKey: "TotalStock", header: "Stock", Cell: ({ cell }) => Number(cell.getValue() ?? 0).toLocaleString("en-IN") },
+      { accessorKey: "MRP", header: "MRP", size: 105, Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
+      { accessorKey: "Incentive", header: "Incentive", size: 90, Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
+      { accessorKey: "TotalStock", header: "Stock", size: 70, Cell: ({ cell }) => Number(cell.getValue() ?? 0).toLocaleString("en-IN") },
       {
         accessorKey: "MarginPct",
         header: "Margin %",
+        size: 85,
         Cell: ({ cell }) => (cell.getValue() == null ? "—" : `${cell.getValue()}%`),
       },
       {
         accessorKey: "TaxPct",
         header: "GST %",
+        size: 70,
         Cell: ({ cell }) => (cell.getValue() == null ? "—" : `${cell.getValue()}%`),
       },
       {
         accessorKey: "IsActive",
         header: "Status",
+        size: 80,
         Cell: ({ cell }) => (
           <Chip
             label={cell.getValue() ? "Active" : "Inactive"}

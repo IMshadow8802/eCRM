@@ -21,7 +21,7 @@ import { useLookups } from "../../../hooks/useLookups";
 import { useAssignableUsers } from "../../../hooks/useAssignableUsers";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { OUTCOMES, WALKIN_ENDPOINTS } from "../../../api/shopQueries";
-import { formatCurrency, formatDateTime } from "../../../utils/format";
+import { formatDateTime, formatRupees } from "../../../utils/format";
 import WalkInModal, { storesOf } from "./WalkInModal";
 import DoorCountModal from "./DoorCountModal";
 import OutcomeChip from "./OutcomeChip";
@@ -49,24 +49,24 @@ export default function WalkIns() {
   const outcomeOptions = OUTCOMES.map((o) => ({ value: o.value, label: o.label }));
 
   const columns = useMemo(() => [
-    { accessorKey: "VisitAt", header: "When", enableSorting: false, size: 110, Cell: ({ cell }) => {
+    { accessorKey: "VisitAt", header: "When", enableSorting: false, size: 75, Cell: ({ cell }) => {
       const v = cell.getValue();
       return day ? dayjs(v).format("HH:mm") : formatDateTime(v);
     } },
-    { accessorKey: "Name", header: "Customer", enableSorting: false, Cell: ({ row: { original: w } }) => (
+    { accessorKey: "Name", header: "Customer", enableSorting: false, size: 160, Cell: ({ row: { original: w } }) => (
       <Box><Box sx={{ fontWeight: 600 }}>{w.Name}</Box><Box sx={{ fontSize: fs(12), color: p.text.tertiary }}>{`${w.Mobile} · ${w.Pincode}`}</Box></Box>
     ) },
-    { accessorKey: "BranchName", header: "Showroom", enableSorting: false },
-    { id: "looking", header: "Looking for", enableSorting: false, Cell: ({ row: { original: w } }) => {
+    { accessorKey: "BranchName", header: "Showroom", enableSorting: false, size: 150 },
+    { id: "looking", header: "Looking for", enableSorting: false, size: 220, Cell: ({ row: { original: w } }) => {
       let cats = [];
       try { cats = JSON.parse(w.CategoryIdsJson ?? "[]").map((id) => catName.get(Number(id))).filter(Boolean); } catch { /* bad JSON shows nothing */ }
-      const bits = [cats.join(", "), w.ProductCode, w.BrandName, w.Budget != null && `budget ${formatCurrency(w.Budget)}`].filter(Boolean);
+      const bits = [cats.join(", "), w.ProductCode, w.BrandName, w.Budget != null && `budget ${formatRupees(w.Budget)}`].filter(Boolean);
       return bits.length ? bits.join(" · ") : "—";
     } },
-    { accessorKey: "Outcome", header: "Outcome", enableSorting: false, Cell: ({ cell }) => <OutcomeChip value={cell.getValue()} /> },
-    { accessorKey: "BillAmount", header: "Bill", enableSorting: false, Cell: ({ row: { original: w } }) => (w.BillAmount == null ? "—"
-      : `${formatCurrency(w.BillAmount)}${w.BillNo ? ` · ${w.BillNo}` : ""}`) },
-    { accessorKey: "ServedByName", header: "Served by", enableSorting: false },
+    { accessorKey: "Outcome", header: "Outcome", enableSorting: false, size: 130, Cell: ({ cell }) => <OutcomeChip value={cell.getValue()} /> },
+    { accessorKey: "BillAmount", header: "Bill", enableSorting: false, size: 130, Cell: ({ row: { original: w } }) => (w.BillAmount == null ? "—"
+      : `${formatRupees(w.BillAmount)}${w.BillNo ? ` · ${w.BillNo}` : ""}`) },
+    { accessorKey: "ServedByName", header: "Served by", enableSorting: false, size: 125 },
   ], [p, catName, day]);
 
   const { table } = useServerTable({
@@ -74,7 +74,7 @@ export default function WalkIns() {
     extraParams: { Day: day || null, BranchId: store, Outcome: outcome, ServedBy: servedBy },
     getRowId: (r) => String(r.Id),
     enableRowActions: true,
-    displayColumnDefOptions: { "mrt-row-actions": { size: 90, grow: false, header: "Actions" } },
+    displayColumnDefOptions: { "mrt-row-actions": { size: 80, grow: false, header: "Actions" } },
     renderRowActions: ({ row: { original: w } }) => (
       <Box sx={{ display: "flex", gap: 0.5 }}>
         {w.CanEdit ? (
