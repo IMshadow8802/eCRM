@@ -9,6 +9,7 @@ import { apiErrorMessage } from "../../api/errors";
 import { convertLead } from "../../api/leadQueries";
 import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
 import { fetchReturning, fetchWalkInToday, saveWalkIn } from "../../api/walkInQueries";
+import { newClientKey } from "../../utils/clientKey";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import useAuthStore from "../../stores/useAuthStore";
 import { metrics, spacing } from "../../theme";
@@ -73,6 +74,8 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
   // The returning lead already converted by an earlier try: a retry must not convert it twice.
   const [converted, setConverted] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 167 F2: one key for this form, kept across retries; a saved walk-in leaves the screen, so the next form is new.
+  const [clientKey] = useState(newClientKey);
   // Set once the form may close (saved, or discarded): the listener lets it go, then the next effect leaves.
   const [exit, setExit] = useState<"back" | { type: string } | null>(null);
 
@@ -138,6 +141,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
         WaOptIn: waOptIn,
         FollowUpAt: outcome === "followup" ? whenDue(when) : null,
         LeadId: leadId,
+        ClientKey: clientKey,
       });
     },
     onSuccess: (response) => {

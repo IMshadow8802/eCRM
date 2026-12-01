@@ -31,6 +31,7 @@ const BACK: WalkInReturning = {
 const BASE = {
   BranchId: 4, Mobile: "9825012345", Name: "Meera Joshi", Pincode: "110052", CategoryIds: [], ProductId: null, BrandId: null,
   Budget: null, Outcome: null, SoldProductId: null, BillAmount: null, BillNo: null, ServedBy: null, Note: null, WaOptIn: false, FollowUpAt: null, LeadId: null,
+  ClientKey: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
 };
 
 const mount = (navigation = makeNavigation<"WalkInForm">()) =>
@@ -206,6 +207,27 @@ it("returning customer: the strip shows, and Purchased converts the open lead on
   expect(convertLead).toHaveBeenCalledTimes(1);
   expect(convertLead).toHaveBeenCalledWith({ LeadId: 77, WonValue: 48000 });
   expect(saveWalkIn).toHaveBeenLastCalledWith({ ...BASE, Outcome: "purchased", BillAmount: 48000, LeadId: 77 });
+  // 167 F2: the retry carries the first try's key, so a save whose answer was lost is not logged twice.
+  const keys = jest.mocked(saveWalkIn).mock.calls.map(([p]) => p.ClientKey);
+  expect(keys[1]).toBe(keys[0]);
+});
+
+it("167 F2: a new form after a successful save gets a new ClientKey", async () => {
+  const first = await mount();
+  await screen.findAllByText("EP Model Town");
+  await fillBasics();
+  await fireEvent.press(screen.getByText("Just browsing"));
+  await save();
+  await waitFor(() => expect(saveWalkIn).toHaveBeenCalledTimes(1));
+  await first.unmount();
+  await mount();
+  await screen.findAllByText("EP Model Town");
+  await fillBasics();
+  await fireEvent.press(screen.getByText("Just browsing"));
+  await save();
+  await waitFor(() => expect(saveWalkIn).toHaveBeenCalledTimes(2));
+  const [a, b] = jest.mocked(saveWalkIn).mock.calls.map(([p]) => p.ClientKey);
+  expect(b).not.toBe(a);
 });
 
 it("[M11] a returning number fills an empty Name with the known one, as a real value; a typed name is kept", async () => {

@@ -35,6 +35,8 @@ export interface SaveWalkInParams {
   FollowUpAt: string | null;
   /** Log against this open lead instead of making one. */
   LeadId: number | null;
+  /** One UUID per opened form, the same on every retry: a re-tap after a lost answer returns the first save (167 F2). */
+  ClientKey: string;
 }
 
 /** Create only (Id 0): the phone logs, it does not edit or void. */

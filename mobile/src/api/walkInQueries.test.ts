@@ -8,7 +8,7 @@ import { fetchReturning, fetchWalkIns, fetchWalkInToday, saveFootfall, saveWalkI
 const SAVE: SaveWalkInParams = {
   BranchId: 4, Mobile: "9825012345", Name: "Meera", Pincode: "110052", CategoryIds: [7], ProductId: 3, BrandId: null,
   Budget: 50000, Outcome: "purchased", SoldProductId: null, BillAmount: 48000, BillNo: null, ServedBy: null, Note: null,
-  FollowUpAt: null, LeadId: null,
+  FollowUpAt: null, LeadId: null, ClientKey: "3f2b8c1e-9d4a-4c6b-8e2f-1a2b3c4d5e6f",
 };
 
 it("saveWalkIn creates (Id 0) with the whole body and resolves the envelope", async () => {
