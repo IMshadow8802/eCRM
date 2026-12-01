@@ -69,7 +69,7 @@ interface Tile {
   module: UiModule;
   title: string;
   subtitle?: string;
-  value: number | undefined;
+  value: number | null | undefined;
   unit: string;
   onPress: () => void;
 }
@@ -334,7 +334,7 @@ export default function HomeScreen() {
       testID="walkin-card"
       icon={Store}
       title="Walk-ins today"
-      subtitle={homeStore && shopTotals?.Stores === 1 ? homeStore.BranchName : `${shopTotals?.Stores} showrooms`}
+      subtitle={leadsAccess.reach === "Own" ? "Logged by you" : homeStore && shopTotals?.Stores === 1 ? homeStore.BranchName : plural(shopTotals?.Stores ?? 0, "showroom")}
       onOpen={() => navigation.navigate("WalkIns")}
       size={tablet ? "tablet" : "phone"}
       stats={[
@@ -437,7 +437,7 @@ export default function HomeScreen() {
   if (showShop) {
     const catalogTile: Tile = {
       module: "catalog", title: "Price & stock", subtitle: "Type a model number",
-      value: shopTotals?.Stores, unit: "showrooms", onPress: () => navigation.navigate("ModelLookup"),
+      value: null, unit: "", onPress: () => navigation.navigate("ModelLookup"),
     };
     tiles = [catalogTile, ...tiles];
     // Two columns: Inbox gives way, or fills the hole.
@@ -542,11 +542,13 @@ export default function HomeScreen() {
 
   // ------------------------------------------------------------ band
   const first = (user?.FullName ?? "").split(" ")[0] || "there";
-  const shiftEnd = clock(myDay.data?.data?.me?.ShiftEnd);
+  // PresenceExempt (todayData's "not_tracked"): no shift line, no "Working late".
+  const untracked = myDay.data?.data?.me?.status?.code === "not_tracked";
+  const shiftEnd = untracked ? null : clock(myDay.data?.data?.me?.ShiftEnd);
   const greeting = (
     <View style={styles.greetLine}>
       <Text variant={tablet ? "h1" : "h2"} color="textOnBrand" numberOfLines={1} accessibilityRole="header" style={styles.shrink}>
-        {`${greetingFor()}, ${first}`}
+        {`${greetingFor(new Date(), untracked)}, ${first}`}
       </Text>
       <Hand size={tablet ? 22 : 18} color={colors.greetIcon} />
     </View>

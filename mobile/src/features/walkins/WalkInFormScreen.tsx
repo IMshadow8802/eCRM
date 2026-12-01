@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StackScreenProps } from "@react-navigation/stack";
@@ -14,14 +14,14 @@ import useAuthStore from "../../stores/useAuthStore";
 import { metrics, spacing } from "../../theme";
 import type { ModelHit, WalkInOutcome } from "../../types/api";
 import {
-  Band, BandSheet, Checkbox, ChoiceList, Chip, EMPTY_WHEN, EmptyState, FieldLabel, FieldRow, HeaderButton, IconButton,
+  Band, BandSheet, Checkbox, ChoiceList, Chip, Dialog, EMPTY_WHEN, EmptyState, FieldLabel, FieldRow, HeaderButton, IconButton,
   InfoNote, Input, ListGroup, ListRow, MobileInput, Screen, Select, Text, WhenField, whenDue, useToast, type WhenValue,
 } from "../../ui";
 import { useAccess } from "../auth/useAccess";
 import { useModelSearch } from "../catalog/useModelSearch";
 import { asOptions } from "../support/ticketHelpers";
 import { dueTitle, rupees } from "../sales/leadHelpers";
-import { amount, OUTCOMES, outcomeOf } from "./walkInHelpers";
+import { amount, OUTCOMES, outcomeOf, quickWhen } from "./walkInHelpers";
 
 type Props = StackScreenProps<RootStackParamList, "WalkInForm">;
 
@@ -65,11 +65,16 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
   const [billNo, setBillNo] = useState("");
   const [sold, setSold] = useState<ModelHit | null>(null);
   const [when, setWhen] = useState<WhenValue>(EMPTY_WHEN);
+  // A time the user picked themselves; until then a quick chip carries a sensible default.
+  const [timeSet, setTimeSet] = useState(false);
   const [note, setNote] = useState("");
+  const [waOptIn, setWaOptIn] = useState(false);
   const [useLead, setUseLead] = useState(true);
   // The returning lead already converted by an earlier try: a retry must not convert it twice.
   const [converted, setConverted] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set once the form may close (saved, or discarded): the listener lets it go, then the next effect leaves.
+  const [exit, setExit] = useState<"back" | { type: string } | null>(null);
 
   const branches = useQuery({ queryKey: ["branches"], queryFn: fetchBranches });
   const categories = useQuery(lookup("product_category"));
@@ -89,6 +94,13 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
     enabled: /^\d{10}$/.test(mobile) && storeId != null,
   });
   const back = returning.data;
+  // A returning number fills an empty Name with the known one, as a real (editable) value.
+  const [seenBack, setSeenBack] = useState(back);
+  if (back !== seenBack) {
+    setSeenBack(back);
+    const known = back ? (back.CustomerName ?? (back.OpenLeadHidden ? null : back.OpenLeadName)) : null;
+    if (known && !name.trim()) setName(known);
+  }
   const openLead = back?.OpenLeadId && !back.OpenLeadHidden ? back : null;
   const leadId = openLead && useLead && outcome && outcome !== "browsing" ? openLead.OpenLeadId : null;
 
@@ -116,6 +128,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
         BillNo: purchased ? billNo.trim() || null : null,
         ServedBy: servedBy,
         Note: note.trim() || null,
+        WaOptIn: waOptIn,
         FollowUpAt: outcome === "followup" ? whenDue(when) : null,
         LeadId: leadId,
       });
@@ -131,7 +144,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
         void queryClient.invalidateQueries({ queryKey: ["followups"] });
       }
       toast.success(response.message || "Walk-in saved");
-      navigation.goBack();
+      setExit("back");
     },
     onError: (err) => {
       const message = apiErrorMessage(err, "Could not save this walk-in. Check your connection.");
@@ -139,6 +152,37 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
       toast.error(message);
     },
   });
+
+  // Leaving with anything entered (X, hardware or gesture back) asks first; a save leaves freely.
+  const dirty = !!(mobile || name.trim() || pin.trim() || storePick != null || servedBy != null || cats.length || model || brandPick !== undefined
+    || budget || outcome || bill || billNo || sold || when.chip || when.time || note.trim() || waOptIn);
+  const [leaving, setLeaving] = useState<{ type: string } | null>(null);
+  useEffect(
+    () =>
+      navigation.addListener("beforeRemove", (e) => {
+        if (!dirty || exit) return;
+        e.preventDefault();
+        setLeaving(e.data.action);
+      }),
+    [navigation, dirty, exit],
+  );
+  useEffect(() => {
+    if (exit === "back") navigation.goBack();
+    else if (exit) navigation.dispatch(exit);
+  }, [navigation, exit]);
+  const discard = () => {
+    setExit(leaving);
+    setLeaving(null);
+  };
+
+  const onWhen = (v: WhenValue) => {
+    if (v.time !== when.time) setTimeSet(true);
+    if (v.chip !== when.chip && !timeSet && v.time === when.time) {
+      setWhen(v.chip && v.chip !== "pick" ? { ...v, ...quickWhen(v.chip) } : { ...v, time: null });
+      return;
+    }
+    setWhen(v);
+  };
 
   const submit = () => {
     setError(null);
@@ -155,6 +199,10 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
 
       <Field>
         <MobileInput label="Mobile" required value={mobile} onChangeText={setMobile} placeholder="10-digit mobile number" />
+        <View style={styles.leadRow}>
+          <Checkbox checked={waOptIn} onPress={() => setWaOptIn((v) => !v)} accessibilityLabel="OK to message on WhatsApp" />
+          <Text variant="meta" style={styles.flex} onPress={() => setWaOptIn((v) => !v)}>OK to message on WhatsApp</Text>
+        </View>
       </Field>
       {back && back.Visits + (back.OpenLeadId ? 1 : 0) + (back.CustomerId ? 1 : 0) + (back.PhoneMark ? 1 : 0) > 0 ? (
         <View style={styles.field} testID="returning-strip">
@@ -162,7 +210,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
             {[
               back.Visits ? `Visited ${back.Visits} ${back.Visits === 1 ? "time" : "times"}` : "Returning customer",
               back.LastVisitAt ? `last ${dueTitle(back.LastVisitAt)}${back.LastVisitBranchName ? ` at ${back.LastVisitBranchName}` : ""}` : null,
-              back.LastOutcome ? outcomeOf(back.LastOutcome)?.label.toLowerCase() : null,
+              back.LastOutcome ? outcomeOf(back.LastOutcome)?.label : null,
               back.CustomerName ? `customer: ${back.CustomerName}` : null,
               back.OpenLeadHidden ? "has an open lead with someone else" : null,
               back.PhoneMark ? `marked ${back.PhoneMark}${back.PhoneMarkNote ? ` (${back.PhoneMarkNote})` : ""}` : null,
@@ -179,7 +227,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
         </View>
       ) : null}
       <Pair
-        left={<Input label="Name" required value={name} onChangeText={setName} placeholder={back?.CustomerName ?? openLead?.OpenLeadName ?? "Customer's name"} />}
+        left={<Input label="Name" required value={name} onChangeText={setName} placeholder="Customer's name" />}
         right={<Input label="PIN code" required value={pin} onChangeText={setPin} placeholder="6 digits" keyboardType="number-pad" tabular />}
       />
       <Field>
@@ -231,12 +279,22 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
       ) : null}
       {outcome === "followup" ? (
         <Field>
-          <WhenField label="Follow up on" required value={when} onChange={setWhen} />
+          <WhenField label="Follow up on" required value={when} onChange={onWhen} />
         </Field>
       ) : null}
       <Field>
         <Input label="Note" value={note} onChangeText={setNote} placeholder="Anything worth knowing" multiline numberOfLines={3} />
       </Field>
+      <Dialog
+        visible={leaving != null}
+        title="Discard this walk-in?"
+        message="What you entered will be lost."
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        destructive
+        onConfirm={discard}
+        onCancel={() => setLeaving(null)}
+      />
     </Frame>
   );
 }

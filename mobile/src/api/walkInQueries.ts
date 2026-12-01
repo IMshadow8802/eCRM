@@ -30,6 +30,7 @@ export interface SaveWalkInParams {
   /** Null = the caller. */
   ServedBy: number | null;
   Note: string | null;
+  WaOptIn?: boolean;
   /** "yyyy-MM-dd[THH:mm]", followup only. */
   FollowUpAt: string | null;
   /** Log against this open lead instead of making one. */

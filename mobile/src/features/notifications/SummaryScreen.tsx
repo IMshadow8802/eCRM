@@ -12,6 +12,11 @@ import { dueTitle } from "../sales/leadHelpers";
 
 type Props = StackScreenProps<RootStackParamList, "Summary">;
 
+/** WhatsApp markup `*bold*` (never across a line) → segments; the asterisks are dropped. */
+export function splitBold(text: string): { text: string; bold: boolean }[] {
+  return text.split(/\*([^*\n]+)\*/).map((part, i) => ({ text: part, bold: i % 2 === 1 })).filter((p) => p.text);
+}
+
 /**
  * The nightly summary a `daily_summary` notification opens (plan §5): the text
  * and the OS share sheet (WhatsApp, mail, Copy all live there). It is a long
@@ -36,7 +41,10 @@ export default function SummaryScreen({ route, navigation }: Props) {
     body = (
       <>
         <Card>
-          <Text variant="body" selectable testID="summary-text">{summary.body}</Text>
+          <Text variant="body" selectable testID="summary-text">
+            {/* Shown without the markup; Share still sends the raw text. */}
+            {splitBold(summary.body).map((p, i) => (p.bold ? <Text key={i} variant="bodyStrong">{p.text}</Text> : p.text))}
+          </Text>
         </Card>
         <Button title="Share" icon={Share2} onPress={share} fullWidth style={styles.share} />
         <Footnote icon={FileText}>

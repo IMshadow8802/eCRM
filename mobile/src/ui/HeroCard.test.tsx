@@ -118,6 +118,16 @@ describe("ModuleTile (E .tile)", () => {
   });
 });
 
+describe("ModuleTile without a figure", () => {
+  it("[M5] value null: no number, no unit, no skeleton; the label is the title", async () => {
+    await render(<ModuleTile module="catalog" title="Price & stock" subtitle="Type a model number" value={null} unit="showrooms" onPress={jest.fn()} />);
+    expect(screen.getByRole("button", { name: "Price & stock" })).toBeOnTheScreen();
+    expect(screen.queryByText("showrooms")).toBeNull();
+    expect(screen.queryByTestId("tile-skeleton")).toBeNull();
+    expect(screen.getByText("Open")).toBeOnTheScreen();
+  });
+});
+
 describe("Facts (E 11, T2)", () => {
   it("grid: 2 columns of label + value, danger tone, a node, a dash for empty", async () => {
     await render(<Facts items={[{ label: "Category", value: "AC" }, { label: "Due", value: "12:40 pm · 2 h over", tone: "danger" }, { label: "Assigned to", node: <RNText>Neha</RNText> }, { label: "Product" }]} />);

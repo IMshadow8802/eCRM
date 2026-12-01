@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { fetchLookups } from "../../api/configQueries";
 import { convertLead } from "../../api/leadQueries";
@@ -7,6 +7,7 @@ import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
 import { fetchReturning, saveWalkIn } from "../../api/walkInQueries";
 import type { Access, AssignableUser, Lookup, WalkInReturning } from "../../types/api";
 import { envelope, localDay, modelHit, serverError } from "../../test/fixtures";
+import { fakeNow } from "../../test/pickers";
 import { makeNavigation, makeRoute, renderWithProviders, seedAuth } from "../../test/renderWithProviders";
 import WalkInFormScreen from "./WalkInFormScreen";
 
@@ -29,7 +30,7 @@ const BACK: WalkInReturning = {
 
 const BASE = {
   BranchId: 4, Mobile: "9825012345", Name: "Meera Joshi", Pincode: "110052", CategoryIds: [], ProductId: null, BrandId: null,
-  Budget: null, Outcome: null, SoldProductId: null, BillAmount: null, BillNo: null, ServedBy: null, Note: null, FollowUpAt: null, LeadId: null,
+  Budget: null, Outcome: null, SoldProductId: null, BillAmount: null, BillNo: null, ServedBy: null, Note: null, WaOptIn: false, FollowUpAt: null, LeadId: null,
 };
 
 const mount = (navigation = makeNavigation<"WalkInForm">()) =>
@@ -87,7 +88,10 @@ it("purchased: home showroom, chips, looked-up model and bill go out; the server
   expect(await screen.findByText("Walk-in saved and bill recorded")).toBeOnTheScreen();
 });
 
-it("follow-up booked asks for the day and sends it; no bill fields", async () => {
+afterEach(() => jest.useRealTimers());
+
+it("[M12] follow-up booked: a quick chip carries the next half hour (10:00–20:00), never midnight; no bill fields", async () => {
+  fakeNow(new Date(2026, 11, 2, 14, 10));
   await mount();
   await screen.findAllByText("EP Model Town");
   await fillBasics();
@@ -97,7 +101,72 @@ it("follow-up booked asks for the day and sends it; no bill fields", async () =>
   await fireEvent.changeText(screen.getByPlaceholderText("Their budget"), "60000");
   await save();
   await waitFor(() => expect(saveWalkIn).toHaveBeenCalled());
-  expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "followup", Budget: 60000, FollowUpAt: localDay(1) });
+  expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "followup", Budget: 60000, FollowUpAt: `${localDay(1, new Date(2026, 11, 2))}T14:30` });
+});
+
+it("[M12] 'Today' after 20:00 becomes tomorrow at 11:00", async () => {
+  fakeNow(new Date(2026, 11, 2, 20, 40));
+  await mount();
+  await screen.findAllByText("EP Model Town");
+  await fillBasics();
+  await fireEvent.press(screen.getByText("Follow-up booked"));
+  await fireEvent.press(screen.getByText("Today"));
+  await save();
+  await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "followup", FollowUpAt: "2026-12-03T11:00" }));
+});
+
+it("[M9] 'OK to message on WhatsApp' goes out as WaOptIn", async () => {
+  await mount();
+  await screen.findAllByText("EP Model Town");
+  await fillBasics();
+  await fireEvent.press(screen.getByLabelText("OK to message on WhatsApp"));
+  await fireEvent.press(screen.getByText("Just browsing"));
+  await save();
+  await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "browsing", WaOptIn: true }));
+});
+
+describe("[M10] leaving with something entered", () => {
+  const leave = async (navigation: ReturnType<typeof makeNavigation<"WalkInForm">>) => {
+    const action = { type: "GO_BACK" };
+    const e = { preventDefault: jest.fn(), data: { action } };
+    const calls = navigation.addListener.mock.calls.filter(([name]) => name === "beforeRemove");
+    await act(async () => calls.at(-1)![1](e));
+    return e;
+  };
+
+  it("untouched: leaves without asking", async () => {
+    const navigation = makeNavigation<"WalkInForm">();
+    await mount(navigation);
+    await screen.findAllByText("EP Model Town");
+    expect((await leave(navigation)).preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("typed into: asks; Keep editing stays, Discard leaves", async () => {
+    const navigation = makeNavigation<"WalkInForm">();
+    await mount(navigation);
+    await screen.findAllByText("EP Model Town");
+    await fireEvent.changeText(screen.getByPlaceholderText("6 digits"), "1100");
+    const e = await leave(navigation);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(await screen.findByText("Discard this walk-in?")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("Keep editing"));
+    await waitFor(() => expect(screen.queryByText("Discard this walk-in?")).toBeNull());
+    expect(navigation.dispatch).not.toHaveBeenCalled();
+    await leave(navigation);
+    await fireEvent.press(await screen.findByText("Discard"));
+    expect(navigation.dispatch).toHaveBeenCalledWith({ type: "GO_BACK" });
+  });
+
+  it("after a successful save: leaves without asking", async () => {
+    const navigation = makeNavigation<"WalkInForm">();
+    await mount(navigation);
+    await screen.findAllByText("EP Model Town");
+    await fillBasics();
+    await fireEvent.press(screen.getByText("Just browsing"));
+    await save();
+    await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
+    expect((await leave(navigation)).preventDefault).not.toHaveBeenCalled();
+  });
 });
 
 it("shows the server's refusal as it comes and stays open", async () => {
@@ -124,7 +193,7 @@ it("returning customer: the strip shows, and Purchased converts the open lead on
   await mount();
   await screen.findAllByText("EP Model Town");
   await fillBasics();
-  expect(await screen.findByText(/^Visited 2 times · last .* at EP Model Town · considering$/)).toBeOnTheScreen();
+  expect(await screen.findByText(/^Visited 2 times · last .* at EP Model Town · Considering$/)).toBeOnTheScreen();
   expect(fetchReturning).toHaveBeenCalledWith({ Mobile: "9825012345", BranchId: 4 });
   expect(screen.getByText("Log against open lead Meera Joshi (Hot) · Priya")).toBeOnTheScreen();
   await fireEvent.press(screen.getByText("Purchased"));
@@ -136,6 +205,16 @@ it("returning customer: the strip shows, and Purchased converts the open lead on
   expect(convertLead).toHaveBeenCalledTimes(1);
   expect(convertLead).toHaveBeenCalledWith({ LeadId: 77, WonValue: 48000 });
   expect(saveWalkIn).toHaveBeenLastCalledWith({ ...BASE, Outcome: "purchased", BillAmount: 48000, LeadId: 77 });
+});
+
+it("[M11] a returning number fills an empty Name with the known one, as a real value; a typed name is kept", async () => {
+  jest.mocked(fetchReturning).mockResolvedValue({ ...BACK, CustomerName: "Meera J" });
+  await mount();
+  await screen.findAllByText("EP Model Town");
+  await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+  expect(await screen.findByDisplayValue("Meera J")).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByDisplayValue("Meera J"), "Meera Joshi");
+  expect(screen.getByDisplayValue("Meera Joshi")).toBeOnTheScreen();
 });
 
 it("unticking the open lead makes a new one; a failed convert stops the save", async () => {

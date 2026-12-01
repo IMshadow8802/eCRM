@@ -67,6 +67,14 @@ describe("session", () => {
     expect(getAuthToken()).toBe("tok-1");
   });
 
+  it("[M14] login and resume store the ids as numbers when the server sends strings", () => {
+    const base = loginData();
+    state().login({ ...base, user: { ...base.user, Id: "9", CompId: "3", BranchId: "25" } as unknown as typeof base.user });
+    expect(state()).toMatchObject({ UserId: 9, CompId: 3, BranchId: 25 });
+    state().resumeSession({ ...base, user: { ...base.user, BranchId: "26" } as unknown as typeof base.user });
+    expect(state().BranchId).toBe(26);
+  });
+
   // G22: More's footer reads "session ends 7:00 pm".
   it("login stores the session expiry; a heartbeat moves it; a null beat keeps it; logout clears it", () => {
     state().login(loginData({ sessionExpiresAt: "2026-11-02T13:30:00.000Z" }));
@@ -440,6 +448,12 @@ describe("rehydration", () => {
     expect(state()).toMatchObject({ API_BASE_URL: BASE, isClientConfigured: true, isAuthenticated: true, token: "tok-9" });
     expect(getApiBaseUrl()).toBe(BASE);
     expect(getAuthToken()).toBe("tok-9");
+  });
+
+  it("[M14] a session saved with a string BranchId comes back as a number", async () => {
+    await persist({ API_BASE_URL: BASE, isClientConfigured: true, isAuthenticated: true, token: "tok-9", UserId: "9", BranchId: "25" });
+    await useAuthStore.persist.rehydrate();
+    expect(state()).toMatchObject({ UserId: 9, BranchId: 25 });
   });
 
   it("drops the company and the session when the stored base URL is not trusted", async () => {

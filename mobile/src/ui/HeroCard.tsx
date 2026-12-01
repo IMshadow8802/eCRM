@@ -128,8 +128,8 @@ export interface ModuleTileProps {
   module: UiModule;
   title: string;
   subtitle?: string;
-  /** undefined = still loading: a skeleton block, never a 0. */
-  value: number | undefined;
+  /** undefined = still loading: a skeleton block, never a 0. null = a tile with no figure (title, subtitle, Open). */
+  value: number | null | undefined;
   unit: string;
   onPress: () => void;
   size?: "phone" | "tablet";
@@ -144,7 +144,7 @@ export function ModuleTile({ module, title, subtitle, value, unit, onPress, size
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${value ?? "loading"} ${unit}`}
+      accessibilityLabel={value === null ? title : `${title}, ${value ?? "loading"} ${unit}`}
       style={({ pressed }) => [
         styles.tile,
         { backgroundColor: fill, height: tablet ? metrics.tileHeightTablet : metrics.tileHeight },
@@ -161,14 +161,14 @@ export function ModuleTile({ module, title, subtitle, value, unit, onPress, size
           <Icon size={18} color={ink} />
         </View>
       </View>
-      <View style={styles.tileValue}>
-        {value == null ? (
+      {value === null ? <View style={styles.flex} /> : <View style={styles.tileValue}>
+        {value === undefined ? (
           <View testID="tile-skeleton" style={styles.tileSkeleton} />
         ) : (
           <Text variant="tileValue" style={{ color: ink }}>{String(value)}</Text>
         )}
         <Text variant="metaMedium" style={[styles.flex, { color: ink }]} numberOfLines={1}>{unit}</Text>
-      </View>
+      </View>}
       <View style={styles.tileFoot}>
         <Text variant="metaStrong" style={{ color: ink }}>Open</Text>
         <ArrowRight size={16} color={ink} />

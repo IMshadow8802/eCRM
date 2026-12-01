@@ -26,8 +26,19 @@ it("shows price, MRP, incentive, stock here, the nearest stores and the stock da
   await type("ua55");
   expect(await screen.findByText("UA55DU7700")).toBeOnTheScreen();
   expect(lookupModel).toHaveBeenCalledWith("ua55");
-  for (const t of ["₹47,990", "₹64,900", "₹500", "3", "Samsung", "EP Ashok Vihar · 4 · 2.1 km"]) expect(screen.getByText(t)).toBeOnTheScreen();
+  for (const t of ["₹47,990", "₹64,900", "₹500", "3", "Samsung", "EP Ashok Vihar · 4 · 2.1 km", "Nearest with stock"]) expect(screen.getByText(t)).toBeOnTheScreen();
   expect(screen.getByText(/^Stock as of /)).toBeOnTheScreen();
+});
+
+it("[M15] no office has coordinates: 'Other showrooms with stock', no distance", async () => {
+  jest.mocked(lookupModel).mockResolvedValue([
+    modelHit({ nearest: [{ ProductId: 1, BranchId: 9, BranchName: "EP Ashok Vihar", Kind: "store", Qty: 4, DistanceKm: null, Rnk: 1 }] }),
+  ]);
+  await mount();
+  await type("ua55");
+  expect(await screen.findByText("Other showrooms with stock")).toBeOnTheScreen();
+  expect(screen.getByText("EP Ashok Vihar · 4")).toBeOnTheScreen();
+  expect(screen.queryByText("Nearest with stock")).toBeNull();
 });
 
 it("says when nothing matches, and when no stock sheet was ever uploaded", async () => {

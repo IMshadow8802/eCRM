@@ -18,6 +18,8 @@ import type { Access, AuthUser, ClientConfig, Company, LoginData, Permissions } 
 
 /** Access is re-read at most this often (web/src/utils/refreshAccess.js). */
 const ACCESS_REFRESH_MS = 60_000;
+/** The server sends some ids as strings ("25"); the store holds numbers so `===` compares work. */
+export const idOf = (v: unknown): number | null => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
 interface AuthState {
   // Which backend this install talks to — the company-code step fills it from
@@ -135,9 +137,9 @@ const useAuthStore = create<AuthState>()(
           permissions,
           access: access ?? null,
           accessCheckedAt: access ? Date.now() : null,
-          UserId: user?.Id ?? null,
-          CompId: user?.CompId ?? null,
-          BranchId: user?.BranchId ?? null,
+          UserId: idOf(user?.Id),
+          CompId: idOf(user?.CompId),
+          BranchId: idOf(user?.BranchId),
           loginTimestamp: Date.now(),
           sessionExpiresAt: sessionExpiresAt ?? null,
           sessionEndedReason: null,
@@ -176,7 +178,7 @@ const useAuthStore = create<AuthState>()(
           token: data.token,
           user: data.user,
           // Same person, but an admin may have moved their office meanwhile.
-          BranchId: data.user?.BranchId ?? get().BranchId,
+          BranchId: idOf(data.user?.BranchId) ?? get().BranchId,
           company: data.company,
           permissions: data.permissions,
           access: data.access ?? get().access,
@@ -234,6 +236,8 @@ const useAuthStore = create<AuthState>()(
         return {
           ...current,
           ...p,
+          // A session saved before ids were normalised may hold BranchId "25".
+          UserId: idOf(p.UserId), CompId: idOf(p.CompId), BranchId: idOf(p.BranchId),
           accessCheckedAt: null,
           ...(trusted ? { isClientConfigured: DEV_API_BASE_URL != null || !!p.isClientConfigured } : { ...EMPTY, ...CLIENT_EMPTY }),
         };

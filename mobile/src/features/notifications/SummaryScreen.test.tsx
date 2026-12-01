@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fetchDailySummary } from "../../api/reportQueries";
 import { serverError } from "../../test/fixtures";
 import { makeNavigation, makeRoute, renderWithProviders } from "../../test/renderWithProviders";
-import SummaryScreen from "./SummaryScreen";
+import SummaryScreen, { splitBold } from "./SummaryScreen";
 
 jest.mock("../../api/reportQueries");
 
@@ -17,7 +17,9 @@ it("shows the day's text and hands it to the share sheet", async () => {
   jest.mocked(fetchDailySummary).mockResolvedValue({ day: "2026-12-01", body: BODY, stored: true, createdAt: "2026-12-01T21:30:00" });
   const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" });
   await mount();
-  expect(await screen.findByText(BODY)).toBeOnTheScreen();
+  // The markup is drawn as bold, not shown; the share sends it unchanged.
+  expect(await screen.findByText("Electronic Paradise · 1 Dec")).toBeOnTheScreen();
+  expect(screen.queryByText(/\*/)).toBeNull();
   expect(fetchDailySummary).toHaveBeenCalledWith({ Day: "2026-12-01" });
   expect(screen.getByTestId("summary-text").props.selectable).toBe(true);
   expect(screen.getByText(/^Sent .* long-press the text to copy$/)).toBeOnTheScreen();
@@ -43,4 +45,15 @@ it("an empty day and a failed load", async () => {
   expect(await screen.findByText("You do not have access to reports")).toBeOnTheScreen();
   await fireEvent.press(screen.getByText("Try again"));
   await waitFor(() => expect(fetchDailySummary).toHaveBeenCalledTimes(3));
+});
+
+it("splitBold: *bold* segments lose their asterisks; a lone star or one across a line stays text", () => {
+  expect(splitBold("*Daily summary - 1 Dec 2026*\nWalk-ins 12 · *Showrooms*: 3")).toEqual([
+    { text: "Daily summary - 1 Dec 2026", bold: true },
+    { text: "\nWalk-ins 12 · ", bold: false },
+    { text: "Showrooms", bold: true },
+    { text: ": 3", bold: false },
+  ]);
+  expect(splitBold("5 * 3\n*x")).toEqual([{ text: "5 * 3\n*x", bold: false }]);
+  expect(splitBold("")).toEqual([]);
 });

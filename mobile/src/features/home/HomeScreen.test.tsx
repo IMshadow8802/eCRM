@@ -313,6 +313,22 @@ describe("04 · complaints, tasks and leads", () => {
     expect(mockNav.navigate).toHaveBeenLastCalledWith("TaskDetail", { taskId: 2, workspaceId: 3, tab: "tat" });
   });
 
+  it("[M2] a presence-exempt person (not_tracked) gets no shift line and no 'Working late'", async () => {
+    jest.setSystemTime(new Date("2026-11-02T03:00:00+05:30"));
+    jest.mocked(fetchMyDay).mockResolvedValue(
+      envelope({
+        day: { key: "x", live: true },
+        me: { UserId: ME, FullName: null, ShiftEnd: "2026-11-02T18:30:00+05:30", status: { code: "not_tracked", label: "Not tracked" }, tasks: [] },
+      }),
+    );
+    signInWith("complaints");
+    await renderWithProviders(<HomeScreen />);
+    await screen.findByRole("button", { name: "Open 7" });
+    await waitFor(() => expect(screen.queryByText(/On shift until/)).toBeNull());
+    expect(screen.queryByText(/Working late/)).toBeNull();
+    expect(screen.getByText(/^Good night, /)).toBeOnTheScreen();
+  });
+
   it("no shift today (ShiftEnd null): the row keeps only + New", async () => {
     jest.mocked(fetchMyDay).mockResolvedValue(envelope({ day: { key: "x", live: true }, me: null }));
     signInWith("complaints");
@@ -723,14 +739,30 @@ describe("164 · shop floor", () => {
     signInShop("Own");
     await renderWithProviders(<HomeScreen />);
     const card = await screen.findByTestId("walkin-card");
-    expect(within(card).getByText("EP Model Town")).toBeOnTheScreen();
+    // [M4] Own reach: the figures are theirs, not the showroom's.
+    expect(within(card).getByText("Logged by you")).toBeOnTheScreen();
     expect(within(card).getByText("12")).toBeOnTheScreen();
     expect(within(card).getByText("₹1,43,970")).toBeOnTheScreen();
     expect(screen.queryByText("Enter today's door count")).toBeNull();
     await fireEvent.press(within(card).getByLabelText("Open Walk-ins today"));
     expect(mockNav.navigate).toHaveBeenLastCalledWith("WalkIns");
-    await fireEvent.press(screen.getByRole("button", { name: "Price & stock, 1 showrooms" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Price & stock" }));
     expect(mockNav.navigate).toHaveBeenLastCalledWith("ModelLookup");
+  });
+
+  it("[M3] a manager of one showroom sees its name; of several, a counted noun", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    expect(within(await screen.findByTestId("walkin-card")).getByText("EP Model Town")).toBeOnTheScreen();
+    expect(screen.getByText("Enter today's door count")).toBeOnTheScreen();
+  });
+
+  it("[M3] a showroom that is not the caller's home: '1 showroom', singular", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [{ ...STORE, BranchId: 9 }] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    expect(within(await screen.findByTestId("walkin-card")).getByText("1 showroom")).toBeOnTheScreen();
   });
 
   it("no showrooms in reach: no card, no tile", async () => {

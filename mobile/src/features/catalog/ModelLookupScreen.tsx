@@ -35,7 +35,8 @@ export function ModelCard({ m }: { m: ModelHit }) {
       />
       {m.nearest.length ? (
         <View style={styles.near}>
-          <Text variant="metaStrong">Nearest with stock</Text>
+          {/* Without office coordinates the list is same-region offices, not a distance ranking. */}
+          <Text variant="metaStrong">{m.nearest.some((n) => n.DistanceKm != null) ? "Nearest with stock" : "Other showrooms with stock"}</Text>
           {m.nearest.map((n) => (
             <Text key={n.BranchId} variant="meta" tabular>{`${n.BranchName} · ${n.Qty}${km(n.DistanceKm)}`}</Text>
           ))}

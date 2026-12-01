@@ -17,6 +17,11 @@ it("greets by the device's local hour", () => {
   for (const [hour, text] of cases) expect([hour, greetingFor(at(hour))]).toEqual([hour, text]);
 });
 
+it("an untracked person (no shift) is greeted by the hour, never 'Working late'", () => {
+  expect(greetingFor(at(4), true)).toBe("Good night");
+  expect(greetingFor(at(9), true)).toBe("Good morning");
+});
+
 it("longDate is the weekday, day and month", () => {
   expect(longDate(at(9))).toBe("Sunday, 2 August");
 });
