@@ -38,20 +38,20 @@ export default function PriceChanges() {
   const [field, setField] = useState(null);
 
   const columns = useMemo(() => [
-    { accessorKey: "Code", header: "Model", enableSorting: false, Cell: ({ row: { original: c } }) => (
+    { accessorKey: "Code", header: "Model", enableSorting: false, size: 210, Cell: ({ row: { original: c } }) => (
       <Box><Box sx={{ fontWeight: 700 }}>{c.Code}</Box>{c.Name && c.Name !== c.Code && <Box sx={{ fontSize: "calc(12rem / 15)", color: p.text.secondary }}>{c.Name}</Box>}</Box>
     ) },
-    { accessorKey: "BrandName", header: "Brand", enableSorting: false, Cell: ({ cell }) => cell.getValue() || "—" },
-    { accessorKey: "Field", header: "What", enableSorting: false, Cell: ({ cell }) => FIELDS.find((f) => f.value === cell.getValue())?.label ?? cell.getValue() },
-    { accessorKey: "Kind", header: "Type", enableSorting: false, Cell: ({ cell }) => {
+    { accessorKey: "BrandName", header: "Brand", enableSorting: false, size: 100, Cell: ({ cell }) => cell.getValue() || "—" },
+    { accessorKey: "Field", header: "What", enableSorting: false, size: 90, Cell: ({ cell }) => FIELDS.find((f) => f.value === cell.getValue())?.label ?? cell.getValue() },
+    { accessorKey: "Kind", header: "Type", enableSorting: false, size: 90, Cell: ({ cell }) => {
       const [label, tone] = KIND_CHIP[cell.getValue()] ?? [cell.getValue(), "default"];
       return <Chip size="sm" tone={tone} label={label} />;
     } },
-    { accessorKey: "OldValue", header: "Was", enableSorting: false, Cell: ({ cell }) => money(cell.getValue()) },
-    { accessorKey: "NewValue", header: "Now", enableSorting: false, Cell: ({ cell }) => money(cell.getValue()) },
-    { accessorKey: "Change", header: "Change", enableSorting: false, Cell: ({ row: { original: c } }) => (c.Change == null ? "—"
+    { accessorKey: "OldValue", header: "Was", enableSorting: false, size: 115, Cell: ({ cell }) => money(cell.getValue()) },
+    { accessorKey: "NewValue", header: "Now", enableSorting: false, size: 115, Cell: ({ cell }) => money(cell.getValue()) },
+    { accessorKey: "Change", header: "Change", enableSorting: false, size: 175, Cell: ({ row: { original: c } }) => (c.Change == null ? "—"
       : `${Number(c.Change) > 0 ? "+" : ""}${money(c.Change)}${c.ChangePct != null ? ` (${Number(c.ChangePct) > 0 ? "+" : ""}${Number(c.ChangePct).toFixed(1)}%)` : ""}`) },
-    { accessorKey: "ChangedAt", header: "When", enableSorting: false, Cell: ({ row: { original: c } }) => (
+    { accessorKey: "ChangedAt", header: "When", enableSorting: false, size: 230, Cell: ({ row: { original: c } }) => (
       <span>{formatDateTime(c.ChangedAt)}<span style={{ color: p.text.tertiary }}>{c.ImportId ? " · sheet" : " · by hand"}{c.ChangedByName ? ` · ${c.ChangedByName}` : ""}</span></span>
     ) },
   ], [p]);
