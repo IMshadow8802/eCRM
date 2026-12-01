@@ -27,6 +27,7 @@ describe("productController.save", () => {
       Id: 0, CompId: 5, UserId: 7, Name: "TV 43in", Code: "TV43",
       CategoryId: 12, UnitPrice: 45000, MarginPct: 10, IsActive: true,
       HSNCode: null, TaxPct: null, Unit: null, Description: null,
+      MRP: null, Incentive: null, BrandId: null,
     });
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json.mock.calls[0][0].data.Id).toBe(3);
@@ -117,5 +118,176 @@ describe("productController.delete", () => {
     const res = mockRes();
     await productController.delete(baseReq({ Id: 4 }), res);
     expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe("productController.save — 162 money + brand", () => {
+  it("sends MRP, Incentive and BrandId; blanks and BrandId 0 go as null", async () => {
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 3, ResponseCode: 200, ResponseMess: "ok" }]] });
+    await productController.save(baseReq({ Name: "UA55", MRP: "52900", Incentive: "500", BrandId: "4" }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ MRP: 52900, Incentive: 500, BrandId: 4 });
+    await productController.save(baseReq({ Name: "UA55", MRP: "", Incentive: null, BrandId: 0 }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[1][1]).toMatchObject({ MRP: null, Incentive: null, BrandId: null });
+  });
+});
+
+describe("productController.lookup", () => {
+  it("passes the caller, clamps Top and nests each model's nearest offices", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({
+      recordsets: [
+        [{ ProductId: 1, Code: "UA55", HomeQty: 2 }, { ProductId: 2, Code: "UA65", HomeQty: 0 }],
+        [{ ProductId: 2, BranchId: 25, Qty: 3, Rnk: 1 }],
+      ],
+    });
+    const res = mockRes();
+    await productController.lookup(baseReq({ Q: " ua5 ", Top: 999 }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_LookupModel", { CompId: 5, UserId: 7, Q: "ua5", Top: 50 });
+    const { models } = res.json.mock.calls[0][0].data;
+    expect(models[0].nearest).toEqual([]);
+    expect(models[1].nearest).toEqual([{ ProductId: 2, BranchId: 25, Qty: 3, Rnk: 1 }]);
+  });
+
+  it("an empty query answers no models without a DB call", async () => {
+    const res = mockRes();
+    await productController.lookup(baseReq({ Q: "  " }), res);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].data).toEqual({ models: [] });
+  });
+
+  it("defaults Top to 8", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [] });
+    const res = mockRes();
+    await productController.lookup(baseReq({ Q: "x" }), res);
+    expect(database.executeStoredProcedure.mock.calls[0][1].Top).toBe(8);
+    expect(res.json.mock.calls[0][0].data.models).toEqual([]);
+  });
+});
+
+describe("productController import", () => {
+  it("startImport returns the import id", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 12, ResponseCode: 200, ResponseMess: "Import started" }]] });
+    const res = mockRes();
+    await productController.startImport(baseReq({ FileName: "prices.xlsx" }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_StartProductImport", { CompId: 5, UserId: 7, FileName: "prices.xlsx" });
+    expect(res.json.mock.calls[0][0].data).toEqual({ importId: 12 });
+  });
+
+  it("startImport relays a failure", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 0, ResponseCode: 400, ResponseMess: "CompId and UserId are required" }]] });
+    const res = mockRes();
+    await productController.startImport(baseReq({}), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+
+  it.each([
+    [{ rows: [{ Code: "A" }] }, "Pick an import"],
+    [{ ImportId: 1 }, "No rows to import"],
+    [{ ImportId: 1, rows: Array.from({ length: 501 }, (_, i) => ({ RowNo: i + 1, Code: "A" })) }, "At most 500 rows at once"],
+    [{ ImportId: 1, rows: ["A"] }, "Every row must be an object"],
+  ])("importChunk 400s before any DB call: %j", async (body, message) => {
+    const res = mockRes();
+    await productController.importChunk(baseReq(body), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ code: "VALIDATION_ERROR", message });
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("importChunk sends cleaned rows and merges skipped rows from Node and SQL", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({
+      recordsets: [
+        [{ Id: 9, ResponseCode: 200, ResponseMess: "Chunk imported", Rows: 2, NewModels: 1, PriceChanges: 3, StockRows: 2, Skipped: 1 }],
+        [{ RowNo: 3, Code: "UA65", Reason: "name_taken" }],
+        [{ StockCode: "GODOWN9", Cells: 2 }],
+      ],
+    });
+    const res = mockRes();
+    await productController.importChunk(baseReq({ ImportId: 9, rows: [
+      { RowNo: 1, Code: " ua55 ", Price: "41,990", Stock: { rohini: 3 } },
+      { RowNo: 2, Code: "9.82E+09", Price: 1 },
+      { RowNo: 3, Code: "UA65", Name: "TV" },
+    ] }), res);
+    const p = database.executeStoredProcedure.mock.calls[0][1];
+    expect(p).toMatchObject({ CompId: 5, UserId: 7, ImportId: 9 });
+    expect(JSON.parse(p.RowsJson)).toEqual([
+      { RowNo: 1, Code: "UA55", Name: null, Price: 41990, Stock: { ROHINI: 3 } },
+      { RowNo: 3, Code: "UA65", Name: "TV" },
+    ]);
+    expect(res.json.mock.calls[0][0].data).toEqual({
+      counts: { Rows: 3, NewModels: 1, PriceChanges: 3, StockRows: 2, Skipped: 2 },
+      skipped: [{ RowNo: 2, Code: "9.82E+09", Reason: "bad_code" }, { RowNo: 3, Code: "UA65", Reason: "name_taken" }],
+      unknownStockCodes: [{ StockCode: "GODOWN9", Cells: 2 }],
+    });
+  });
+
+  it("importChunk with every row refused skips the DB", async () => {
+    const res = mockRes();
+    await productController.importChunk(baseReq({ ImportId: 9, rows: [{ RowNo: 1, Code: "" }] }), res);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].data.counts).toEqual({ Rows: 1, NewModels: 0, PriceChanges: 0, StockRows: 0, Skipped: 1 });
+  });
+
+  it("importChunk relays the SP's 409 (finished import / lock)", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 9, ResponseCode: 409, ResponseMess: "This import is already finished" }]] });
+    const res = mockRes();
+    await productController.importChunk(baseReq({ ImportId: 9, rows: [{ Code: "A" }] }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+  });
+
+  it("importChunk tolerates missing counts and result sets", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 9, ResponseCode: 200 }]] });
+    const res = mockRes();
+    await productController.importChunk(baseReq({ ImportId: 9, rows: [{ Code: "A" }] }), res);
+    expect(res.json.mock.calls[0][0].data).toEqual({
+      counts: { Rows: 1, NewModels: 0, PriceChanges: 0, StockRows: 0, Skipped: 0 }, skipped: [], unknownStockCodes: [],
+    });
+  });
+
+  it("finishImport passes RowsRead only when a whole number >= 0", async () => {
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 9, ResponseCode: 200, ResponseMess: "Import finished", RowsRead: 40 }]] });
+    const res = mockRes();
+    await productController.finishImport(baseReq({ ImportId: 9, RowsRead: 40 }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_FinishProductImport", { CompId: 5, UserId: 7, ImportId: 9, RowsRead: 40 });
+    expect(res.json.mock.calls[0][0].data.RowsRead).toBe(40);
+    await productController.finishImport(baseReq({ ImportId: 9, RowsRead: -1 }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[1][1].RowsRead).toBeNull();
+  });
+
+  it("finishImport 400s without an import", async () => {
+    const res = mockRes();
+    await productController.finishImport(baseReq({}), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe("productController.priceChanges", () => {
+  it("passes filters, clamps the page to 500 and maps pagination", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 1 }], [{ TotalRecords: 1, TotalPages: 1, CurrentPage: 1, PageSize: 500 }]] });
+    const res = mockRes();
+    await productController.priceChanges(baseReq({ Kind: "drop", Field: "mrp", From: "2026-11-01", To: "2026-12-01", PageSize: 900, SearchTerm: " ua ", ImportId: "3" }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_FetchPriceChanges", {
+      CompId: 5, PageNumber: 1, PageSize: 500, Kind: "drop", Field: "mrp", From: "2026-11-01", To: "2026-12-01", SearchTerm: "ua", ImportId: 3,
+    });
+    expect(res.json.mock.calls[0][0].data).toEqual({ changes: [{ Id: 1 }], pagination: { currentPage: 1, pageSize: 500, totalRecords: 1, totalPages: 1 } });
+  });
+
+  it.each([[{ Kind: "up" }], [{ Field: "cost" }], [{ From: "2026-13-01" }], [{ To: "x" }]])("400 on %j", async (body) => {
+    const res = mockRes();
+    await productController.priceChanges(baseReq(body), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("all filters empty go as null", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [] });
+    await productController.priceChanges({ user: { UserId: 7, CompId: 5 } }, mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Kind: null, Field: null, From: null, To: null, SearchTerm: null, ImportId: null });
+  });
+
+  it("500s when the SP throws", async () => {
+    database.executeStoredProcedure.mockRejectedValueOnce(new Error("boom"));
+    const res = mockRes();
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    await productController.priceChanges(baseReq({}), res);
+    expect(res.status).toHaveBeenCalledWith(500);
   });
 });

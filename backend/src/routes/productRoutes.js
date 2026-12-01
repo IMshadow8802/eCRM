@@ -13,4 +13,12 @@ router.post("/saveProduct", requirePayload, requireModule("settings", saveAction
 router.post("/fetchProducts", allowEmptyPayload, open(), productController.fetch);
 router.post("/deleteProduct", requirePayload, requireModule("settings", "delete"), productController.delete);
 
+// 163 price list + stock. The lookup and the price-change log are company-scoped
+// reads for every signed-in user; the import is settings work. No export (owner ruling 4).
+router.post("/lookup", allowEmptyPayload, open(), productController.lookup);
+router.post("/priceChanges", allowEmptyPayload, open(), productController.priceChanges);
+router.post("/startImport", allowEmptyPayload, requireModule("settings", "add"), productController.startImport);
+router.post("/importChunk", requirePayload, requireModule("settings", "add"), productController.importChunk);
+router.post("/finishImport", requirePayload, requireModule("settings", "add"), productController.finishImport);
+
 module.exports = router;
