@@ -25,6 +25,7 @@ describe("StoresToday", () => {
     expect(screen.getByTestId("today-Bills")).toHaveTextContent("▼ 14% vs last week");
     expect(screen.getByTestId("today-CapturedPct")).toHaveTextContent("75.0%▲ 4.5 pts vs last week");
     expect(screen.getByTestId("today-Revenue")).toHaveTextContent("none last week");
+    expect(screen.getByTestId("today-Revenue")).not.toHaveTextContent("▲");   // regression: was "▲ none last week"
     expect(screen.getByTestId("today-ConversionPct")).toHaveTextContent("15.0%");
     expect(screen.getByText(/1 showroom · against/)).toBeInTheDocument();
     expect(screen.queryByText("Footfall report")).toBeNull();
@@ -43,7 +44,7 @@ describe("StoresToday", () => {
     expect(versus(null, 3)).toBeNull();
     expect(versus(5, 5)).toEqual({ up: null, text: "same as last week" });
     expect(versus(80, 75.5, true)).toEqual({ up: true, text: "4.5 pts vs last week" });
-    expect(versus(2, 0)).toEqual({ up: true, text: "none last week" });
+    expect(versus(2, 0)).toEqual({ up: null, text: "none last week" });
     expect(versus(5, 10)).toEqual({ up: false, text: "50% vs last week" });
   });
 });

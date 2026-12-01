@@ -16,7 +16,7 @@ describe("Footfall rows", () => {
     expect(await screen.findByText("1 bill · ₹41,990")).toBeInTheDocument();
     expect(cap.footfallRows).toMatchObject({ BranchId: 25, Kind: "bill", PersonId: 17 });
     const row = screen.getByText("Harjeet Kaur").closest("tr");
-    expect(within(row).getByText("₹41,990.00 · R-9 · UA55")).toBeInTheDocument();
+    expect(within(row).getByText("₹41,990 · R-9 · UA55")).toBeInTheDocument();
     expect(within(row).getByText("Purchased")).toBeInTheDocument();
     expect(screen.getByText("Rohit Sharma", { selector: "p, span, div" })).toBeTruthy();
     expect(screen.getByTestId("rows-truncated")).toBeInTheDocument();

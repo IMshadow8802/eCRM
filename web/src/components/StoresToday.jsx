@@ -13,11 +13,11 @@ import useAuthStore from "../stores/useAuthStore";
 import { canAccessPath } from "../utils/routeAccess";
 import { WALKIN_ENDPOINTS } from "../api/shopQueries";
 import { keyInk, reportKey } from "../styles/tokens";
-import { formatCurrency } from "../utils/format";
+import { formatRupees } from "../utils/format";
 
 const fs = (px) => `calc(${px}rem / 15)`;
 const n0 = (v) => Number(v ?? 0).toLocaleString("en-IN");
-const rupees = (v) => formatCurrency(Math.round(Number(v ?? 0))).replace(/\.00$/, "");
+const rupees = (v) => formatRupees(v ?? 0);
 const pct = (v) => (v == null ? "—" : `${Number(v).toFixed(1)}%`);
 
 const TILES = [
@@ -35,7 +35,7 @@ export function versus(now, before, isPct) {
   const a = Number(now), b = Number(before);
   if (a === b) return { up: null, text: "same as last week" };
   if (isPct) return { up: a > b, text: `${Math.abs(a - b).toFixed(1)} pts vs last week` };
-  if (!b) return { up: true, text: "none last week" };
+  if (!b) return { up: null, text: "none last week" };   // nothing to compare with: neutral, no arrow
   return { up: a > b, text: `${Math.abs(Math.round(((a - b) / b) * 100))}% vs last week` };
 }
 

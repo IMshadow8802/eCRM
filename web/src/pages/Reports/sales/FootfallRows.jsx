@@ -17,7 +17,7 @@ import { HELP_GUIDES } from "../../../data/helpGuides";
 import useAppTable from "../../../components/table/useAppTable";
 import { useApiQuery } from "../../../hooks/useApiQuery";
 import { SHOP_REPORT_ENDPOINTS, outcomeOf } from "../../../api/shopQueries";
-import { formatCurrency, formatDateTime } from "../../../utils/format";
+import { formatDateTime, formatRupees } from "../../../utils/format";
 import OutcomeChip from "../../Sales/WalkIns/OutcomeChip";
 import { FootfallFilters } from "./FootfallReport";
 import { PATH, readDrill, readFilters, toBody, writeFilters } from "./footfall";
@@ -29,7 +29,7 @@ const DRILL_KEYS = ["PersonId", "Hour", "Kind", "Outcome", "Day"];
 export function drillTitle(drill, total, amountTotal) {
   const n = Number(total ?? 0).toLocaleString("en-IN");
   const what = drill.Kind === "bill"
-    ? `${n} ${Number(total) === 1 ? "bill" : "bills"} · ${formatCurrency(amountTotal ?? 0).replace(/\.00$/, "")}`
+    ? `${n} ${Number(total) === 1 ? "bill" : "bills"} · ${formatRupees(amountTotal ?? 0)}`
     : drill.Outcome ? `${n} ${outcomeOf(drill.Outcome).label.toLowerCase()}` : `${n} ${Number(total) === 1 ? "walk-in" : "walk-ins"}`;
   return `${what}${drill.Hour != null ? ` · ${drill.Hour}:00–${drill.Hour + 1}:00` : ""}`;
 }
@@ -66,7 +66,7 @@ export default function FootfallRows() {
     { accessorKey: "Outcome", header: "Outcome", Cell: ({ cell }) => <OutcomeChip value={cell.getValue()} /> },
     { accessorKey: "ProductCode", header: "Model", Cell: ({ row: { original: w } }) => [w.ProductCode, w.BrandName].filter(Boolean).join(" · ") || "—" },
     { accessorKey: "BillAmount", header: "Bill", Cell: ({ row: { original: w } }) => (w.BillAmount == null ? "—"
-      : `${formatCurrency(w.BillAmount)}${w.BillNo ? ` · ${w.BillNo}` : ""}${w.SoldProductCode ? ` · ${w.SoldProductCode}` : ""}`) },
+      : `${formatRupees(w.BillAmount)}${w.BillNo ? ` · ${w.BillNo}` : ""}${w.SoldProductCode ? ` · ${w.SoldProductCode}` : ""}`) },
     { accessorKey: "ServedByName", header: "Served by" },
     { accessorKey: "Note", header: "Note", Cell: ({ cell }) => cell.getValue() || "—" },
   ], [p]);

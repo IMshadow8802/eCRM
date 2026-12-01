@@ -86,9 +86,25 @@ export function byRegion(stores = []) {
 export function trend(now, before) {
   const a = Number(now ?? 0), b = Number(before ?? 0);
   if (!b && !a) return null;
-  if (!b) return { dir: "up", text: "new" };
+  if (!b) return { dir: "none", text: "none before" };   // neutral: nothing to compare with
   const d = Math.round(((a - b) / b) * 100);
   return { dir: d > 0 ? "up" : d < 0 ? "down" : "same", text: `${d > 0 ? "+" : ""}${d}%` };
+}
+
+/**
+ * The trend chart's points: exactly the 14 days ending on `to`, oldest first,
+ * one category per day, zero-filled. Days are matched on their YYYY-MM-DD text
+ * (never re-parsed through a time zone), so today is always the last tick.
+ */
+export function trendData(rows = [], to) {
+  const at = new Map(rows.map((r) => [String(r.Day).slice(0, 10), r]));
+  const end = dayjs(to);
+  return Array.from({ length: 14 }, (_, i) => {
+    const d = end.subtract(13 - i, "day");
+    const key = d.format("YYYY-MM-DD");
+    const r = at.get(key) ?? {};
+    return { key, day: d.format("D MMM"), Footfall: Number(r.Footfall ?? 0), "Walk-ins": Number(r.WalkIns ?? 0), Bills: Number(r.Bills ?? 0) };
+  });
 }
 
 /** Hours that have rows, as a continuous run (10 … 21), so a quiet hour shows as a gap. */

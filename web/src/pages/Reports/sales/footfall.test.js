@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
 import dayjs from "dayjs";
 
-import { byRegion, drillHref, heatStep, hourSpan, pct, readDrill, readFilters, sumLines, toBody, trend, writeFilters } from "./footfall";
+import { byRegion, drillHref, heatStep, hourSpan, pct, readDrill, readFilters, sumLines, toBody, trend, trendData, writeFilters } from "./footfall";
 
 const TODAY = dayjs("2026-12-01");
 const P = (s) => new URLSearchParams(s);
+
+describe("trendData (W7: the last point sits on the last tick)", () => {
+  it("is the 14 days ending on `to`, in order, one point per day, zero-filled", () => {
+    const rows = [
+      { Day: "2026-12-02T00:00:00.000Z", Footfall: 0, WalkIns: 0, Bills: 0 },
+      { Day: "2026-11-25", Footfall: 251, WalkIns: 61, Bills: 13 },
+      { Day: "2026-12-01", Footfall: 226, WalkIns: 55, Bills: 18 },
+    ];
+    const data = trendData(rows, "2026-12-02");
+    expect(data.map((d) => d.key)).toEqual(Array.from({ length: 14 }, (_, i) => dayjs("2026-11-19").add(i, "day").format("YYYY-MM-DD")));
+    expect(data[0].day).toBe("19 Nov");
+    expect(data.at(-1)).toEqual({ key: "2026-12-02", day: "2 Dec", Footfall: 0, "Walk-ins": 0, Bills: 0 });
+    expect(data.at(-2)).toMatchObject({ day: "1 Dec", Footfall: 226, "Walk-ins": 55, Bills: 18 });
+    expect(data[6]).toMatchObject({ day: "25 Nov", Footfall: 251 });
+    expect(data[1]).toMatchObject({ Footfall: 0, "Walk-ins": 0, Bills: 0 });
+  });
+});
 
 describe("footfall", () => {
   it("reads and writes the filters: today by default, ids only when set, bad ids dropped", () => {
@@ -44,7 +61,7 @@ describe("footfall", () => {
     expect(trend(12, 10)).toEqual({ dir: "up", text: "+20%" });
     expect(trend(5, 10)).toEqual({ dir: "down", text: "-50%" });
     expect(trend(10, 10)).toEqual({ dir: "same", text: "0%" });
-    expect(trend(3, 0)).toEqual({ dir: "up", text: "new" });
+    expect(trend(3, 0)).toEqual({ dir: "none", text: "none before" });   // neutral: no arrow against nothing
     expect(trend(0, null)).toBeNull();
   });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatDate, formatDateTime, formatCurrency, formatDue } from "./format";
+import { formatDate, formatDateTime, formatCurrency, formatDue, formatRupees } from "./format";
 
 describe("formatDate", () => {
   it("renders DD-MM-YYYY", () => {
@@ -90,5 +90,17 @@ describe("formatDue", () => {
   it("empty and invalid use the fallback", () => {
     expect(formatDue(null, { empty: "—" })).toBe("—");
     expect(formatDue("nope", { empty: "—" })).toBe("—");
+  });
+});
+
+describe("formatRupees", () => {
+  it("rounds to whole rupees with lakh grouping (shop-floor pages)", () => {
+    expect(formatRupees(393610)).toBe("₹3,93,610");
+    expect(formatRupees("38370.6")).toBe("₹38,371");
+    expect(formatRupees(0)).toBe("₹0");
+  });
+  it("returns the empty value for a missing or bad amount", () => {
+    expect(formatRupees(null)).toBe("");
+    expect(formatRupees("x", { empty: "—" })).toBe("—");
   });
 });

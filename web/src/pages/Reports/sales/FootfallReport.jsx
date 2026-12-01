@@ -22,17 +22,18 @@ import { useApiQuery } from "../../../hooks/useApiQuery";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { SHOP_REPORT_ENDPOINTS } from "../../../api/shopQueries";
 import { keyInk, reportKey } from "../../../styles/tokens";
-import { formatCurrency } from "../../../utils/format";
-import { byRegion, drillHref, heatStep, hourSpan, readFilters, toBody, trend, writeFilters } from "./footfall";
+import { formatRupees } from "../../../utils/format";
+import { byRegion, drillHref, heatStep, hourSpan, readFilters, toBody, trend, trendData, writeFilters } from "./footfall";
 
 const fs = (px) => `calc(${px}rem / 15)`;
 const n0 = (v) => Number(v ?? 0).toLocaleString("en-IN");
-const rupees = (v) => (v == null ? "—" : formatCurrency(Math.round(Number(v))).replace(/\.00$/, ""));
+const rupees = (v) => formatRupees(v, { empty: "—" });
 const pctText = (v) => (v == null ? "—" : `${Number(v).toFixed(1)}%`);
 
 function Arrow({ now, before }) {
   const t = trend(now, before);
   if (!t || t.dir === "same") return null;
+  if (t.dir === "none") return <span style={{ color: reportKey.zero, fontSize: fs(11), marginLeft: fs(4) }}>{t.text}</span>;
   const color = t.dir === "up" ? reportKey.better : reportKey.worse;
   return <span style={{ color, fontSize: fs(11), fontWeight: 600, marginLeft: fs(4) }} title={`Before: ${n0(before)}`}>{t.dir === "up" ? "▲" : "▼"} {t.text}</span>;
 }
@@ -78,21 +79,21 @@ function StoreRow({ line, filters, keys, label, strong, testId }) {
 
 const STORE_HEADS = ["Showroom", "Footfall", "Door count", "Walk-ins", "Captured", "Bills", "Conversion", "Revenue", "Avg bill", "Considering", "Follow-up", "Browsing"];
 
-function TrendChart({ rows }) {
+function TrendChart({ rows, to }) {
   const p = useTheme().tokens;
-  const data = rows.map((r) => ({ day: dayjs(r.Day).format("D MMM"), Footfall: Number(r.Footfall ?? 0), "Walk-ins": Number(r.WalkIns ?? 0), Bills: Number(r.Bills ?? 0) }));
+  const data = trendData(rows, to);
   if (!data.some((d) => d.Footfall || d["Walk-ins"] || d.Bills)) return <Box sx={{ p: 2, color: p.text.tertiary, fontSize: fs(13) }}>No walk-ins in these 14 days.</Box>;
   return (
     <ResponsiveContainer width="100%" height={240}>
       <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
         <CartesianGrid stroke={p.border.subtle} vertical={false} />
-        <XAxis dataKey="day" tick={{ fontSize: 11, fill: p.text.secondary }} />
+        <XAxis dataKey="day" interval={0} tick={{ fontSize: 11, fill: p.text.secondary }} />
         <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: p.text.secondary }} />
         <Tooltip />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Line type="monotone" dataKey="Footfall" stroke={keyInk(p, "stock")} strokeWidth={2} dot={false} />
-        <Line type="monotone" dataKey="Walk-ins" stroke={reportKey.new.text} strokeWidth={2} dot={false} />
-        <Line type="monotone" dataKey="Bills" stroke={reportKey.won.text} strokeWidth={2} dot={false} />
+        <Line type="monotone" dataKey="Footfall" stroke={keyInk(p, "stock")} strokeWidth={2} dot={false} isAnimationActive={false} />
+        <Line type="monotone" dataKey="Walk-ins" stroke={reportKey.new.text} strokeWidth={2} dot={false} isAnimationActive={false} />
+        <Line type="monotone" dataKey="Bills" stroke={reportKey.won.text} strokeWidth={2} dot={false} isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer>
   );
@@ -241,7 +242,7 @@ export default function FootfallReport() {
           </Box>
         </Section>
         <Section title="Last 14 days" subtitle={`Ending ${dayjs(filters.to).format("D MMM YYYY")}`} testId="footfall-trend">
-          <TrendChart rows={data?.trend ?? []} />
+          <TrendChart rows={data?.trend ?? []} to={filters.to} />
         </Section>
         <Section title="Busy hours" subtitle="Walk-ins per showroom by the hour they came in. Darker = busier." testId="footfall-hours-card">
           <HourGrid hours={data?.hours ?? []} stores={stores} filters={filters} />
