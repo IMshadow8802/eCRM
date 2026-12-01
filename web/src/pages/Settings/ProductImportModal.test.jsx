@@ -3,7 +3,9 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import renderWithProviders from "../../test/renderWithProviders";
-import { mockShop } from "../../test/shopMocks";
+import { BRANCHES, mockShop } from "../../test/shopMocks";
+import { server } from "../../test/mocks/server";
+import { http, HttpResponse, delay } from "msw";
 import ProductImportModal from "./ProductImportModal";
 
 const mockRead = vi.fn();
@@ -48,6 +50,22 @@ describe("ProductImportModal", () => {
     expect(screen.getByTestId("unknown-categories")).toHaveTextContent("Speakers (4)");
     await user.click(screen.getByTestId("product-import-close"));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("a sheet read before the offices arrive still maps its stock-code columns once they do (regression)", async () => {
+    mockRead.mockResolvedValueOnce(sheetOf(1));
+    mockShop();
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    server.use(http.post("*/api/users/fetchBranches", async () => { await gate; await delay(1); return HttpResponse.json({ success: true, data: { branches: BRANCHES } }); }));
+    const user = userEvent.setup();
+    renderWithProviders(<ProductImportModal open onClose={() => {}} />);
+    await pick(user);
+    await waitFor(() => expect(screen.getByTestId("pmap-0-input")).toHaveValue("Model number"));
+    expect(screen.getByTestId("pmap-2-input")).toHaveValue("Ignore");
+    release();
+    await waitFor(() => expect(screen.getByTestId("pmap-2-input")).toHaveValue("Stock at Rohini"));
+    expect(screen.getByTestId("pmap-1-input")).toHaveValue("Price");
   });
 
   it("stops at a refused chunk and Continue resends only the unsent chunks", async () => {

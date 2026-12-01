@@ -4,7 +4,7 @@
 // run; Continue resends from that chunk (a replayed chunk changes nothing, so a
 // resume never double-counts). Lazy: the only importer of utils/sheetRead's
 // read-excel-file on this page. No download of anything (owner ruling 4).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { useQueryClient } from "@tanstack/react-query";
@@ -47,6 +47,13 @@ export default function ProductImportModal({ open, onClose }) {
   const [busy, setBusy] = useState(false);
   // { importId, at (next chunk), counts, skipped, unknown, done, totals }
   const [run, setRun] = useState(null);
+
+  // Offices can arrive after the sheet was read: a stock-code heading then still finds its office.
+  useEffect(() => {
+    if (!sheet || run) return;
+    const guess = guessMapping(sheet.headers, offices);
+    setMapping((m) => m.map((t, i) => (t === "ignore" && guess[i]?.startsWith("stock:") ? guess[i] : t)));
+  }, [offices]); // only when the offices change: a hand-picked column is kept
 
   const rows = useMemo(() => (sheet ? buildRows(sheet.rows, mapping) : []), [sheet, mapping]);
   const hasCode = mapping.includes("Code");
