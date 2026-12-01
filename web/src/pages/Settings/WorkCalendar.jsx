@@ -314,8 +314,12 @@ function RulesTab({ settings, tatPolicy, canEdit, run }) {
     CallStart: hhmm(s.CallStartMin ?? 540),
     CallEnd: hhmm(s.CallEndMin ?? 1260),
     CallbackCap: String(s.CallbackCap ?? 20),
+    // Nightly summary (165): NULL = off; minutes of the day otherwise.
+    SummaryOn: s.SummaryAtMin != null,
+    SummaryAt: hhmm(s.SummaryAtMin ?? 1290),
   });
   const [callError, setCallError] = useState("");
+  const [summaryError, setSummaryError] = useState("");
   const [tat, setTat] = useState(() =>
     Object.fromEntries(PRIORITIES.map((p) => [p, hoursOf(tatPolicy.find((t) => t.Priority === p)?.Minutes)])),
   );
@@ -329,12 +333,16 @@ function RulesTab({ settings, tatPolicy, canEdit, run }) {
     const CallEndMin = minutesOf(form.CallEnd);
     if (CallStartMin == null || CallEndMin == null || CallStartMin >= CallEndMin) return setCallError("Calling hours must start before they end");
     setCallError("");
+    const SummaryAtMin = form.SummaryOn ? minutesOf(form.SummaryAt) : -1; // -1 = off
+    if (SummaryAtMin == null) return setSummaryError("Pick the time to send it");
+    setSummaryError("");
     const ok = await run(
       () => saveCompanySetting({
         LateGraceMin: Number(form.LateGraceMin), SessionBufferMin: Number(form.SessionBufferMin),
         WarnPct: Number(form.WarnPct), NotifyNotSignedIn: form.NotifyNotSignedIn, GoLiveDate: form.GoLiveDate || null,
         CommissionDueOn: form.CommissionDueOn,
         CallStartMin, CallEndMin, CallbackCap: Number(form.CallbackCap),
+        SummaryAtMin,
       }),
       "Rules saved",
     );
@@ -374,6 +382,17 @@ function RulesTab({ settings, tatPolicy, canEdit, run }) {
           hint="Contacts are handed out only between these times." />
       </Box>
       {num("Booked callbacks per caller", "CallbackCap", "The most callbacks one caller can have booked at a time.")}
+      <h3>Daily summary</h3>
+      <Switch
+        label="Send admins the day's summary every evening"
+        checked={form.SummaryOn} disabled={!canEdit}
+        onChange={(e) => setForm((f) => ({ ...f, SummaryOn: e.target.checked }))}
+        data-testid="summary-on"
+      />
+      {form.SummaryOn && (
+        <TextInput label="Send it at" type="time" value={form.SummaryAt} onChange={set("SummaryAt")} disabled={!canEdit}
+          error={summaryError || undefined} hint="Admins get it in the bell at this time; Reports › Daily summary shows any day." data-testid="summary-at" />
+      )}
       <h3>Time allowed per task, by priority (working hours)</h3>
       {PRIORITIES.map((p) => (
         <TextInput

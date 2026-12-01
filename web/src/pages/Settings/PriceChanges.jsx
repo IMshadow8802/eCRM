@@ -22,7 +22,7 @@ const KINDS = [
   { value: "increase", label: "Increases" },
   { value: "new", label: "New" },
 ];
-export const FIELDS = [
+const FIELDS = [
   { value: "price", label: "Price" },
   { value: "mrp", label: "MRP" },
   { value: "incentive", label: "Incentive" },

@@ -163,7 +163,7 @@ describe("WorkCalendar", () => {
     await waitFor(() => expect(bodies["tat/saveTatPolicy"]).toBeDefined());
     expect(bodies["work/saveCompanySetting"]).toEqual({
       LateGraceMin: 10, SessionBufferMin: 30, WarnPct: 80, NotifyNotSignedIn: true, GoLiveDate: "2026-11-01",
-      CommissionDueOn: "manual", CallStartMin: 540, CallEndMin: 1260, CallbackCap: 20,
+      CommissionDueOn: "manual", CallStartMin: 540, CallEndMin: 1260, CallbackCap: 20, SummaryAtMin: -1,
     });
     expect(bodies["tat/saveTatPolicy"]).toEqual({ Items: [{ Priority: "high", Minutes: 150 }, { Priority: "low", Minutes: 1440 }] });
   });
@@ -184,6 +184,27 @@ describe("WorkCalendar", () => {
     fireEvent.change(from, { target: { value: "10:00" } });
     await user.click(screen.getByRole("button", { name: "Save rules" }));
     await waitFor(() => expect(bodies["work/saveCompanySetting"]).toMatchObject({ CallStartMin: 600, CallEndMin: 1260, CallbackCap: 20 }));
+  });
+
+  it("the nightly summary time: prefilled from SummaryAtMin, off sends -1, a cleared time is refused", async () => {
+    settings.settings = { ...settings.settings, SummaryAtMin: 1290 };
+    const user = userEvent.setup();
+    renderWithProviders(<WorkCalendar />);
+    await user.click(await screen.findByTestId("work-calendar-tabs-rules"));
+    const at = await screen.findByLabelText("Send it at");
+    expect(at).toHaveValue("21:30");
+    fireEvent.change(at, { target: { value: "20:15" } });
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    await waitFor(() => expect(bodies["work/saveCompanySetting"]).toMatchObject({ SummaryAtMin: 1215 }));
+    delete bodies["work/saveCompanySetting"];
+    fireEvent.change(at, { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(await screen.findByText("Pick the time to send it")).toBeInTheDocument();
+    expect(bodies["work/saveCompanySetting"]).toBeUndefined();
+    await user.click(screen.getByText("Send admins the day's summary every evening"));
+    expect(screen.queryByLabelText("Send it at")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    await waitFor(() => expect(bodies["work/saveCompanySetting"]).toMatchObject({ SummaryAtMin: -1 }));
   });
 
   it("shows the current 'Commission becomes payable' value and sends a changed one", async () => {
