@@ -4,9 +4,11 @@
 // POST /api/calling/importContacts. Pure apart from readSheet. The backend
 // cleans every row again (utils/callingImport.js) — this is the courtesy pass
 // that lets the modal show what will happen before anything is sent.
-// read-excel-file is imported ONLY inside readSheet, so it lands in this
-// modal's lazy chunk and nowhere else.
+// Reading the file is utils/sheetRead (re-exported here so the modal keeps one import).
 import { normalizeMobile } from "../../../utils/mobile";
+import { CHUNK, cellText, chunks, normHeader as norm, parseCsv, readSheet } from "../../../utils/sheetRead";
+
+export { CHUNK, chunks, parseCsv, readSheet };
 
 export const TARGETS = [
   { value: "Name", label: "Name" },
@@ -23,52 +25,7 @@ export const TARGETS = [
   { value: "ignore", label: "Ignore" },
 ];
 export const MAX_ROWS = 50000;
-export const CHUNK = 500;
 const FIELDS = ["Name", "Company", "City", "State", "Pincode", "Email", "Address", "Dnc"];
-
-/** RFC 4180: quoted fields, "" escape, separators and newlines inside quotes, CRLF, BOM, trailing blank lines. */
-export function parseCsv(text) {
-  const s = String(text ?? "").replace(/^﻿/, "");
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < s.length; i += 1) {
-    const ch = s[i];
-    if (quoted) {
-      if (ch === '"' && s[i + 1] === '"') { cell += '"'; i += 1; }
-      else if (ch === '"') quoted = false;
-      else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ",") { row.push(cell); cell = ""; }
-    else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && s[i + 1] === "\n") i += 1;
-      row.push(cell); rows.push(row); row = []; cell = "";
-    } else cell += ch;
-  }
-  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
-  while (rows.length && rows[rows.length - 1].every((c) => c.trim() === "")) rows.pop();
-  return rows;
-}
-
-const pad = (n) => String(n).padStart(2, "0");
-// Local calendar day, never toISOString() (UTC rolls an IST date back).
-const cellText = (v) => {
-  if (v == null) return "";
-  if (v instanceof Date) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
-  return String(v).trim();
-};
-
-/** { headers, rows, first } from a .csv or .xlsx File; the first row is the header (`first` = it as typed). */
-export async function readSheet(file) {
-  const csv = /\.csv$/i.test(file.name ?? "") || file.type === "text/csv";
-  const raw = csv ? parseCsv(await file.text()) : await (await import("read-excel-file/browser")).readSheet(file);
-  const all = raw.map((r) => r.map(cellText));
-  while (all.length && all[all.length - 1].every((c) => c === "")) all.pop();
-  if (!all.length) return { headers: [], rows: [], first: [] };
-  const headers = all[0].map((h, i) => h || `Column ${i + 1}`);
-  return { headers, rows: all.slice(1), first: all[0] };
-}
 
 /**
  * True when the first row reads like a contact rather than headings: one of its cells is a
@@ -111,7 +68,6 @@ export function guessFromData(rows, width) {
   return out;
 }
 
-const norm = (h) => String(h ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const RULES = [
   ["Mobile", (h) => /\b(mobile|phone|cell|whatsapp)/.test(h) || /\bcontact (no|number)\b/.test(h) || h === "contact"],
   ["Company", (h) => /\b(company|firm|shop|business)/.test(h) && !/\b(addr|adress|location)/.test(h)], // "Shop address" is an address
@@ -188,5 +144,3 @@ export function buildRows(rows, mapping, headers) {
   });
   return { rows: out, repeated };
 }
-
-export const chunks = (rows, size = CHUNK) => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size));

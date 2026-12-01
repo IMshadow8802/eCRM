@@ -1,29 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
-  buildRows, chunks, cleanNumber, guessFromData, guessMapping, headerAsData, looksLikeData, MAX_ROWS, CHUNK, parseCsv, readSheet, splitNumbers, TARGETS,
+  buildRows, cleanNumber, guessFromData, guessMapping, headerAsData, looksLikeData, MAX_ROWS, CHUNK, splitNumbers, TARGETS,
 } from "./sheetParse";
 
-const readXlsx = vi.fn();
-vi.mock("read-excel-file/browser", () => ({ readSheet: (...a) => readXlsx(...a) }));
-
-// jsdom's File has no text(); a browser's does.
-const csvFile = (text, name) => Object.assign(new File([text], name), { text: async () => text });
 
 describe("sheetParse", () => {
   it("names the targets in order and the limits", () => {
     expect(TARGETS.map((t) => t.value)).toEqual(["Name", "Mobile", "AltMobile", "Company", "City", "State", "Pincode", "Email", "Address", "Dnc", "extra", "ignore"]);
     expect(TARGETS.find((t) => t.value === "extra").label).toBe("Keep as extra");
     expect([MAX_ROWS, CHUNK]).toEqual([50000, 500]);
-  });
-
-  it("parses quoted CSV with commas, quotes and newlines inside a field", () => {
-    expect(parseCsv('﻿Name,Mobile\r\n"Shah, R ""Raju""","98250\n12345"\r\n\r\n')).toEqual([["Name", "Mobile"], ['Shah, R "Raju"', "98250\n12345"]]);
-  });
-
-  it("parses plain LF CSV and a last line without a newline", () => {
-    expect(parseCsv("a,b\n1,2")).toEqual([["a", "b"], ["1", "2"]]);
-    expect(parseCsv("")).toEqual([]);
   });
 
   it.each([["9825012345.0", "9825012345"], ["+91 98250-12345", "9825012345"], ["098250 12345", "9825012345"],
@@ -75,23 +61,6 @@ describe("sheetParse", () => {
   it("a mapped but empty alt column still takes the second number of the mobile cell", () => {
     const { rows } = buildRows([["9825012345 / 9898011111", ""]], ["Mobile", "AltMobile"], ["M", "A"]);
     expect(rows[0]).toMatchObject({ Mobile: "9825012345", AltMobile: "9898011111" });
-  });
-
-  it("chunks by 500", () => expect(chunks(Array.from({ length: 1201 }, (_, i) => ({ RowNo: i }))).map((c) => c.length)).toEqual([500, 500, 201]));
-
-  it("reads a CSV file through the CSV parser", async () => {
-    const file = csvFile("Name,Mobile\nA,9825012345\n", "list.csv");
-    expect(await readSheet(file)).toEqual({ headers: ["Name", "Mobile"], rows: [["A", "9825012345"]], first: ["Name", "Mobile"] });
-  });
-
-  it("reads an xlsx through read-excel-file, cells as trimmed strings", async () => {
-    readXlsx.mockResolvedValueOnce([[" Name ", null, "Joined"], ["A", 9825012345, new Date(2026, 1, 3)], ["B", true, null], [null, null, null]]);
-    const file = new File(["x"], "list.xlsx");
-    expect(await readSheet(file)).toEqual({ headers: ["Name", "Column 2", "Joined"], rows: [["A", "9825012345", "2026-02-03"], ["B", "true", ""]], first: ["Name", "", "Joined"] });
-  });
-
-  it("an empty file has no headers and no rows", async () => {
-    expect(await readSheet(csvFile("", "e.csv"))).toEqual({ headers: [], rows: [], first: [] });
   });
 
   // A client's sheet had no heading row: customer #1 became the headings and 26,650 contacts came in nameless.
