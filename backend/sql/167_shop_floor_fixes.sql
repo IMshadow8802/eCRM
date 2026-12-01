@@ -1,7 +1,8 @@
 -- ===========================================================================
 -- 167 — shop-floor fixes after the Phase 1 browser review (2026-12-02):
 --       price changes say "new" only for a model that save/import created,
---       and the price-list import takes Brand and Category columns.
+--       and the price-list import takes Brand and Category columns; walk-ins
+--       store the sold model and never book a follow-up at midnight.
 -- ---------------------------------------------------------------------------
 -- Plan: docs/superpowers/plans/2026-12-01-epcrm-shop-floor.md (review fixes W4, W5).
 --       Contract: docs/superpowers/specs/2026-12-01-epcrm-shop-floor/sql-contract.md
@@ -15,7 +16,13 @@
 --   sp_ImportProducts   + Brand / Category per row, RS4 unknown categories, IsNew
 --   sp_SaveProduct      IsNew on the log row of a created product
 --   sp_FetchPriceChanges Kind new = IsNew 1; new Kind 'set' = OldValue NULL, IsNew 0
--- The three procedures are copied from their live EPCRM definitions
+--   sp_SaveWalkIn       purchased: SoldProductId = ISNULL(@SoldProductId, @ProductId);
+--                       first follow-up never at midnight (see rules)
+--   sp_SaveDailySummary + @NotifyBody: the bell preview is the headline figures,
+--                       not the start of the WhatsApp text (§7)
+--   data (§6)           open follow-ups of walk-in leads due at exactly 00:00 moved
+--                       to the same rule (EPCRM's seeded walk-ins)
+-- The five procedures are copied from their live EPCRM definitions
 -- (sys.sql_modules, 2026-12-02); changed lines carry "-- 167".
 --
 -- Rules carried here:
@@ -28,6 +35,11 @@
 --     name not yet a lookup becomes one (Kind 'brand', one per name whatever its
 --     case); a category is never created: unknown names come back in RS4 and the
 --     row's prices and stock still save. Replaying a chunk creates nothing twice.
+--   * Deploy: apply 167 before the backend that sends @NotifyBody (only
+--     companies with SummaryAtMin set, i.e. EPCRM, run the nightly summary).
+--   * Walk-in follow-up time: 'followup' with a date but no time (00:00) takes
+--     the visit's time of day, or 11:00 when the visit was outside 10:00-21:00;
+--     'considering' is due at the visit time itself (call back today).
 -- ===========================================================================
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -481,6 +493,394 @@ END
 GO
 
 -- ===========================================================================
+-- §5 sp_SaveWalkIn
+-- ===========================================================================
+-- ===========================================================================
+-- §5 the walk-in save — the only writer of tblWalkIn
+-- ---------------------------------------------------------------------------
+-- @Id = 0 logs a walk-in; @Id > 0 edits it; @Void = 1 voids it (soft delete).
+-- Outcome:
+--   purchased   -> BillAmount required; the showroom's customer is the linked
+--                  lead's customer, else matched on (CompId, BranchId, Mobile)
+--                  among active customers (sp_ConvertLead's rule), else created;
+--                  IncentiveAmt = tblProduct.Incentive of the sold model
+--                  (SoldProductId, else ProductId) at that moment.
+--   considering / followup -> EXEC sp_SaveLead @WalkInId (source Code 'walkin',
+--                  owner ServedBy, office the showroom, first follow-up
+--                  @FollowUpAt — required for followup, today for considering),
+--                  unless @LeadId links an existing (visible) lead instead.
+--   browsing    -> the row only.
+-- Edit: same day by ServedBy / CreatedBy, or any day by someone with leads Edit
+-- and Wide write reach over the showroom. The showroom never changes. Once a
+-- walk-in made a lead or a bill its outcome is fixed (void + log again); a
+-- browsing walk-in may move to any outcome, which then runs that outcome's step.
+-- 167: a purchase with no sold model stores the model looked at (the form's
+--      "Same as <model>"); a follow-up date with no time takes the visit's time
+--      of day (11:00 when the visit was outside 10:00-21:00); a 'considering'
+--      lead's first follow-up is due at the visit time, not midnight.
+-- The status row (Id, ResponseCode, ResponseMess, LeadId, CustomerId) is always
+-- the LAST result set; when a lead is made, sp_SaveLead's row precedes it.
+-- ---------------------------------------------------------------------------
+CREATE OR ALTER PROC dbo.sp_SaveWalkIn
+    @Id               INT            = 0,
+    @CompId           INT,
+    @UserId           INT,
+    @BranchId         INT            = NULL,   -- required on create; ignored on edit
+    @VisitAt          DATETIME       = NULL,   -- NULL: now (create) / unchanged (edit)
+    @Mobile           VARCHAR(20)    = NULL,
+    @Name             NVARCHAR(200)  = NULL,
+    @Pincode          VARCHAR(10)    = NULL,
+    @CategoryIdsJson  NVARCHAR(200)  = NULL,
+    @ProductId        INT            = NULL,
+    @BrandId          INT            = NULL,
+    @Budget           DECIMAL(18,2)  = NULL,
+    @Outcome          VARCHAR(12)    = NULL,
+    @SoldProductId    INT            = NULL,
+    @BillAmount       DECIMAL(18,2)  = NULL,
+    @BillNo           VARCHAR(30)    = NULL,
+    @ServedBy         INT            = NULL,   -- NULL: the caller (create) / unchanged (edit)
+    @Note             NVARCHAR(500)  = NULL,
+    @WaOptIn          BIT            = 0,
+    @FollowUpAt       DATETIME       = NULL,   -- followup only: the lead's first follow-up
+    @LeadId           INT            = NULL,   -- link an existing open lead instead of making one
+    @Void             BIT            = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @Id = ISNULL(@Id, 0);
+    SET @Void = ISNULL(@Void, 0);
+
+    IF ISNULL(@CompId, 0) <= 0 OR ISNULL(@UserId, 0) <= 0
+    BEGIN SELECT @Id AS Id, 400 AS ResponseCode, 'CompId and UserId are required' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId; RETURN; END
+
+    DECLARE @Lvl TINYINT, @CanAdd BIT, @CanEdit BIT;
+    SELECT @Lvl = ISNULL(ReachLevel, 1), @CanAdd = CanAdd, @CanEdit = CanEdit FROM dbo.fn_AccessScope(@CompId, @UserId, 'leads');
+    IF @Lvl IS NULL
+    BEGIN SELECT @Id AS Id, 403 AS ResponseCode, 'You do not have access to walk-ins' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId; RETURN; END
+
+    DECLARE @Offices TABLE (BranchId BIGINT NOT NULL PRIMARY KEY, CanWrite BIT NOT NULL, Wide BIT NOT NULL);
+    INSERT INTO @Offices SELECT BranchId, CanWrite, Wide FROM dbo.fn_WalkInOffices(@CompId, @UserId);
+
+    DECLARE @OldBranch INT, @OldOutcome VARCHAR(12), @OldLead INT, @OldServed INT, @OldCreated INT,
+            @OldVisit DATETIME, @OldSold INT, @OldIncentive DECIMAL(18,2), @OldCustomer INT, @OldDeleted DATETIME;
+
+    IF @Id > 0
+    BEGIN
+        SELECT @OldBranch = BranchId, @OldOutcome = Outcome, @OldLead = LeadId, @OldServed = ServedBy,
+               @OldCreated = CreatedBy, @OldVisit = VisitAt, @OldSold = SoldProductId, @OldIncentive = IncentiveAmt,
+               @OldCustomer = CustomerId, @OldDeleted = DeletedAt
+        FROM dbo.tblWalkIn WHERE Id = @Id AND CompId = @CompId;
+        IF @OldBranch IS NULL OR @OldDeleted IS NOT NULL
+           OR NOT EXISTS (SELECT 1 FROM dbo.fn_VisibleWalkIns(@CompId, @UserId) WHERE WalkInId = @Id)
+        BEGIN SELECT @Id AS Id, 404 AS ResponseCode, 'Walk-in not found' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId; RETURN; END
+        IF NOT (   ((@OldServed = @UserId OR @OldCreated = @UserId) AND CAST(@OldVisit AS DATE) = CAST(GETDATE() AS DATE))
+                OR (@CanEdit = 1 AND EXISTS (SELECT 1 FROM @Offices WHERE BranchId = @OldBranch AND Wide = 1 AND CanWrite = 1)))
+        BEGIN SELECT @Id AS Id, 403 AS ResponseCode, 'You can change only today''s walk-ins you logged' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+
+        IF @Void = 1
+        BEGIN
+            UPDATE dbo.tblWalkIn SET DeletedAt = GETDATE(), DeletedBy = @UserId, EditBy = @UserId, UpdatedAt = GETDATE()
+            WHERE Id = @Id AND CompId = @CompId AND DeletedAt IS NULL;
+            SELECT @Id AS Id, 200 AS ResponseCode, 'Walk-in voided' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId;
+            RETURN;
+        END
+        SET @BranchId = @OldBranch;
+        SET @VisitAt  = ISNULL(@VisitAt, @OldVisit);
+        SET @ServedBy = ISNULL(NULLIF(@ServedBy, 0), @OldServed);
+        IF @OldLead IS NOT NULL SET @LeadId = NULL;               -- a linked lead never changes
+    END
+    ELSE IF @Void = 1
+    BEGIN SELECT 0 AS Id, 400 AS ResponseCode, 'Pick a walk-in to void' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId; RETURN; END
+
+    -- normalise + validate the form
+    SET @Mobile          = LTRIM(RTRIM(@Mobile));
+    SET @Name            = NULLIF(LTRIM(RTRIM(@Name)), N'');
+    SET @Pincode         = LTRIM(RTRIM(@Pincode));
+    SET @Outcome         = LOWER(LTRIM(RTRIM(@Outcome)));
+    SET @CategoryIdsJson = NULLIF(LTRIM(RTRIM(@CategoryIdsJson)), N'');
+    SET @Note            = NULLIF(LTRIM(RTRIM(@Note)), N'');
+    SET @BillNo          = NULLIF(LTRIM(RTRIM(@BillNo)), '');
+    SET @ServedBy        = ISNULL(NULLIF(@ServedBy, 0), @UserId);
+    SET @VisitAt         = ISNULL(@VisitAt, GETDATE());
+    IF @ProductId <= 0 SET @ProductId = NULL;
+    IF @SoldProductId <= 0 SET @SoldProductId = NULL;
+    IF @BrandId <= 0 SET @BrandId = NULL;
+    IF @LeadId <= 0 SET @LeadId = NULL;
+
+    DECLARE @Err NVARCHAR(200) =
+        CASE WHEN @Mobile IS NULL OR @Mobile NOT LIKE '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' THEN N'Enter a 10-digit mobile number'
+             WHEN @Name IS NULL THEN N'Name is required'
+             WHEN @Pincode IS NULL OR @Pincode NOT LIKE '[1-9][0-9][0-9][0-9][0-9][0-9]' THEN N'PIN code must be 6 digits'
+             WHEN @Outcome IS NULL OR @Outcome NOT IN ('purchased', 'considering', 'followup', 'browsing') THEN N'Pick what happened'
+             WHEN @CategoryIdsJson IS NOT NULL AND (ISJSON(@CategoryIdsJson) = 0 OR LEFT(@CategoryIdsJson, 1) <> N'[') THEN N'Categories must be a list'
+             WHEN @Budget < 0 THEN N'Budget cannot be negative'
+             WHEN @Outcome = 'purchased' AND (@BillAmount IS NULL OR @BillAmount <= 0) THEN N'Enter the bill amount'
+             WHEN @VisitAt > DATEADD(MINUTE, 5, GETDATE()) OR @VisitAt < DATEADD(DAY, -7, CAST(CAST(GETDATE() AS DATE) AS DATETIME))
+                  THEN N'Visit time must be within the last 7 days'
+        END;
+    IF @Err IS NOT NULL
+    BEGIN SELECT @Id AS Id, 400 AS ResponseCode, @Err AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+    IF @Id > 0 AND @Outcome <> @OldOutcome AND (@OldOutcome = 'purchased' OR @OldLead IS NOT NULL)
+    BEGIN SELECT @Id AS Id, 409 AS ResponseCode, 'This walk-in already made a lead or a bill — void it and log it again' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+    IF @Outcome <> 'purchased' SELECT @BillAmount = NULL, @BillNo = NULL, @SoldProductId = NULL;
+    IF @Outcome = 'purchased' SET @SoldProductId = ISNULL(@SoldProductId, @ProductId);   -- 167: "Same as the model looked at"
+    IF @Outcome = 'browsing' SET @LeadId = NULL;
+
+    -- what this save does beyond the row
+    DECLARE @MakeLead BIT = CASE WHEN @Outcome IN ('considering', 'followup') AND @LeadId IS NULL
+                                       AND (@Id = 0 OR (@OldOutcome = 'browsing' AND @OldLead IS NULL)) THEN 1 ELSE 0 END;
+    DECLARE @MakeCustomer BIT = CASE WHEN @Outcome = 'purchased' AND (@Id = 0 OR @OldOutcome <> 'purchased') THEN 1 ELSE 0 END;
+
+    IF @MakeLead = 1 AND @Outcome = 'followup' AND (@FollowUpAt IS NULL OR @FollowUpAt < CAST(CAST(GETDATE() AS DATE) AS DATETIME))
+    BEGIN SELECT @Id AS Id, 400 AS ResponseCode, 'Pick when to follow up' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+    IF (@ProductId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.tblProduct WHERE Id = @ProductId AND CompId = @CompId))
+       OR (@SoldProductId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.tblProduct WHERE Id = @SoldProductId AND CompId = @CompId))
+    BEGIN SELECT @Id AS Id, 400 AS ResponseCode, 'Invalid product' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+    IF @BrandId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.tblLookup WHERE Id = @BrandId AND CompId = @CompId AND Kind = 'brand')
+    BEGIN SELECT @Id AS Id, 400 AS ResponseCode, 'Invalid brand' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+
+    IF @Id = 0
+    BEGIN
+        IF ISNULL(@CanAdd, 0) = 0
+        BEGIN SELECT 0 AS Id, 403 AS ResponseCode, 'You cannot log walk-ins' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId; RETURN; END
+        IF NOT EXISTS (SELECT 1 FROM dbo.tblBranch b CROSS APPLY dbo.fn_CompanyOffice(@CompId, b.Id) co
+                       WHERE b.Id = @BranchId AND b.Kind = 'store')
+        BEGIN SELECT 0 AS Id, 400 AS ResponseCode, 'Pick a showroom' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId; RETURN; END
+        IF NOT EXISTS (SELECT 1 FROM @Offices WHERE BranchId = @BranchId AND CanWrite = 1)
+        BEGIN SELECT 0 AS Id, 403 AS ResponseCode, 'You cannot log walk-ins for this showroom' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId; RETURN; END
+    END
+
+    -- the person credited: the caller, or a person of this showroom the caller may assign leads to
+    IF @ServedBy <> @UserId AND (@Id = 0 OR @ServedBy <> @OldServed)
+       AND NOT (    EXISTS (SELECT 1 FROM dbo.fn_AccessOffices(@CompId, @ServedBy) WHERE BranchId = @BranchId AND Level = 3)
+                AND EXISTS (SELECT 1 FROM dbo.fn_AssignableUsers(@CompId, @UserId, 'leads', NULL) WHERE Id = @ServedBy))
+    BEGIN SELECT @Id AS Id, 400 AS ResponseCode, 'Pick a salesperson of this showroom' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+
+    IF @LeadId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.fn_VisibleLeads(@CompId, @UserId) WHERE LeadId = @LeadId)
+    BEGIN SELECT @Id AS Id, 404 AS ResponseCode, 'Lead not found' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+
+    DECLARE @SourceId INT;
+    IF @MakeLead = 1
+    BEGIN
+        SET @SourceId = (SELECT TOP (1) Id FROM dbo.tblLookup
+                         WHERE CompId = @CompId AND Kind = 'lead_source' AND Code = 'walkin' AND IsActive = 1 ORDER BY Id);
+        IF @SourceId IS NULL
+        BEGIN SELECT @Id AS Id, 500 AS ResponseCode, 'No Walk-in lead source (Code walkin) is configured' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+        IF NOT EXISTS (SELECT 1 FROM dbo.tblLookup WHERE CompId = @CompId AND Kind = 'lead_status' AND Code = 'open' AND IsActive = 1)
+        BEGIN SELECT @Id AS Id, 500 AS ResponseCode, 'No lead_status lookups configured for this company' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+        IF NOT EXISTS (SELECT 1 FROM dbo.fn_AssignableUsers(@CompId, @UserId, 'leads', NULL) WHERE Id = @ServedBy)
+        BEGIN SELECT @Id AS Id, 403 AS ResponseCode, 'This salesperson cannot own leads' AS ResponseMess, @OldLead AS LeadId, @OldCustomer AS CustomerId; RETURN; END
+    END
+
+    DECLARE @Incentive DECIMAL(18,2) = NULL;
+    IF @Outcome = 'purchased'
+        SET @Incentive = CASE WHEN @Id > 0 AND @OldOutcome = 'purchased'
+                                   AND ISNULL(@SoldProductId, ISNULL(@ProductId, -1)) = ISNULL(@OldSold, ISNULL(@ProductId, -1))
+                              THEN @OldIncentive
+                              ELSE (SELECT Incentive FROM dbo.tblProduct WHERE Id = ISNULL(@SoldProductId, @ProductId) AND CompId = @CompId) END;
+
+    DECLARE @CustomerId INT = NULL, @NewLead INT = NULL;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @MakeCustomer = 1
+        BEGIN
+            IF @LeadId IS NOT NULL
+                SELECT @CustomerId = c.Id FROM dbo.tblLeads l
+                JOIN dbo.tblCustomer c ON c.Id = l.CustomerId AND c.CompId = l.CompId AND c.IsActive = 1
+                WHERE l.Id = @LeadId AND l.CompId = @CompId;
+            IF @CustomerId IS NULL
+                SELECT TOP 1 @CustomerId = Id FROM dbo.tblCustomer WITH (UPDLOCK, HOLDLOCK)
+                WHERE CompId = @CompId AND BranchId = @BranchId AND Mobile = @Mobile AND IsActive = 1 ORDER BY Id;
+            IF @CustomerId IS NULL
+            BEGIN
+                INSERT INTO dbo.tblCustomer (CompId, BranchId, Name, Mobile, Pincode, IsActive, CreatedBy, EditBy, CreatedAt)
+                VALUES (@CompId, @BranchId, @Name, @Mobile, @Pincode, 1, @UserId, @UserId, GETDATE());
+                SET @CustomerId = CAST(SCOPE_IDENTITY() AS INT);
+            END
+        END
+
+        IF @Id = 0
+        BEGIN
+            INSERT INTO dbo.tblWalkIn
+                (CompId, BranchId, VisitAt, Mobile, Name, Pincode, CategoryIdsJson, ProductId, BrandId, Budget,
+                 Outcome, SoldProductId, BillAmount, BillNo, IncentiveAmt, ServedBy, Note, LeadId, CustomerId,
+                 WaOptIn, CreatedBy, CreatedAt)
+            VALUES
+                (@CompId, @BranchId, @VisitAt, @Mobile, @Name, @Pincode, @CategoryIdsJson, @ProductId, @BrandId, @Budget,
+                 @Outcome, @SoldProductId, @BillAmount, @BillNo, @Incentive, @ServedBy, @Note, @LeadId, @CustomerId,
+                 ISNULL(@WaOptIn, 0), @UserId, GETDATE());
+            SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+        END
+        ELSE
+            UPDATE dbo.tblWalkIn
+               SET VisitAt = @VisitAt, Mobile = @Mobile, Name = @Name, Pincode = @Pincode, CategoryIdsJson = @CategoryIdsJson,
+                   ProductId = @ProductId, BrandId = @BrandId, Budget = @Budget, Outcome = @Outcome,
+                   SoldProductId = @SoldProductId, BillAmount = @BillAmount, BillNo = @BillNo, IncentiveAmt = @Incentive,
+                   ServedBy = @ServedBy, Note = @Note, WaOptIn = ISNULL(@WaOptIn, 0),
+                   LeadId = ISNULL(LeadId, @LeadId), CustomerId = ISNULL(@CustomerId, CustomerId),
+                   EditBy = @UserId, UpdatedAt = GETDATE()
+             WHERE Id = @Id AND CompId = @CompId;
+
+        IF @MakeLead = 1
+        BEGIN
+            -- 167: never midnight. A date without a time takes the visit's time of day (11:00 outside 10:00-21:00);
+            --      considering = call back at the visit time.
+            DECLARE @VisitMin INT = DATEDIFF(MINUTE, CAST(CAST(@VisitAt AS DATE) AS DATETIME), @VisitAt);
+            DECLARE @FirstAt DATETIME =
+                CASE WHEN @Outcome = 'followup' AND CAST(@FollowUpAt AS TIME) = '00:00'
+                         THEN DATEADD(MINUTE, CASE WHEN @VisitMin BETWEEN 600 AND 1260 THEN @VisitMin ELSE 660 END,
+                                      CAST(CAST(@FollowUpAt AS DATE) AS DATETIME))
+                     WHEN @Outcome = 'followup' THEN @FollowUpAt
+                     ELSE @VisitAt END;
+            EXEC dbo.sp_SaveLead
+                @Id = 0, @CompId = @CompId, @BranchId = @BranchId, @UserId = @UserId,
+                @Name = @Name, @MobileNo = @Mobile, @Pincode = @Pincode,
+                @SourceId = @SourceId, @ProductId = @ProductId, @OwnerId = @ServedBy,
+                @EstValue = @Budget, @Remarks = @Note, @FirstFollowupAt = @FirstAt,
+                @WalkInId = @Id;
+            IF @@TRANCOUNT = 0      -- sp_SaveLead rolled the whole transaction back
+            BEGIN
+                SELECT @Id AS Id, 500 AS ResponseCode, 'The lead could not be created; nothing was saved' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId;
+                RETURN;
+            END
+            SET @NewLead = (SELECT LeadId FROM dbo.tblWalkIn WHERE Id = @Id);
+            IF @NewLead IS NULL      -- sp_SaveLead refused before writing (its row above says why)
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT CASE WHEN @OldBranch IS NULL THEN 0 ELSE @Id END AS Id, 400 AS ResponseCode,
+                       'The lead could not be created; nothing was saved' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId;
+                RETURN;
+            END
+        END
+
+        COMMIT TRANSACTION;
+        SELECT w.Id, 200 AS ResponseCode,
+               CAST(CASE WHEN @NewLead IS NOT NULL THEN 'Walk-in saved and lead created'
+                         WHEN @MakeCustomer = 1 THEN 'Walk-in saved and bill recorded'
+                         ELSE 'Walk-in saved' END AS VARCHAR(100)) AS ResponseMess,
+               w.LeadId, w.CustomerId
+        FROM dbo.tblWalkIn w WHERE w.Id = @Id;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        IF ERROR_NUMBER() IN (2601, 2627)
+            SELECT CASE WHEN @OldBranch IS NULL THEN 0 ELSE @Id END AS Id, 409 AS ResponseCode,
+                   'A customer with this mobile was just created — please try again' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId;
+        ELSE IF ERROR_NUMBER() = 266   -- sp_SaveLead refused and rolled back; its own status row (an earlier result set) says why
+            SELECT CASE WHEN @OldBranch IS NULL THEN 0 ELSE @Id END AS Id, 400 AS ResponseCode,
+                   'The lead could not be created; nothing was saved' AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId;
+        ELSE
+            SELECT CASE WHEN @OldBranch IS NULL THEN 0 ELSE @Id END AS Id, 500 AS ResponseCode,
+                   ERROR_MESSAGE() AS ResponseMess, CAST(NULL AS INT) AS LeadId, CAST(NULL AS INT) AS CustomerId;
+    END CATCH
+END
+GO
+
+-- ===========================================================================
+-- §6 data: open follow-ups of walk-in leads booked at midnight (seeded rows,
+--    phone saves before this script). Same rule as §5; only rows still at
+--    exactly 00:00:00, so a second run changes nothing.
+-- ===========================================================================
+DECLARE @Fix167 TABLE (FollowUpId INT NOT NULL PRIMARY KEY, LeadId INT NOT NULL, OldDue DATETIME NOT NULL, NewDue DATETIME NOT NULL);
+INSERT INTO @Fix167 (FollowUpId, LeadId, OldDue, NewDue)
+SELECT f.Id, f.LeadId, f.DueAt,
+       CASE WHEN w.Outcome = 'considering' AND CAST(f.DueAt AS DATE) = CAST(w.VisitAt AS DATE) THEN w.VisitAt
+            ELSE DATEADD(MINUTE, CASE WHEN m.VisitMin BETWEEN 600 AND 1260 THEN m.VisitMin ELSE 660 END, f.DueAt) END
+FROM dbo.tblFollowUp f
+JOIN dbo.tblWalkIn w ON w.LeadId = f.LeadId AND w.CompId = f.CompId
+CROSS APPLY (SELECT DATEDIFF(MINUTE, CAST(CAST(w.VisitAt AS DATE) AS DATETIME), w.VisitAt) AS VisitMin) m
+WHERE f.Status = 'open' AND CAST(f.DueAt AS TIME) = '00:00'
+  AND f.Id = (SELECT MIN(f2.Id) FROM dbo.tblFollowUp f2 WHERE f2.LeadId = f.LeadId);   -- the lead's first follow-up only
+UPDATE f SET DueAt = x.NewDue FROM dbo.tblFollowUp f JOIN @Fix167 x ON x.FollowUpId = f.Id;
+UPDATE l SET NextFollowupDate = x.NewDue FROM dbo.tblLeads l JOIN @Fix167 x ON x.LeadId = l.Id WHERE l.NextFollowupDate = x.OldDue;
+DECLARE @Moved167 INT = (SELECT COUNT(*) FROM @Fix167);
+PRINT CONCAT('167 §6: walk-in follow-ups moved off midnight: ', @Moved167);
+GO
+
+-- ===========================================================================
+-- §7 sp_SaveDailySummary
+-- ===========================================================================
+-- ---------------------------------------------------------------------------
+-- sp_SaveDailySummary: the only writer of tblDailySummary. Inserts the day's
+--   text once; on that insert, one 'daily_summary' notification per active
+--   admin-role member. A second call for the same day changes nothing.
+--   RS1 status (+ Created, Notified), RS2 the notified users.
+--   167: + @NotifyBody, the bell's one-line preview (the headline figures); when
+--   absent the notification body is the start of the text, as before.
+-- ---------------------------------------------------------------------------
+CREATE OR ALTER PROC dbo.sp_SaveDailySummary
+    @CompId      INT,
+    @Day         DATE,
+    @Body        NVARCHAR(MAX),
+    @FiguresJson NVARCHAR(MAX) = NULL,
+    @NotifyBody  NVARCHAR(1000) = NULL   -- 167
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @Body = NULLIF(LTRIM(RTRIM(@Body)), N'');
+    IF ISNULL(@CompId, 0) <= 0 OR @Day IS NULL OR @Body IS NULL
+    BEGIN SELECT 0 AS Id, 400 AS ResponseCode, 'CompId, Day and Body are required' AS ResponseMess, CAST(0 AS BIT) AS Created, 0 AS Notified; RETURN; END
+    IF @FiguresJson IS NOT NULL AND ISJSON(@FiguresJson) = 0
+    BEGIN SELECT 0 AS Id, 400 AS ResponseCode, 'Figures must be JSON' AS ResponseMess, CAST(0 AS BIT) AS Created, 0 AS Notified; RETURN; END
+
+    DECLARE @Id INT;
+    DECLARE @ntf TABLE (ResponseCode INT, ResponseMess VARCHAR(400), NotificationId BIGINT, UserId INT, Type VARCHAR(40));
+    BEGIN TRY
+        BEGIN TRAN;
+        SELECT @Id = Id FROM dbo.tblDailySummary WITH (UPDLOCK, HOLDLOCK) WHERE CompId = @CompId AND Day = @Day;
+        IF @Id IS NOT NULL
+        BEGIN
+            COMMIT;
+            SELECT @Id AS Id, 200 AS ResponseCode, 'Summary already saved for this day' AS ResponseMess, CAST(0 AS BIT) AS Created, 0 AS Notified;
+            SELECT CAST(NULL AS INT) AS UserId, CAST(NULL AS BIGINT) AS NotificationId WHERE 1 = 0;
+            RETURN;
+        END
+
+        INSERT INTO dbo.tblDailySummary (CompId, Day, Body, FiguresJson) VALUES (@CompId, @Day, @Body, @FiguresJson);
+        SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+
+        DECLARE @Title VARCHAR(200) = 'Daily summary - ' + FORMAT(@Day, 'd MMM yyyy');
+        DECLARE @NBody NVARCHAR(1000) = ISNULL(NULLIF(LTRIM(RTRIM(@NotifyBody)), N''), LEFT(@Body, 1000));   -- 167
+        DECLARE @u INT, @ub BIGINT;
+        DECLARE r CURSOR LOCAL FAST_FORWARD FOR
+            SELECT DISTINCT u.Id, ISNULL(u.BranchId, 0)
+            FROM dbo.tblUser u
+            JOIN dbo.tblUserGroupMap m ON m.UserId = u.Id
+            JOIN dbo.tblUserGroups g   ON g.Id = m.GroupId AND g.IsActive = 1 AND g.IsAdmin = 1 AND g.CompId = @CompId
+            WHERE u.CompId = @CompId AND u.IsActive = 1;
+        OPEN r;
+        FETCH NEXT FROM r INTO @u, @ub;
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            INSERT INTO @ntf EXEC dbo.sp_CreateNotification
+                @UserId = @u, @Type = 'daily_summary', @EntityType = 'summary', @EntityId = @Id,
+                @ActorUserId = NULL, @Title = @Title, @Body = @NBody,
+                @CompId = @CompId, @BranchId = @ub, @SkipSelf = 0;
+            FETCH NEXT FROM r INTO @u, @ub;
+        END
+        CLOSE r; DEALLOCATE r;
+
+        COMMIT;
+        SELECT @Id AS Id, 200 AS ResponseCode, 'Summary saved' AS ResponseMess, CAST(1 AS BIT) AS Created,
+               (SELECT COUNT(*) FROM @ntf WHERE NotificationId IS NOT NULL) AS Notified;
+        SELECT UserId, NotificationId FROM @ntf WHERE NotificationId IS NOT NULL ORDER BY UserId;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        IF ERROR_NUMBER() IN (2601, 2627)      -- another container saved it a moment ago
+        BEGIN
+            SELECT (SELECT Id FROM dbo.tblDailySummary WHERE CompId = @CompId AND Day = @Day) AS Id, 200 AS ResponseCode,
+                   'Summary already saved for this day' AS ResponseMess, CAST(0 AS BIT) AS Created, 0 AS Notified;
+            SELECT CAST(NULL AS INT) AS UserId, CAST(NULL AS BIGINT) AS NotificationId WHERE 1 = 0;
+        END
+        ELSE
+            SELECT ISNULL(@Id, 0) AS Id, 500 AS ResponseCode, ERROR_MESSAGE() AS ResponseMess, CAST(0 AS BIT) AS Created, 0 AS Notified;
+    END CATCH
+END
+GO
+
+-- ===========================================================================
 -- VERIFY AFTER APPLY (comments only)
 -- ---------------------------------------------------------------------------
 --   SELECT COL_LENGTH('dbo.tblProductPriceLog', 'IsNew');                       -- 1
@@ -501,4 +901,19 @@ GO
 --     SELECT p.Code, p.BrandId, p.CategoryId FROM dbo.tblProduct p WHERE p.Code IN ('V167A','V167B');   -- A: brand + TV; B: brand, NULL
 --     SELECT Field, IsNew FROM dbo.tblProductPriceLog WHERE ImportId = @Imp ORDER BY ProductId, Field;   -- one IsNew = 1 per product (price)
 --     ROLLBACK;
+--   Walk-in scenarios (rolled back; <store> a showroom, <model> a product id, <user> its salesperson):
+--     BEGIN TRAN;
+--     EXEC dbo.sp_SaveWalkIn @Id = 0, @CompId = <comp>, @UserId = <user>, @BranchId = <store>, @Mobile = '9810000167',
+--          @Name = N'V167 buy', @Pincode = '110085', @ProductId = <model>, @Outcome = 'purchased', @BillAmount = 1000,
+--          @ServedBy = <user>;                          -- SoldProductId = <model> (was NULL)
+--     EXEC dbo.sp_SaveWalkIn @Id = 0, @CompId = <comp>, @UserId = <user>, @BranchId = <store>, @Mobile = '9810000168',
+--          @Name = N'V167 later', @Pincode = '110085', @Outcome = 'followup', @FollowUpAt = '<tomorrow>',
+--          @VisitAt = '<today> 14:20', @ServedBy = <user>;   -- tblFollowUp.DueAt = <tomorrow> 14:20, not 00:00
+--     EXEC dbo.sp_SaveWalkIn ... @Outcome = 'considering', @VisitAt = '<today> 08:15' ...;  -- DueAt = <today> 08:15
+--     SELECT TOP (3) w.Name, w.SoldProductId, f.DueAt FROM dbo.tblWalkIn w LEFT JOIN dbo.tblFollowUp f ON f.LeadId = w.LeadId
+--     WHERE w.Name LIKE N'V167%';
+--     ROLLBACK;
+--   SELECT name FROM sys.parameters WHERE object_id = OBJECT_ID('dbo.sp_SaveDailySummary') AND name = '@NotifyBody';   -- 1
+--   SELECT COUNT(*) FROM dbo.tblFollowUp f JOIN dbo.tblWalkIn w ON w.LeadId = f.LeadId
+--   WHERE f.Status = 'open' AND CAST(f.DueAt AS TIME) = '00:00';      -- 0 after §6
 -- ===========================================================================
