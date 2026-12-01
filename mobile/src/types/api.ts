@@ -878,6 +878,8 @@ export interface Branch {
   Id: number;
   BranchName: string;
   IsActive?: boolean;
+  /** 162: a showroom is `store`; walk-ins are logged only at one. */
+  Kind?: "office" | "store" | "godown";
 }
 
 /** sp_FetchEscalationTargets — the chain of command above a user, nearest first. */
@@ -1038,4 +1040,103 @@ export interface MyCallList {
   callbacks: CallContact[];
   done: CallDone[];
   lists: { CallListId: number; Name: string; Script: string | null }[];
+}
+
+// ------------------------------------------------------ shop floor (162-165)
+
+/** /api/products/lookup: one model (sp_LookupModel RS1) with up to 3 other offices holding it. */
+export interface ModelHit {
+  ProductId: number;
+  Code: string | null;
+  Name: string;
+  Price: number | null;
+  MRP: number | null;
+  Incentive: number | null;
+  BrandId: number | null;
+  BrandName: string | null;
+  CategoryId: number | null;
+  CategoryName: string | null;
+  HomeBranchId: number | null;
+  /** Stock at the caller's home office (0 when none). */
+  HomeQty: number;
+  TotalStock: number;
+  /** The last price-list import; every stock number is "as of" it. Null = never imported. */
+  StockAsOf: string | null;
+  nearest: { ProductId: number; BranchId: number; BranchName: string; Kind: string; Qty: number; DistanceKm: number | null; Rnk: number }[];
+}
+
+export type WalkInOutcome = "purchased" | "considering" | "followup" | "browsing";
+
+/** sp_FetchWalkIns RS1 (the columns the phone reads). */
+export interface WalkIn {
+  Id: number;
+  BranchId: number;
+  BranchName: string | null;
+  VisitAt: string;
+  Mobile: string;
+  Name: string;
+  Pincode: string | null;
+  ProductName: string | null;
+  BrandName: string | null;
+  Budget: number | null;
+  Outcome: WalkInOutcome;
+  SoldProductName: string | null;
+  BillAmount: number | null;
+  ServedBy: number;
+  ServedByName: string | null;
+  LeadId: number | null;
+  CustomerId: number | null;
+  CanEdit: boolean;
+}
+
+/** sp_WalkInReturning RS1: what this number has done before. */
+export interface WalkInReturning {
+  Mobile: string;
+  Visits: number;
+  LastVisitAt: string | null;
+  LastVisitBranchName: string | null;
+  LastOutcome: WalkInOutcome | null;
+  LastServedByName: string | null;
+  OpenLeadId: number | null;
+  OpenLeadName: string | null;
+  OpenLeadStatus: string | null;
+  OpenLeadOwnerName: string | null;
+  /** An open lead exists here that the caller cannot see. */
+  OpenLeadHidden: boolean;
+  CustomerId: number | null;
+  CustomerName: string | null;
+  PhoneMark: string | null;
+  PhoneMarkNote: string | null;
+}
+
+/** sp_WalkInToday RS1 — today (Prev* = same weekday last week). */
+export interface WalkInTotals {
+  Day: string;
+  Footfall: number;
+  WalkIns: number;
+  CapturedPct: number | null;
+  Bills: number;
+  Revenue: number;
+  ConversionPct: number | null;
+  Stores: number;
+}
+
+/** sp_WalkInToday RS2 — one store today. */
+export interface WalkInStoreToday {
+  BranchId: number;
+  BranchName: string;
+  WalkIns: number;
+  DoorCount: number | null;
+  Bills: number;
+  Revenue: number;
+}
+
+/** /api/reports/dailySummary. */
+export interface DailySummary {
+  day: string;
+  /** WhatsApp-ready text (`*bold*` headings). */
+  body: string;
+  /** True = the stored nightly text; false = built now for the caller. */
+  stored: boolean;
+  createdAt: string | null;
 }
