@@ -82,6 +82,15 @@ describe("saveCompanySetting", () => {
       CommissionDueOn: null, CallStartMin: null, CallEndMin: null, CallbackCap: null,
     });
   });
+  it("167: with no settings row (empty RS1) a SummaryAtMin-only body uses the insert defaults", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[]] }).mockResolvedValueOnce(ok());
+    const res = mockRes();
+    await c.saveCompanySetting(req({ SummaryAtMin: 1290 }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(calls("sp_SaveCompanySetting")[0]).toMatchObject({
+      LateGraceMin: 10, SessionBufferMin: 120, WarnPct: 80, NotifyNotSignedIn: 1, GoLiveDate: null, SummaryAtMin: 1290,
+    });
+  });
   it("167: a full body does not read the current settings", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce(ok());
     await c.saveCompanySetting(req(good), mockRes());

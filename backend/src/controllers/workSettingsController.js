@@ -79,7 +79,9 @@ class WorkSettingsController {
       const CORE = ["LateGraceMin", "SessionBufferMin", "WarnPct", "NotifyNotSignedIn", "GoLiveDate"];
       let body = req.body;
       if (CORE.some((k) => !(k in body))) {
-        const cur = (await database.executeStoredProcedure("sp_FetchWorkSettings", { CompId: req.user.CompId }))?.recordsets?.[0]?.[0] ?? {};
+        // No settings row: the table's (and sp_FetchWorkSettings') defaults, which the insert would store.
+        const cur = (await database.executeStoredProcedure("sp_FetchWorkSettings", { CompId: req.user.CompId }))?.recordsets?.[0]?.[0]
+          ?? { LateGraceMin: 10, SessionBufferMin: 120, WarnPct: 80, NotifyNotSignedIn: true, GoLiveDate: null };
         const stored = { ...cur, GoLiveDate: dayKey(cur.GoLiveDate) ?? null };
         body = { ...Object.fromEntries(CORE.map((k) => [k, stored[k]])), ...body };
       }
