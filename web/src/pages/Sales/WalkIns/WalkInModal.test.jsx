@@ -1,0 +1,203 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import renderWithProviders from "../../../test/renderWithProviders";
+import { mockShop, walkInRow } from "../../../test/shopMocks";
+import useAuthStore from "../../../stores/useAuthStore";
+import WalkInModal, { storesOf } from "./WalkInModal";
+
+vi.mock("../../../components/ui/DateField", () => import("../../../test/DateFieldStub"));
+
+const RETURNING = {
+  Mobile: "9810823710", Visits: 2, LastVisitAt: "2026-11-28T17:00:00", LastVisitBranchId: 25, LastVisitBranchName: "Rohini",
+  LastOutcome: "considering", LastServedByName: "Rohit Sharma", OpenLeadId: 88, OpenLeadName: "Harjeet Kaur", OpenLeadStatus: "Open",
+  OpenLeadOwnerId: 17, OpenLeadOwnerName: "Rohit Sharma", OpenLeadHidden: 0, CustomerId: null, CustomerName: null, PhoneMark: "caution", PhoneMarkNote: "Speaks Punjabi",
+};
+
+const fillBasics = async (user, { mobile = "9810823710", name = "Harjeet Kaur", pin = "110085" } = {}) => {
+  await user.type(screen.getByLabelText(/^Mobile/), mobile);
+  if (name) await user.type(screen.getByLabelText(/^Name/), name);
+  await user.type(screen.getByLabelText(/^PIN code/), pin);
+};
+
+beforeEach(() => {
+  useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 1, BranchId: 25 }, access: { isAdmin: false, modules: { leads: { view: true, add: true } } } });
+});
+
+describe("WalkInModal", () => {
+  it("logs a considering walk-in at the home showroom with categories, model, brand and budget", async () => {
+    const cap = mockShop();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={onClose} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user);
+    await user.click(await screen.findByTestId("cat-31"));
+    await user.type(screen.getByTestId("walkin-model-input"), "ua55");
+    await user.click(await screen.findByTestId("model-option-7"));
+    expect(screen.getByTestId("walkin-brand-input")).toHaveValue("Samsung");
+    await user.type(screen.getByLabelText(/^Budget/), "45000");
+    await user.click(screen.getByTestId("outcome-considering"));
+    expect(screen.queryByLabelText(/^Bill amount/)).toBeNull();
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(cap.saveWalkIn).toEqual({
+      Id: 0, BranchId: 25, Mobile: "9810823710", Name: "Harjeet Kaur", Pincode: "110085", CategoryIds: [31], ProductId: 7, BrandId: 90,
+      Budget: 45000, Outcome: "considering", SoldProductId: null, BillAmount: null, BillNo: null, ServedBy: null, Note: null,
+      WaOptIn: false, FollowUpAt: null, LeadId: null,
+    });
+  });
+
+  it("bill fields appear only on Purchased, and the bill amount is required", async () => {
+    const cap = mockShop();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await fillBasics(user);
+    await user.click(screen.getByTestId("outcome-browsing"));
+    expect(screen.queryByLabelText(/^Bill amount/)).toBeNull();
+    await user.click(screen.getByTestId("outcome-purchased"));
+    expect(screen.getByLabelText(/^Bill amount/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("walkin-save"));
+    expect(await screen.findByText("Enter the bill amount")).toBeInTheDocument();
+    expect(cap.saveWalkIn).toBeUndefined();
+    await user.type(screen.getByLabelText(/^Bill amount/), "41990");
+    await user.type(screen.getByLabelText(/^Bill no/), "R-1021");
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Outcome: "purchased", BillAmount: 41990, BillNo: "R-1021", SoldProductId: null }));
+  });
+
+  it("a follow-up needs a date and sends it with the time", async () => {
+    const cap = mockShop();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await fillBasics(user);
+    expect(screen.queryByTestId("walkin-followdate")).toBeNull();
+    await user.click(screen.getByTestId("outcome-followup"));
+    await user.click(screen.getByTestId("walkin-save"));
+    expect(await screen.findByText("Pick when to follow up")).toBeInTheDocument();
+    await user.type(screen.getByTestId("walkin-followdate"), "2026-12-05");
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Outcome: "followup", FollowUpAt: "2026-12-05T00:00" }));
+  });
+
+  it("checks mobile, name, PIN and outcome before saving", async () => {
+    const cap = mockShop();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await fillBasics(user, { mobile: "98108", name: "", pin: "0123" });
+    await user.type(screen.getByLabelText(/^Budget/), "-5");
+    await user.click(screen.getByTestId("walkin-save"));
+    for (const t of ["Enter a 10-digit mobile number", "Name is required", "PIN code must be 6 digits", "Pick what happened", "Budget cannot be negative"]) {
+      expect(await screen.findByText(t)).toBeInTheDocument();
+    }
+    expect(cap.saveWalkIn).toBeUndefined();
+  });
+
+  it("returning strip offers the open lead; linking it and buying converts the lead first", async () => {
+    const cap = mockShop({ returning: RETURNING });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await user.type(screen.getByLabelText(/^Mobile/), "9810823710");
+    const strip = await screen.findByTestId("returning-strip");
+    expect(cap.returning).toEqual({ Mobile: "9810823710", BranchId: 25 });
+    expect(strip).toHaveTextContent("2 earlier visits · last 28-11-2026 17:00 at Rohini (Considering) with Rohit Sharma");
+    expect(strip).toHaveTextContent("Open lead: Harjeet Kaur · Open · with Rohit Sharma");
+    expect(within(strip).getByText("Call with caution")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Harjeet Kaur");
+    await user.click(screen.getByTestId("link-lead"));
+    expect(screen.getByTestId("link-lead")).toHaveTextContent("Linked to this lead");
+    await user.type(screen.getByLabelText(/^PIN code/), "110085");
+    await user.click(screen.getByTestId("outcome-purchased"));
+    await user.type(screen.getByLabelText(/^Bill amount/), "41990");
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ LeadId: 88, Outcome: "purchased" }));
+    expect(cap.convertLead).toEqual({ LeadId: 88, WonValue: 41990, Remarks: "Bought at the showroom", QuotationId: null });
+  });
+
+  it("a refused convert stops before the walk-in is saved", async () => {
+    const cap = mockShop({ returning: RETURNING, fail: { convertLead: "Lead not found" } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user, { name: "" });
+    await user.click(await screen.findByTestId("link-lead"));
+    await user.click(screen.getByTestId("outcome-purchased"));
+    await user.type(screen.getByLabelText(/^Bill amount/), "100");
+    await user.click(screen.getByTestId("walkin-save"));
+    expect(await screen.findByTestId("walkin-error")).toHaveTextContent("Lead not found");
+    expect(cap.saveWalkIn).toBeUndefined();
+  });
+
+  it("a hidden open lead and a customer are named; browsing cannot link", async () => {
+    mockShop({ returning: { ...RETURNING, Visits: 0, OpenLeadId: null, OpenLeadName: null, OpenLeadOwnerName: null, OpenLeadHidden: 1, CustomerName: "H. Kaur", PhoneMark: "dnc", PhoneMarkNote: null } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await user.type(screen.getByLabelText(/^Mobile/), "9810823710");
+    const strip = await screen.findByTestId("returning-strip");
+    expect(strip).toHaveTextContent("Customer: H. Kaur");
+    expect(strip).toHaveTextContent("Someone else at this showroom has an open lead");
+    expect(within(strip).getByText("Do not call")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("H. Kaur");
+  });
+
+  it("shows the server's sentence in the form", async () => {
+    mockShop({ fail: { saveWalkIn: { message: "You cannot log walk-ins for this showroom", status: 403 } } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user);
+    await user.click(screen.getByTestId("outcome-browsing"));
+    await user.click(screen.getByTestId("walkin-save"));
+    expect(await screen.findByTestId("walkin-error")).toHaveTextContent("You cannot log walk-ins for this showroom");
+  });
+
+  it("edits: the store is fixed, a walk-in that made a lead keeps its outcome, and it can be voided", async () => {
+    const cap = mockShop();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={onClose} walkIn={walkInRow({ ServedBy: 17 })} />);
+    expect(screen.getByTestId("walkin-store-input")).toBeDisabled();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Harjeet Kaur");
+    expect(screen.getByTestId("walkin-model-input")).toHaveValue('UA55DU7700 — Samsung 55" Crystal 4K');
+    expect(screen.getByTestId("outcome-purchased")).toBeDisabled();
+    expect(screen.getByText(/already made a lead or a bill/)).toBeInTheDocument();
+    expect(await screen.findByTestId("walkin-servedby-input")).toHaveValue("Rohit Sharma");
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Id: 501, Outcome: "considering", CategoryIds: [31], ServedBy: 17, LeadId: null }));
+    expect(cap.returning).toBeUndefined();
+    await user.click(screen.getByTestId("walkin-void"));
+    await user.click(screen.getByTestId("walkin-void-confirm"));
+    await waitFor(() => expect(cap.saveWalkIn).toEqual({ Id: 501, Void: true }));
+  });
+
+  it("a refused void stays in the form", async () => {
+    mockShop({ fail: { saveWalkIn: { message: "You can change only today's walk-ins you logged", status: 403 } } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} walkIn={walkInRow({ LeadId: null, Outcome: "browsing" })} />);
+    expect(screen.getByTestId("outcome-purchased")).not.toBeDisabled();
+    await user.click(screen.getByTestId("walkin-void"));
+    await user.click(screen.getByTestId("walkin-void-confirm"));
+    expect(await screen.findByTestId("walkin-error")).toHaveTextContent("You can change only today's walk-ins you logged");
+  });
+
+  it("picks a salesperson of the showroom", async () => {
+    const cap = mockShop();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await fillBasics(user);
+    await user.click(await screen.findByTestId("walkin-servedby-input"));
+    await user.click(await screen.findByRole("option", { name: "Rohit Sharma" }));
+    await user.click(screen.getByTestId("outcome-browsing"));
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ ServedBy: 17 }));
+  });
+
+  it("storesOf keeps active showrooms only", () => {
+    expect(storesOf([{ Id: "1", Kind: "office", BranchName: "HO" }, { Id: "25", Kind: "store", BranchName: "Rohini" }, { Id: "26", Kind: "store", BranchName: "Old", IsActive: false }]))
+      .toEqual([{ value: 25, label: "Rohini", ParentId: undefined }]);
+    expect(storesOf()).toEqual([]);
+  });
+});
