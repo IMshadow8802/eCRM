@@ -38,6 +38,8 @@ import {
 import { ReportTable } from "../Reports/ReportShell";
 import Chip from "../../components/ui/Chip";
 import shiftWarnings, { dayRange } from "./shiftWarnings";
+import useAuthStore from "../../stores/useAuthStore";
+import { canAccessPath } from "../../utils/routeAccess";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // shown Monday first
@@ -320,6 +322,8 @@ function RulesTab({ settings, tatPolicy, canEdit, run }) {
   });
   const [callError, setCallError] = useState("");
   const [summaryError, setSummaryError] = useState("");
+  // The nightly summary is a shop-floor feature (165): only where the Walk-ins menu row exists; other backends lack the field.
+  const shopFloor = canAccessPath(useAuthStore((st) => st.menuRights), "/sales/walk-ins");
   const [tat, setTat] = useState(() =>
     Object.fromEntries(PRIORITIES.map((p) => [p, hoursOf(tatPolicy.find((t) => t.Priority === p)?.Minutes)])),
   );
@@ -333,8 +337,8 @@ function RulesTab({ settings, tatPolicy, canEdit, run }) {
     const CallEndMin = minutesOf(form.CallEnd);
     if (CallStartMin == null || CallEndMin == null || CallStartMin >= CallEndMin) return setCallError("Calling hours must start before they end");
     setCallError("");
-    const SummaryAtMin = form.SummaryOn ? minutesOf(form.SummaryAt) : -1; // -1 = off
-    if (SummaryAtMin == null) return setSummaryError("Pick the time to send it");
+    const SummaryAtMin = !shopFloor ? undefined : form.SummaryOn ? minutesOf(form.SummaryAt) : -1; // -1 = off; undefined = not sent
+    if (SummaryAtMin === null) return setSummaryError("Pick the time to send it");
     setSummaryError("");
     const ok = await run(
       () => saveCompanySetting({
@@ -382,6 +386,7 @@ function RulesTab({ settings, tatPolicy, canEdit, run }) {
           hint="Contacts are handed out only between these times." />
       </Box>
       {num("Booked callbacks per caller", "CallbackCap", "The most callbacks one caller can have booked at a time.")}
+      {shopFloor && (<>
       <h3>Daily summary</h3>
       <Switch
         label="Send admins the day's summary every evening"
@@ -393,6 +398,7 @@ function RulesTab({ settings, tatPolicy, canEdit, run }) {
         <TextInput label="Send it at" type="time" value={form.SummaryAt} onChange={set("SummaryAt")} disabled={!canEdit}
           error={summaryError || undefined} hint="Admins get it in the bell at this time; Reports › Daily summary shows any day." data-testid="summary-at" />
       )}
+      </>)}
       <h3>Time allowed per task, by priority (working hours)</h3>
       {PRIORITIES.map((p) => (
         <TextInput

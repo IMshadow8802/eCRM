@@ -83,6 +83,8 @@ const openRowActions = (row) =>
     <ThemeProvider theme={buildTheme("light")}>{lastCfg().renderRowActions({ row })}</ThemeProvider>
   );
 
+const SHOP_FLOOR = [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }];
+
 describe("Products page", () => {
   beforeEach(() => {
     useServerTable.mockClear();
@@ -348,7 +350,7 @@ describe("Products shop-floor fields (162/163)", () => {
     useServerTable.mockClear();
     post.mockReset();
     post.mockResolvedValue({ data: { success: true, data: { Id: 1 } } });
-    useAuthStore.setState({ access: { isAdmin: false, modules: {} } });
+    useAuthStore.setState({ access: { isAdmin: false, modules: {} }, menuRights: SHOP_FLOOR });
   });
 
   it("saves MRP, incentive and brand; edits prefill them", async () => {
@@ -395,7 +397,7 @@ describe("Products shop-floor fields (162/163)", () => {
 });
 
 describe("Products columns", () => {
-  beforeEach(() => useServerTable.mockClear());
+  beforeEach(() => { useServerTable.mockClear(); useAuthStore.setState({ menuRights: SHOP_FLOOR }); });
 
   it("lists the expected columns", () => {
     renderPage();
@@ -445,5 +447,18 @@ describe("Products columns", () => {
     expect(screen.getByText("Active")).toBeInTheDocument();
     themed(cellOf("IsActive")(cell(false)));
     expect(screen.getByText("Inactive")).toBeInTheDocument();
+  });
+});
+
+describe("Products without the shop floor (one web build serves every company)", () => {
+  beforeEach(() => {
+    useServerTable.mockClear();
+    useAuthStore.setState({ access: { isAdmin: false, modules: { settings: { view: true, add: true, edit: true } } }, menuRights: [] });
+  });
+
+  it("hides Brands, Price changes, the import and the brand / MRP / incentive / stock columns", () => {
+    renderPage();
+    for (const id of ["brands-btn", "price-changes-btn", "import-btn"]) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    expect(lastCfg().columns.map((c) => c.accessorKey)).toEqual(["Name", "Code", "CategoryName", "UnitPrice", "MarginPct", "TaxPct", "IsActive"]);
   });
 });

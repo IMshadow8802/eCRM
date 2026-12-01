@@ -31,10 +31,13 @@ const seed = (calendars) => {
   );
 };
 
+const SHOP_FLOOR = [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }];
+
 const asEditor = (edit) =>
   useAuthStore.setState({
     isAuthenticated: true, token: null, user: { UserId: 1 }, API_BASE_URL: "https://x.test",
     access: { isAdmin: false, modules: { settings: { view: true, edit } } },
+    menuRights: SHOP_FLOOR, // the nightly summary is shop-floor only
   });
 
 const CALS = [
@@ -242,5 +245,20 @@ describe("WorkCalendar", () => {
     await user.click(screen.getByTestId("work-calendar-tabs-rules"));
     expect(await screen.findByLabelText("Count as late after (minutes)")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save rules" })).not.toBeInTheDocument();
+  });
+});
+
+describe("WorkCalendar without the shop floor", () => {
+  beforeEach(() => { seed(CALS); asEditor(true); useAuthStore.setState({ menuRights: [] }); });
+
+  it("hides the nightly summary and never sends SummaryAtMin (other backends lack it)", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<WorkCalendar />);
+    await user.click(await screen.findByTestId("work-calendar-tabs-rules"));
+    await screen.findByRole("button", { name: "Save rules" });
+    expect(screen.queryByTestId("summary-on")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    await waitFor(() => expect(bodies["work/saveCompanySetting"]).toBeTruthy());
+    expect(bodies["work/saveCompanySetting"]).not.toHaveProperty("SummaryAtMin");
   });
 });

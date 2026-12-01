@@ -36,6 +36,8 @@ import { useConfirmation } from "../../hooks";
 import { SALES_ENDPOINTS } from "../../api/salesQueries";
 import { formatCurrency } from "../../utils/format";
 import { useAccess } from "../../hooks/useAccess";
+import useAuthStore from "../../stores/useAuthStore";
+import { canAccessPath } from "../../utils/routeAccess";
 
 const ProductImportModal = lazy(() => import("./ProductImportModal"));
 
@@ -77,6 +79,8 @@ const num = (v) => (v === "" ? null : Number(v));
 const errorText = (error, fallback) =>
   error.isAxiosError ? error.response?.data?.message || fallback : error.message;
 
+const SHOP_FLOOR_COLUMNS = ["BrandName", "MRP", "Incentive", "TotalStock"];
+
 export default function Products() {
   const { enqueueSnackbar } = useSnackbar();
   const confirmation = useConfirmation();
@@ -87,7 +91,10 @@ export default function Products() {
   const [importing, setImporting] = useState(false);
   const navigate = useNavigate();
   const settingsCan = useAccess("settings");
-  const canImport = settingsCan.add && settingsCan.edit; // the import adds models and rewrites prices
+  // Brand, MRP, incentive, stock, price changes and the import are the shop floor (162–167): one web build serves every
+  // company, so they show only where the shop floor is switched on (the Walk-ins menu row) — other backends lack them.
+  const shopFloor = canAccessPath(useAuthStore((s) => s.menuRights), "/sales/walk-ins");
+  const canImport = shopFloor && settingsCan.add && settingsCan.edit; // the import adds models and rewrites prices
 
   const { lookups: categories } = useLookups("product_category", { showErrorMessage: false });
   const categoryOptions = categories.map((c) => ({ value: String(c.Id), label: c.Value }));
@@ -134,8 +141,8 @@ export default function Products() {
           />
         ),
       },
-    ],
-    []
+    ].filter((c) => shopFloor || !SHOP_FLOOR_COLUMNS.includes(c.accessorKey)),
+    [shopFloor]
   );
 
   const { table, refetch } = useServerTable({
@@ -260,6 +267,7 @@ export default function Products() {
         subtitle="What you sell, at what price, and the margin reports count as profit."
         actions={
           <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+          {shopFloor && (<>
           <Tooltip title="The brands a model can belong to">
             <Button onClick={() => navigate("/settings/lookups?kind=brand")} variant="ghost" size="sm" leftIcon={<Tag size={14} />} data-testid="brands-btn">
               Brands
@@ -270,6 +278,7 @@ export default function Products() {
               Price changes
             </Button>
           </Tooltip>
+          </>)}
           {canImport && (
             <Tooltip title="Upload the price list and stock sheet (.xlsx or .csv)">
               <Button variant="outlined" size="sm" leftIcon={<Upload size={14} />} onClick={() => setImporting(true)} data-testid="import-btn">
