@@ -183,6 +183,18 @@ describe("WalkInModal", () => {
     expect(await screen.findByTestId("walkin-error")).toHaveTextContent("You can change only today's walk-ins you logged");
   });
 
+  it("an edit that turns browsing into a follow-up asks for the date", async () => {
+    const cap = mockShop();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} walkIn={walkInRow({ LeadId: null, Outcome: "browsing" })} />);
+    await user.click(screen.getByTestId("outcome-followup"));
+    await user.click(screen.getByTestId("walkin-save"));
+    expect(await screen.findByText("Pick when to follow up")).toBeInTheDocument();
+    await user.type(screen.getByTestId("walkin-followdate"), "2026-12-09");
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Id: 501, Outcome: "followup", FollowUpAt: "2026-12-09T00:00" }));
+  });
+
   it("picks a salesperson of the showroom", async () => {
     const cap = mockShop();
     const user = userEvent.setup();

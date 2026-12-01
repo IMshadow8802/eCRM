@@ -162,6 +162,8 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
   useEffect(() => { if (!editing) setF((x) => (x.LeadId ? { ...x, LeadId: null } : x)); }, [f.Mobile, f.BranchId, editing]);
 
   const locked = editing && (Boolean(walkIn.LeadId) || walkIn.Outcome === "purchased");
+  // A follow-up date makes the lead; an edit that turns browsing into a follow-up needs one too.
+  const needsFollow = f.Outcome === "followup" && (!editing || walkIn.Outcome !== "followup");
   const staff = users.filter((u) => Number(u.BranchId) === Number(f.BranchId) && u.Id !== me);
   const staffOptions = [{ value: null, label: "Me" }, ...staff.map((u) => ({ value: u.Id, label: u.FullName }))];
   if (f.ServedBy && f.ServedBy !== me && !staffOptions.some((o) => o.value === f.ServedBy)) {
@@ -179,7 +181,7 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
     if (f.Budget !== "" && !(Number(f.Budget) >= 0)) e.Budget = "Budget cannot be negative";
     if (!f.Outcome) e.Outcome = "Pick what happened";
     if (f.Outcome === "purchased" && !(Number(f.BillAmount) > 0)) e.BillAmount = "Enter the bill amount";
-    if (f.Outcome === "followup" && !editing && !f.FollowDate) e.FollowDate = "Pick when to follow up";
+    if (needsFollow && !f.FollowDate) e.FollowDate = "Pick when to follow up";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -288,7 +290,7 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
                 </FormGridSpan>
               </>
             )}
-            {f.Outcome === "followup" && !editing && (
+            {needsFollow && (
               <>
                 <DueInputs dateLabel="Follow up on" required date={f.FollowDate} time={f.FollowTime}
                   onDateChange={set("FollowDate")} onTimeChange={set("FollowTime")} dateTestId="walkin-followdate" timeTestId="walkin-followtime" />
