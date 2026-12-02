@@ -72,7 +72,11 @@ const Customers = () => {
     { accessorKey: "LastTicketAt", header: "Last complaint", enableSorting: true, Cell: ({ cell }) => formatDate(cell.getValue(), { empty: "—" }) },
     ] : []),
     // The bin says when (UpdatedAt is stamped by the delete); who is in the audit log.
-    ...(showDeleted ? [{ accessorKey: "UpdatedAt", header: "Deleted on", enableSorting: false, Cell: ({ cell }) => formatDate(cell.getValue(), { empty: "—" }) }] : []),
+    ...(showDeleted ? [
+      { accessorKey: "UpdatedAt", header: "Deleted on", enableSorting: false, Cell: ({ cell }) => formatDate(cell.getValue(), { empty: "—" }) },
+      // 173: EditByName — on a deleted customer, the person who deleted it.
+      { accessorKey: "EditByName", header: "Deleted by", enableSorting: false, Cell: ({ cell }) => cell.getValue() || "—" },
+    ] : []),
   ], [multiOffice, seesComplaints, showDeleted]);
 
   const { table, data } = useServerTable({

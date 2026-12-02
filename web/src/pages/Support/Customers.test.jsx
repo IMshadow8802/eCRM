@@ -183,6 +183,10 @@ describe("Customers recycle bin (170, admin only)", () => {
     const col = lastCfg().columns.find((c) => c.header === "Deleted on");
     expect(col.Cell({ cell: { getValue: () => "2026-12-02T09:16:39" } })).toBe("02-12-2026");
     expect(col.Cell({ cell: { getValue: () => null } })).toBe("—");
+    const by = lastCfg().columns.find((c) => c.header === "Deleted by");
+    expect(by.Cell({ cell: { getValue: () => "Super Admin" } })).toBe("Super Admin");
+    expect(by.Cell({ cell: { getValue: () => null } })).toBe("—");
+    expect(headers().indexOf("Deleted by")).toBe(headers().indexOf("Deleted on") + 1);
   });
 
   it("Delete asks first, then moves the customer to the bin", async () => {
