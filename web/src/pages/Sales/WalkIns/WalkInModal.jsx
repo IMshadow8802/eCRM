@@ -165,6 +165,8 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
   // 167 F2: one key per opened form, kept across retries, so a save whose answer was lost and is
   // tapped again returns the first walk-in instead of logging a second. Each open mounts a new form.
   const [clientKey] = useState(newClientKey);
+  // The returning lead already converted by an earlier try of this form: a retry must not convert it again.
+  const [converted, setConverted] = useState(null);
   const set = (k) => (v) => { setF((x) => ({ ...x, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
 
   // The branches arrive after the first render: fill the home showroom once they do.
@@ -217,9 +219,10 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
     const purchased = f.Outcome === "purchased";
     const linkLead = f.Outcome !== "browsing" ? f.LeadId : null;
     // Purchased on a returning customer's open lead: the lead is won first, then the walk-in points at it.
-    if (!editing && purchased && linkLead) {
+    if (!editing && purchased && linkLead && converted !== linkLead) {
       const c = await call(QUOTATION_ENDPOINTS.convertLead, { LeadId: linkLead, WonValue: Number(f.BillAmount), Remarks: "Bought at the showroom", QuotationId: null });
       if (!c.ok) { setBusy(false); return setError(c.message); }
+      setConverted(linkLead);
     }
     const body = {
       Id: walkIn?.Id ?? 0,

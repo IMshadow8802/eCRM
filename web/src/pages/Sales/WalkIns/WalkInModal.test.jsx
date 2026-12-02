@@ -156,6 +156,22 @@ describe("WalkInModal", () => {
     expect(cap.convertLead).toEqual({ LeadId: 88, WonValue: 41990, Remarks: "Bought at the showroom", QuotationId: null });
   });
 
+  it("regression: a save that fails after the convert does not convert the lead again on retry", async () => {
+    const cap = mockShop({ returning: RETURNING, fail: { saveWalkIn: (b, n) => (n === 1 ? { message: "Network Error", status: 503 } : null) } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user, { name: "" });
+    await user.click(await screen.findByTestId("link-lead"));
+    await user.click(screen.getByTestId("outcome-purchased"));
+    await user.type(screen.getByLabelText(/^Bill amount/), "41990");
+    await user.click(screen.getByTestId("walkin-save"));
+    expect(await screen.findByTestId("walkin-error")).toBeInTheDocument();
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.calls.saveWalkIn).toHaveLength(2));
+    expect(cap.calls.convertLead).toHaveLength(1);
+  });
+
   it("a refused convert stops before the walk-in is saved", async () => {
     const cap = mockShop({ returning: RETURNING, fail: { convertLead: "Lead not found" } });
     const user = userEvent.setup();
