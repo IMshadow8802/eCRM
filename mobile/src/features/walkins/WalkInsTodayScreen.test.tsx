@@ -61,3 +61,13 @@ it("regression: a manager sees the store's walk-ins, as the Home card counts the
   // The count is the server's total, not the rows on this page.
   expect(screen.getByText("114 logged")).toBeOnTheScreen();
 });
+
+it("176: a browsing walk-in with no name reads 'No name given', and one with no number 'Browser (no details)'", async () => {
+  jest.mocked(fetchWalkIns).mockResolvedValue(envelope({
+    walkIns: [walkIn({ Id: 3, Name: null }), walkIn({ Id: 4, Name: null, Mobile: null, Pincode: null })],
+    pagination: pagination(2),
+  }));
+  await mount();
+  expect(await screen.findByText("No name given")).toBeOnTheScreen();
+  expect(screen.getByText("Browser (no details)")).toBeOnTheScreen();
+});
