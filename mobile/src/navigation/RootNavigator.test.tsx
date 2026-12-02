@@ -1,6 +1,6 @@
 import { DeviceEventEmitter, StyleSheet } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
@@ -18,6 +18,7 @@ import { fetchFollowUps } from "../api/followupQueries";
 import { fetchNotifications } from "../api/notificationQueries";
 import { ensurePersonalWorkspace, fetchWorkspaces } from "../api/workspaceQueries";
 import { fetchBranches } from "../api/userQueries";
+import { fetchWalkInToday } from "../api/walkInQueries";
 
 // @react-navigation/stack warns once, at import, that RN deprecated
 // InteractionManager — library noise, not ours. Swallow exactly that line.
@@ -117,6 +118,8 @@ jest.mock("../features/sales/LeadsScreen", () => mockList("Leads"));
 jest.mock("../features/sales/LeadDetailScreen", () => mockStub("LeadDetail"));
 jest.mock("../features/sales/LeadFormScreen", () => mockStub("LeadForm"));
 jest.mock("../features/walkins/WalkInFormScreen", () => mockStub("WalkInForm"));
+jest.mock("../features/walkins/WalkInsTodayScreen", () => mockList("WalkIns"));
+jest.mock("../api/walkInQueries", () => ({ ...jest.requireActual("../api/walkInQueries"), fetchWalkInToday: jest.fn() }));
 jest.mock("../api/userQueries", () => ({ ...jest.requireActual("../api/userQueries"), fetchBranches: jest.fn() }));
 jest.mock("../features/sales/FollowUpsScreen", () => mockList("FollowUps"));
 
@@ -150,6 +153,7 @@ beforeEach(() => {
   jest.mocked(heartbeat).mockResolvedValue(envelope({ expiresAt: "2026-11-02T19:00:00.000Z" }));
   jest.mocked(fetchWorkspaces).mockResolvedValue([]);
   jest.mocked(fetchBranches).mockResolvedValue([]);
+  jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: null, stores: [] });
 });
 afterEach(async () => {
   await act(async () => { jest.runOnlyPendingTimers(); });
@@ -295,6 +299,42 @@ describe("Follow-ups: a tab while there is room, else pushed", () => {
     expect(await screen.findByText("FollowUps screen")).toBeOnTheScreen();
     expect(screen.queryByText("FollowUps screen (pushed)")).toBeNull();
     expect(screen.getByRole("tab", { name: "Follow-ups" })).toBeSelected();
+  });
+});
+
+describe("the shop floor (walkthrough F17): Walk-ins and Follow-ups are tabs", () => {
+  const atShowroom = () => jest.mocked(fetchWalkInToday).mockResolvedValue({
+    totals: { Day: "2026-12-02", Footfall: 40, WalkIns: 12, CapturedPct: null, Bills: 3, Revenue: 143970, ConversionPct: 7.5, Stores: 1 },
+    stores: [],
+  });
+
+  it("someone with walk-ins gets Today · Walk-ins · Follow-ups · Leads · More", async () => {
+    atShowroom();
+    signInWith("tasks", "complaints", "leads");
+    await mountApp();
+    await screen.findByText("Home screen");
+    await waitFor(() => expect(tabLabels()).toEqual(["Today", "Walk-ins", "Follow-ups", "Leads", "More"]));
+    await fireEvent.press(screen.getByRole("tab", { name: "Walk-ins" }));
+    expect(await screen.findByText("WalkIns screen")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Walk-ins" })).toBeSelected();
+  });
+
+  it("Complaints still opens (More's row, Home's links); the bar shows More as where you are", async () => {
+    atShowroom();
+    signInWith("tasks", "complaints", "leads");
+    await mountApp();
+    await waitFor(() => expect(tabLabels()).toContain("Walk-ins"));
+    await openFromHome("Complaints");
+    expect(await screen.findByText("Complaints screen overdue")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "More" })).toBeSelected();
+  });
+
+  it("a company with no showrooms in reach keeps today's bar", async () => {
+    signInWith("tasks", "complaints", "leads");
+    await mountApp();
+    await screen.findByText("Home screen");
+    await waitFor(() => expect(fetchWalkInToday).toHaveBeenCalled());
+    expect(tabLabels()).toEqual(["Today", "Tasks", "Complaints", "Leads", "More"]);
   });
 });
 

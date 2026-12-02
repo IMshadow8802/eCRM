@@ -89,9 +89,12 @@ const TopNav = ({ onOpenMobileSidebar }) => {
   // Where am I: the menu trail to this page. The parent is the breadcrumb;
   // the page's own title comes from its PageHeader (or the menu, failing that).
   const trail = menuTrail(buildDynamicMenu(menuRights || []), location);
-  // Every page but the Dashboard starts its trail at the Dashboard (a link home).
+  // Every page but the Dashboard starts its trail at the Dashboard (a link home),
+  // for a role that has one: a floor role without it (EPCRM salesperson, 178)
+  // would otherwise get a crumb that opens No access.
   const onDashboard = location.pathname === "/" || location.pathname.startsWith("/dashboard");
-  const crumbs = [...(onDashboard ? [] : [{ title: "Dashboard", path: "/dashboard", home: true }]), ...trail.slice(0, -1)];
+  const homeCrumb = !onDashboard && canAccessPath(menuRights, "/dashboard");
+  const crumbs = [...(homeCrumb ? [{ title: "Dashboard", path: "/dashboard", home: true }] : []), ...trail.slice(0, -1)];
   const pageTitle =
     trail.at(-1)?.title ??
     (location.pathname.split("/").filter(Boolean)[0] || "dashboard")

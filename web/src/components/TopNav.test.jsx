@@ -381,6 +381,7 @@ describe("TopNav notification routing", () => {
         logout: vi.fn(),
         companyName: "PRD Infotech",
         menuRights: [
+          { menuid: 2, parentid: 0, description: "Dashboard", route: "/dashboard" },
           { menuid: 30, parentid: 0, description: "Team Reports", route: "/reports/team" },
           { menuid: 31, parentid: 30, description: "Task deadlines", route: "/reports/tat" },
           { menuid: 1, parentid: 0, description: "Today", route: "/today" },
@@ -403,6 +404,22 @@ describe("TopNav notification routing", () => {
       renderTopNav(vi.fn(), "/today");
       expect(screen.getByTestId("breadcrumb")).toHaveTextContent(/^Dashboard$/);
       expect(screen.getByTestId("page-title")).toHaveTextContent("Today");
+    });
+
+    it("178: a role without the Dashboard gets no Dashboard crumb (it would open No access)", () => {
+      useAuthStore.mockImplementation(() => ({
+        user: { Id: 1, FullName: "Rohit", JobTitle: "Salesperson" },
+        logout: vi.fn(),
+        companyName: "Electronic Paradise",
+        menuRights: [
+          { menuid: 14, parentid: 0, description: "Sales", route: "/sales" },
+          { menuid: 1066, parentid: 14, description: "Walk-ins", route: "/sales/walk-ins" },
+        ],
+      }));
+      renderTopNav(vi.fn(), "/sales/walk-ins");
+      expect(screen.queryByRole("link", { name: "Dashboard" })).not.toBeInTheDocument();
+      expect(screen.getByTestId("breadcrumb")).toHaveTextContent(/^Sales$/);
+      expect(screen.getByTestId("page-title")).toHaveTextContent("Walk-ins");
     });
 
     it("the Dashboard itself has no breadcrumb", () => {

@@ -221,6 +221,10 @@ export function Shell({ route, navigator, children }: ShellProps) {
     else navigator.toTab(item);
   };
 
+  // A mounted tab the bar leaves out (Tasks / Complaints on the shop floor) is reached from More.
+  const barTabs = tabsFor(can);
+  const barActive: TabName | null = activeTab && !barTabs.includes(activeTab) ? "More" : activeTab;
+
   let bottom: ReactNode = null;
   if (nav === "bar" && owner !== "none") {
     bottom =
@@ -229,7 +233,7 @@ export function Shell({ route, navigator, children }: ShellProps) {
       ) : keyboardOpen ? null : (
         // The app lifts screens over the keyboard (App.tsx); the tab bar would
         // ride up with them and eat the list, so it steps aside while typing.
-        <BottomBar tabs={tabsFor(can)} active={activeTab} onPress={pressItem} badges={badges} />
+        <BottomBar tabs={barTabs} active={barActive} onPress={pressItem} badges={badges} />
       );
   }
 

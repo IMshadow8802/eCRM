@@ -11,7 +11,7 @@ import { fetchWorkspaces } from "../../api/workspaceQueries";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import { useTabs } from "../../navigation/tabs";
 import useAuthStore from "../../stores/useAuthStore";
-import { moduleTones, spacing, type ChipTone } from "../../theme";
+import { moduleIcons, moduleTones, spacing, type ChipTone } from "../../theme";
 import {
   Avatar, Band, BandSheet, Chip, CountBadge, Dialog, Footnote, ListGroup, ListRow, Screen, Text, type SheetRef,
 } from "../../ui";
@@ -49,8 +49,11 @@ export default function MoreScreen() {
     complaints: useAccess("complaints").view,
     leads: useAccess("leads").view,
   };
-  const followUpsIsTab = useTabs().includes("FollowUps");
-  const showFollowUps = can.leads && !followUpsIsTab;
+  const barTabs = useTabs();
+  const showFollowUps = can.leads && !barTabs.includes("FollowUps");
+  // The shop floor's bar leaves Tasks and Complaints out; they open from here.
+  const showTasks = can.tasks && !barTabs.includes("Tasks");
+  const showComplaints = can.complaints && !barTabs.includes("Complaints");
   const signOut = useSignOut();
   const passwordSheet = useRef<SheetRef>(null);
 
@@ -119,6 +122,24 @@ export default function MoreScreen() {
             noSeparator
             onPress={() => navigation.navigate("Inbox")}
           />
+          {showTasks ? (
+            <ListRow
+              badge={{ tone: moduleTones.tasks.badge, icon: moduleIcons.tasks.tile }}
+              title="Tasks"
+              chevron
+              menu
+              onPress={() => navigation.navigate("Tabs", { screen: "Tasks" })}
+            />
+          ) : null}
+          {showComplaints ? (
+            <ListRow
+              badge={{ tone: moduleTones.complaints.badge, icon: moduleIcons.complaints.tile }}
+              title="Complaints"
+              chevron
+              menu
+              onPress={() => navigation.navigate("Tabs", { screen: "Complaints" })}
+            />
+          ) : null}
           {can.tasks ? (
             <ListRow
               badge={{ tone: "lilac", icon: LayoutDashboard }}

@@ -14,8 +14,8 @@ const walkIn = (p: Partial<WalkIn>): WalkIn => ({
   ServedBy: 42, ServedByName: "Priya", LeadId: null, CustomerId: null, CanEdit: true, ...p,
 });
 
-const mount = (navigation = makeNavigation<"WalkIns">()) =>
-  renderWithProviders(<WalkInsTodayScreen navigation={navigation} route={makeRoute("WalkIns", undefined)} />);
+const mount = (navigation = makeNavigation<"WalkIns">(), pushed = false) =>
+  renderWithProviders(<WalkInsTodayScreen navigation={navigation} route={makeRoute("WalkIns", undefined)} pushed={pushed} />);
 
 beforeEach(() => seedAuth({ UserId: 42 }));
 
@@ -60,6 +60,21 @@ it("regression: a manager sees the store's walk-ins, as the Home card counts the
   expect(screen.getByText("Just browsing · EP Model Town")).toBeOnTheScreen();
   // The count is the server's total, not the rows on this page.
   expect(screen.getByText("114 logged")).toBeOnTheScreen();
+});
+
+it("as the shop floor's tab it has no back button", async () => {
+  jest.mocked(fetchWalkIns).mockResolvedValue(envelope({ walkIns: [], pagination: pagination(0) }));
+  await mount();
+  expect(await screen.findByText("No walk-ins yet today")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Go back" })).toBeNull();
+});
+
+it("pushed from Home (off the shop floor) it goes back", async () => {
+  jest.mocked(fetchWalkIns).mockResolvedValue(envelope({ walkIns: [], pagination: pagination(0) }));
+  const navigation = makeNavigation<"WalkIns">();
+  await mount(navigation, true);
+  await fireEvent.press(await screen.findByRole("button", { name: "Go back" }));
+  expect(navigation.goBack).toHaveBeenCalled();
 });
 
 it("176: a browsing walk-in with no name reads 'No name given', and one with no number 'Browser (no details)'", async () => {
