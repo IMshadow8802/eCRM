@@ -9,6 +9,7 @@ import { apiErrorMessage } from "../../api/errors";
 import { convertLead } from "../../api/leadQueries";
 import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
 import { fetchReturning, fetchWalkInToday, saveWalkIn } from "../../api/walkInQueries";
+import { MY_COMMISSIONS } from "../commission/commissionHelpers";
 import { newClientKey } from "../../utils/clientKey";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import useAuthStore from "../../stores/useAuthStore";
@@ -150,6 +151,8 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
         return;
       }
       void queryClient.invalidateQueries({ queryKey: ["walkins"] });
+      // A sale earns commission: Home's "Commission this month" must move with it.
+      void queryClient.invalidateQueries({ queryKey: MY_COMMISSIONS });
       if (response.data?.LeadId) {
         void queryClient.invalidateQueries({ queryKey: ["leads"] });
         void queryClient.invalidateQueries({ queryKey: ["followups"] });

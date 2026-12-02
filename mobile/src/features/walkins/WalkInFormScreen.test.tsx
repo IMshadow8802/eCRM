@@ -9,6 +9,7 @@ import type { Access, AssignableUser, Lookup, WalkInReturning } from "../../type
 import { envelope, localDay, modelHit, serverError } from "../../test/fixtures";
 import { fakeNow } from "../../test/pickers";
 import { makeNavigation, makeRoute, renderWithProviders, seedAuth } from "../../test/renderWithProviders";
+import { MY_COMMISSION_QUERY, monthStart } from "../commission/commissionHelpers";
 import WalkInFormScreen from "./WalkInFormScreen";
 
 jest.mock("../../api/configQueries");
@@ -88,6 +89,20 @@ it("purchased: home showroom, chips, looked-up model and bill go out; the server
   });
   expect(convertLead).not.toHaveBeenCalled();
   expect(await screen.findByText("Walk-in saved and bill recorded")).toBeOnTheScreen();
+});
+
+it("regression: a saved walk-in marks Home's 'Commission this month' stale, so the card refetches", async () => {
+  const navigation = makeNavigation<"WalkInForm">();
+  const { queryClient } = await mount(navigation);
+  const invalidate = jest.spyOn(queryClient, "invalidateQueries");
+  await fillBasics();
+  await fireEvent.press(screen.getByText("Purchased"));
+  await fireEvent.changeText(screen.getByPlaceholderText("Bill total"), "47,990");
+  await save();
+  await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
+  // The prefix covers this month's key, whatever month the card asks for.
+  const covers = invalidate.mock.calls.some(([f]) => JSON.stringify(MY_COMMISSION_QUERY(monthStart())).startsWith(JSON.stringify(f?.queryKey).slice(0, -1)));
+  expect(covers).toBe(true);
 });
 
 afterEach(() => jest.useRealTimers());

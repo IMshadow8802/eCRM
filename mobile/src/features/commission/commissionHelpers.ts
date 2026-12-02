@@ -11,4 +11,6 @@ export function monthFigures(rows: StaffCommission[]): { earned: number; sales: 
   return { earned: sum(live), sales: live.length, paid: sum(live.filter((r) => r.Status === "paid")) };
 }
 
-export const MY_COMMISSION_QUERY = (from: string) => ["my-commissions", from] as const;
+/** Prefix of every month's key: invalidate this after anything that can earn commission. */
+export const MY_COMMISSIONS = ["my-commissions"] as const;
+export const MY_COMMISSION_QUERY = (from: string) => [...MY_COMMISSIONS, from] as const;

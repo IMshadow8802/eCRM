@@ -34,6 +34,7 @@ import { greetingFor, longDate } from "../tasks/greeting";
 import { WALKIN_TODAY_QUERY } from "../walkins/walkInHelpers";
 import { FloorHelpCard } from "../floor/FloorHelpCard";
 import { CommissionCard } from "../commission/CommissionCard";
+import { MY_COMMISSIONS } from "../commission/commissionHelpers";
 import { parseIst } from "../tasks/tatChip";
 import { doneThisWeek, dueBucket, MY_DAY_QUERY, myDoneQuery, myTasksQuery, needsYou, shortSpan } from "../tasks/taskHelpers";
 
@@ -541,6 +542,7 @@ export default function HomeScreen() {
   const refreshing = refreshable.some((q) => q.isRefetching && !q.isLoading);
   const refresh = () => {
     for (const q of refreshable) if (q.isFetched || q.isError) void q.refetch();
+    void queryClient.invalidateQueries({ queryKey: MY_COMMISSIONS }); // CommissionCard owns its query
   };
 
   // ------------------------------------------------------------ band

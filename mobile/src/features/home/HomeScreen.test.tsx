@@ -8,6 +8,7 @@ import { fetchNotifications } from "../../api/notificationQueries";
 import { fetchTasks } from "../../api/taskQueries";
 import { fetchTickets, type FetchTicketsParams } from "../../api/ticketQueries";
 import { fetchMyDay } from "../../api/todayQueries";
+import { fetchMyCommissions } from "../../api/commissionQueries";
 import { fetchWalkInToday, saveFootfall } from "../../api/walkInQueries";
 import { overdueFollowUpsCountQuery, overdueTicketsCountQuery } from "../../navigation/badges";
 import { colors } from "../../theme";
@@ -766,6 +767,17 @@ describe("164 · shop floor", () => {
     signInShop("Office", true);
     await renderWithProviders(<HomeScreen />);
     expect(within(await screen.findByTestId("walkin-card")).getByText("1 showroom")).toBeOnTheScreen();
+  });
+
+  it("regression: pull to refresh re-asks 'Commission this month' too (it stayed stale before)", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    signInShop("Own");
+    await renderWithProviders(<HomeScreen />);
+    await screen.findByTestId("commission-card");
+    await waitFor(() => expect(fetchMyCommissions).toHaveBeenCalled());
+    const before = jest.mocked(fetchMyCommissions).mock.calls.length;
+    await act(async () => scroller().props.onRefresh());
+    await waitFor(() => expect(jest.mocked(fetchMyCommissions).mock.calls.length).toBeGreaterThan(before));
   });
 
   it("no showrooms in reach: no card, no tile", async () => {
