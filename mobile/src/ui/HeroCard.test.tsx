@@ -79,6 +79,14 @@ describe("HeroCard (E .hero)", () => {
     expect(screen.getByText("3")).toBeOnTheScreen();
   });
 
+  it("a long figure stays on one line and shrinks to its column (device: '₹10,900' ran into Sales '47', revenue wrapped)", async () => {
+    await render(<StatGrid stats={[{ label: "Earned", value: "₹10,90,900" }, { label: "Sales", value: 47 }]} />);
+    const v = screen.getByText("₹10,90,900");
+    expect(v.props.numberOfLines).toBe(1);
+    expect(v.props.adjustsFontSizeToFit).toBe(true);
+    expect(flat(screen.getByText("Earned").parent)).toMatchObject({ minWidth: 0 });
+  });
+
   it("FigureBox: two figures on primary-pressed with a divider; SplitBar used + overrun", async () => {
     await render(
       <>

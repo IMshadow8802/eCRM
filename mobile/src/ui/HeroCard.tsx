@@ -76,6 +76,9 @@ export function StatGrid({ stats, size = "phone", tone = "hero" }: { stats: Hero
             <Text
               variant={size === "tablet" ? "statLg" : "stat"}
               color={plain ? (s.warn ? "danger" : "text") : s.warn ? "onBrandWarn" : "textOnBrand"}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
             >
               {value}
             </Text>
@@ -196,7 +199,7 @@ const styles = StyleSheet.create({
   open: { flexDirection: "row", alignItems: "center", gap: 4 },
   grid: { flexDirection: "row", marginTop: spacing[3] },
   gridTablet: { marginTop: spacing[4] },
-  stat: { flex: 1 },
+  stat: { flex: 1, minWidth: 0, paddingRight: spacing[2] },
   figureBox: { flexDirection: "row", marginTop: spacing[3], paddingVertical: 10, borderRadius: radius.badgeLg, backgroundColor: colors.primaryPressed },
   figureRow: { flex: 1, flexDirection: "row" },
   figure: { flex: 1, alignItems: "center" },
