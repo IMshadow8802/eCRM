@@ -173,6 +173,18 @@ describe("Customers recycle bin (170, admin only)", () => {
     expect(screen.queryByTestId("edit-customer-3")).toBeNull();
   });
 
+  it("the bin shows when each customer was deleted; the live list has no such column", async () => {
+    renderPage();
+    const headers = () => lastCfg().columns.map((c) => c.header);
+    expect(headers()).not.toContain("Deleted on");
+    toolbar();
+    fireEvent.click(screen.getByTestId("show-deleted-customers"));
+    await waitFor(() => expect(headers()).toContain("Deleted on"));
+    const col = lastCfg().columns.find((c) => c.header === "Deleted on");
+    expect(col.Cell({ cell: { getValue: () => "2026-12-02T09:16:39" } })).toBe("02-12-2026");
+    expect(col.Cell({ cell: { getValue: () => null } })).toBe("—");
+  });
+
   it("Delete asks first, then moves the customer to the bin", async () => {
     const cap = mockCustomerEndpoints();
     renderPage();

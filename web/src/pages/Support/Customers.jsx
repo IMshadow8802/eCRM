@@ -71,7 +71,9 @@ const Customers = () => {
     { accessorKey: "TotalTickets", header: "Total", enableSorting: false, size: 80, Cell: ({ cell }) => cell.getValue() ?? 0 },
     { accessorKey: "LastTicketAt", header: "Last complaint", enableSorting: true, Cell: ({ cell }) => formatDate(cell.getValue(), { empty: "—" }) },
     ] : []),
-  ], [multiOffice, seesComplaints]);
+    // The bin says when (UpdatedAt is stamped by the delete); who is in the audit log.
+    ...(showDeleted ? [{ accessorKey: "UpdatedAt", header: "Deleted on", enableSorting: false, Cell: ({ cell }) => formatDate(cell.getValue(), { empty: "—" }) }] : []),
+  ], [multiOffice, seesComplaints, showDeleted]);
 
   const { table, data } = useServerTable({
     columns, queryKey: "customers", endpoint: SUPPORT_ENDPOINTS.customers.fetchCustomers, dataKey: "customers",
