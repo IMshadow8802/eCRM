@@ -555,7 +555,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
               control={control}
               name="Pincode"
               render={({ field }) => (
-                <div>
+                <div style={quick ? { gridColumn: "1 / -1" } : undefined}>
                   <TextInput
                     label="Pincode"
                     value={field.value}
