@@ -1143,3 +1143,21 @@ export interface DailySummary {
   stored: boolean;
   createdAt: string | null;
 }
+
+/** 168: one staff commission row (sp_FetchCommissions, PayeeKind 'staff') — a salesperson's commission per unit on a showroom sale. */
+export interface StaffCommission {
+  Id: number;
+  UserId: number;
+  PayeeName: string | null;
+  WalkInId: number;
+  VisitAt: string | null;
+  BranchName: string | null;
+  ProductCode: string | null;
+  BaseValue: number | null;
+  CommValue: number;
+  Amount: number;
+  Status: "earned" | "due" | "paid" | "cancelled";
+  Reverted: boolean;
+  EarnedAt: string;
+  PaidAt: string | null;
+}

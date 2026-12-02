@@ -66,3 +66,16 @@ it("lookupModel posts Q and Top and unwraps models", async () => {
   await expect(lookupModel("UA55", 3)).resolves.toEqual([]);
   expect(lastRequest().body).toStrictEqual({ Q: "UA55", Top: 3 });
 });
+
+// 168: the caller's own staff commission — the person is never sent.
+import { fetchMyCommissions } from "./commissionQueries";
+
+it("fetchMyCommissions posts only the dates and returns the rows (empty on a bare reply)", async () => {
+  respond({ success: true, data: { commissions: [{ Id: 1, Amount: 500 }] } });
+  await expect(fetchMyCommissions({ FromDate: "2026-12-01" })).resolves.toEqual([{ Id: 1, Amount: 500 }]);
+  expect(lastRequest()).toMatchObject({ url: "/api/partners/fetchMyCommissions" });
+  expect(lastRequest().body).toStrictEqual({ FromDate: "2026-12-01" });
+  respond({ success: true, data: null });
+  await expect(fetchMyCommissions()).resolves.toEqual([]);
+  expect(lastRequest().body).toStrictEqual({});
+});

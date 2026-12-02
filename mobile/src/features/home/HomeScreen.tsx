@@ -32,6 +32,7 @@ import { firstOpenStatus, followUpTypeLabel, parseDate, openValue as sumOpenValu
 import { complaintCountQuery, complaintQueueParams, type ComplaintQueue } from "../support/ticketHelpers";
 import { greetingFor, longDate } from "../tasks/greeting";
 import { WALKIN_TODAY_QUERY } from "../walkins/walkInHelpers";
+import { CommissionCard } from "../commission/CommissionCard";
 import { parseIst } from "../tasks/tatChip";
 import { doneThisWeek, dueBucket, MY_DAY_QUERY, myDoneQuery, myTasksQuery, needsYou, shortSpan } from "../tasks/taskHelpers";
 
@@ -638,6 +639,7 @@ export default function HomeScreen() {
     body = (
       <View style={{ gap }}>
         {shopCard}
+        <CommissionCard enabled={showShop} size="tablet" />
         {/* T1: hero spans 2 of 3. My team, when there is one, takes the third
             column so the row has no hole; otherwise the first tile does. */}
         <View style={[styles.row, { gap }]}>
@@ -674,6 +676,7 @@ export default function HomeScreen() {
     body = (
       <View style={{ gap }}>
         {shopCard}
+        <CommissionCard enabled={showShop} />
         {heroCard}
         {teamCard}
         {rows(tiles, 2)}
