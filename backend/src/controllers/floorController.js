@@ -25,7 +25,7 @@ function tell(userIds) {
   }
 }
 
-async function write(res, sp, params, self) {
+async function runSp(res, sp, params, self) {
   const result = await database.executeStoredProcedure(sp, params);
   const row = firstRow(result);
   if (!spOk(row)) return error(res, spMessage(row, "Request failed"), "SP_ERROR", spStatus(row));
@@ -40,7 +40,7 @@ module.exports = {
     if (!REASONS.includes(b.Reason)) return validationError(res, "Pick what you need help with");
     const Note = text(b.Note, 300);
     if (b.Reason === "other" && !Note) return validationError(res, "Say what you need help with");
-    return write(res, "sp_RaiseFloorAlert", {
+    return runSp(res, "sp_RaiseFloorAlert", {
       CompId, UserId, Reason: b.Reason, Note, BranchId: positiveInt(b.BranchId), WalkInId: positiveInt(b.WalkInId),
     }, UserId);
   }, "Failed to ask for help", "FLOOR_RAISE_ERROR"),
@@ -49,14 +49,14 @@ module.exports = {
     const { CompId, UserId } = actor(req);
     const Id = positiveInt(req.body.Id);
     if (!Id) return validationError(res, "Pick an alert");
-    return write(res, "sp_AckFloorAlert", { CompId, UserId, Id }, UserId);
+    return runSp(res, "sp_AckFloorAlert", { CompId, UserId, Id }, UserId);
   }, "Failed to acknowledge", "FLOOR_ACK_ERROR"),
 
   resolve: asyncRoute(async (req, res) => {
     const { CompId, UserId } = actor(req);
     const Id = positiveInt(req.body.Id);
     if (!Id) return validationError(res, "Pick an alert");
-    return write(res, "sp_ResolveFloorAlert", { CompId, UserId, Id, Note: text(req.body.Note, 300) }, UserId);
+    return runSp(res, "sp_ResolveFloorAlert", { CompId, UserId, Id, Note: text(req.body.Note, 300) }, UserId);
   }, "Failed to resolve", "FLOOR_RESOLVE_ERROR"),
 
   fetch: asyncRoute(async (req, res) => {
