@@ -30,6 +30,7 @@ const cardPhotoRoutes = require("../routes/cardPhotoRoutes");
 const callingRoutes = require("../routes/callingRoutes");
 const phoneMarkRoutes = require("../routes/phoneMarkRoutes");
 const walkInRoutes = require("../routes/walkInRoutes");
+const floorRoutes = require("../routes/floorRoutes");
 const { success, dbErrors } = require("../utils/responseHelper");
 const database = require("./database");
 const { version } = require("../../package.json");
@@ -80,6 +81,7 @@ function setupRoutes(app) {
   app.use("/api/calling", callingRoutes); // 149 calling lists
   app.use("/api/phoneMark", phoneMarkRoutes); // 149 do-not-call / caution marks
   app.use("/api/walkins", walkInRoutes); // 164 walk-ins + door counts
+  app.use("/api/floor", floorRoutes); // 171 "Need help" on the shop floor
 
   // Polled by Docker's HEALTHCHECK and devlens. Public, so it names no DB server,
   // user or connection string, and a failure is reported by its code only.

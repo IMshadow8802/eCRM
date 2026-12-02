@@ -9,6 +9,7 @@ const calendarContext = require("../services/calendarContext");
 const sessionService = require("../services/sessionService");
 const tatService = require("../services/tatService");
 const dailySummary = require("../services/dailySummary");
+const floorController = require("../controllers/floorController");
 const { emitToUser } = require("../realtime/events");
 const { SCOPES } = require("../realtime/contract");
 const { currentShift, effectiveStart, dateKey } = require("../utils/workCalendar");
@@ -82,6 +83,7 @@ async function runOnce(now = new Date()) {
     await step(CompId, "tat", () => tatStep(CompId, now));
     await step(CompId, "calling", () => callStep(CompId));
     await step(CompId, "dailySummary", () => dailySummary.summaryStep(CompId, now, SummaryAtMin));
+    await step(CompId, "floor", () => floorController.sweepStep(CompId)); // 171
   }
   return { companies: companies.length, expired, notSignedIn: marked };
 }

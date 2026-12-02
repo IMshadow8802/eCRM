@@ -28,6 +28,9 @@ router.post("/escalateTicket", requirePayload, requireModule("complaints", "edit
 router.post("/fetchEscalationTargets", allowEmptyPayload, requireModule("complaints", "view"), ticketController.escalationTargets);
 // Complaints the caller logged, wherever they are now. Search and paging optional.
 router.post("/fetchLoggedByMe", allowEmptyPayload, requireModule("complaints", "view"), ticketController.loggedByMe);
+// 172 brand desk: the Brand card (view) and its one writer (edit + the record gate).
+router.post("/fetchTicketBrand", requirePayload, requireModule("complaints", "view"), ticketController.brand);
+router.post("/setBrandRef", requirePayload, requireModule("complaints", "edit"), ticketController.setBrandRef);
 router.post("/deleteTicket", requirePayload, requireModule("complaints", "delete"), ticketController.delete);
 
 module.exports = router;
