@@ -252,14 +252,25 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
 
   const userOptions = useMemo(
     () =>
-      users.map((u) => ({
+      // Sent to a showroom: only its people can hold it there (sp_SaveLead re-homes a lead to its owner's office).
+      users.filter((u) => !sendTo || Number(u.BranchId) === sendTo.BranchId).map((u) => ({
         value: u.Id,
         label: u.Id === userId ? `${u.FullName} (you)` : u.FullName,
         sublabel: u.AwayToday === true ? "Away today" : undefined,
         avatar: { name: u.FullName, uri: u.Avatar, userId: u.Id },
       })),
-    [users, userId],
+    [users, userId, sendTo],
   );
+  // An owner from another office would pull the lead back there: sending it leaves it for the store's manager.
+  const send = (st: NearestStore) => {
+    setSendTo(st);
+    const owner = users.find((u) => u.Id === ownerId);
+    if (owner && Number(owner.BranchId) !== st.BranchId) setOwnerPick(null);
+  };
+  const unsend = () => {
+    setSendTo(null);
+    setOwnerPick(undefined);
+  };
   const productOptions = useMemo(() => products.map((p) => ({ value: p.Id, label: p.Name })), [products]);
   const statusOptions = useMemo(
     () =>
@@ -374,14 +385,14 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
           <Text variant="meta" style={styles.flex}>
             {`Nearest showroom: ${stores[0].BranchName}${stores.length > 1 ? ` · also ${stores.slice(1).map((x) => x.BranchName).join(", ")}` : ""}`}
           </Text>
-          <Button title={`Send to ${stores[0].BranchName}`} size="sm" variant="secondary" onPress={() => setSendTo(stores[0]!)} />
+          <Button title={`Send to ${stores[0].BranchName}`} size="sm" variant="secondary" onPress={() => send(stores[0]!)} />
         </View>
       ) : null}
       {quick && sendTo ? (
         <View style={styles.pinRow} testID="send-to">
           <MapPin size={16} color={colors.primary} />
           <Text variant="meta" style={styles.flex}>{`Goes to ${sendTo.BranchName}${ownerId == null ? " · unassigned there until its manager picks someone" : ""}`}</Text>
-          <Button title="Undo" size="sm" variant="ghost" onPress={() => setSendTo(null)} />
+          <Button title="Undo" size="sm" variant="ghost" onPress={unsend} />
         </View>
       ) : null}
     </Field>

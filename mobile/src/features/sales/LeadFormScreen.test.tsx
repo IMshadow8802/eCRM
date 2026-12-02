@@ -468,10 +468,27 @@ describe("177: the phone-enquiry form where the company has showrooms", () => {
     await fireEvent.changeText(screen.getByPlaceholderText("6-digit PIN"), "110085");
     await fireEvent.press(await screen.findByRole("button", { name: "Send to EP Rohini" }));
     expect(screen.getByTestId("send-to")).toBeOnTheScreen();
-    expect(screen.getByText("Goes to EP Rohini")).toBeOnTheScreen();
+    // I work at office 1, not EP Rohini: the lead goes there unassigned (device: Super's lead landed back at head office).
+    expect(screen.getByText("Goes to EP Rohini · unassigned there until its manager picks someone")).toBeOnTheScreen();
     await save();
     await waitFor(() => expect(createLead).toHaveBeenCalled());
-    expect(jest.mocked(createLead).mock.calls[0]![0]).toMatchObject({ SourceId: 31, ProductId: 7, Pincode: "110085", InboundCall: true, BranchId: 25, OwnerId: 42 });
+    expect(jest.mocked(createLead).mock.calls[0]![0]).toMatchObject({ SourceId: 31, ProductId: 7, Pincode: "110085", InboundCall: true, BranchId: 25, OwnerId: null });
+  });
+
+  it("Send to keeps an owner who works at that showroom, and Assign to then offers only its people", async () => {
+    jest.mocked(fetchAssignableUsers).mockResolvedValue([{ ...person(42, "Priya Shah"), BranchId: 25 }, person(9, "Asha Rao")]);
+    await mount();
+    await screen.findByPlaceholderText("Type a model number");
+    await fillRequired();
+    await fireEvent.changeText(screen.getByPlaceholderText("6-digit PIN"), "110085");
+    expect(screen.queryByText("Asha Rao")).not.toBeNull();
+    await fireEvent.press(await screen.findByRole("button", { name: "Send to EP Rohini" }));
+    expect(screen.getByText("Goes to EP Rohini")).toBeOnTheScreen();
+    expect(screen.queryByText("Asha Rao")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
+    await save();
+    await waitFor(() => expect(createLead).toHaveBeenCalled());
+    expect(jest.mocked(createLead).mock.calls[0]![0]).toMatchObject({ OwnerId: 42 });
   });
 
   it("undo keeps the home office; unticking the call sends InboundCall false; a known number is named and opens", async () => {
