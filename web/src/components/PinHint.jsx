@@ -24,7 +24,7 @@ export function matchText(store, pin) {
   return null;
 }
 
-export default function PinHint({ pincode, onUse, currentId = null, testId = "pin-hint" }) {
+export default function PinHint({ pincode, onUse, currentId = null, testId = "pin-hint", useLabel = () => "Use" }) {
   const p = useTheme().tokens;
   const shopFloor = canAccessPath(useAuthStore((s) => s.menuRights), "/sales/walk-ins");
   const pin = String(pincode ?? "").trim();
@@ -62,7 +62,7 @@ export default function PinHint({ pincode, onUse, currentId = null, testId = "pi
         )}
       </span>
       {onUse && !same && (
-        <Button variant="tonal" size="sm" sx={{ flexShrink: 0 }} onClick={() => onUse(top)} data-testid={`${testId}-use`}>Use</Button>
+        <Button variant="tonal" size="sm" sx={{ flexShrink: 0 }} onClick={() => onUse(top)} data-testid={`${testId}-use`}>{useLabel(top)}</Button>
       )}
     </Box>
   );
