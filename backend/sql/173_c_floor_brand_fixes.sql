@@ -164,7 +164,7 @@ BEGIN
         SET @Mgr = NULL;
 
     -- 173_c: "Need help" is for showroom staff: the home office must be a store.
-    IF NOT EXISTS (SELECT 1 FROM dbo.tblBranch WHERE Id = @Home AND CompId = @CompId AND Kind = 'store')
+    IF NOT EXISTS (SELECT 1 FROM dbo.tblBranch br CROSS APPLY dbo.fn_CompanyOffice(@CompId, br.Id) co WHERE br.Id = @Home AND br.Kind = 'store')
     BEGIN SELECT 0 AS Id, 403 AS ResponseCode, 'Need help is for showroom staff; your office is not a showroom' AS ResponseMess; SELECT UserId FROM @none; RETURN; END
 
     SET @BranchId = ISNULL(@BranchId, @Home);
@@ -173,7 +173,7 @@ BEGIN
     IF @BranchId <> ISNULL(@Home, 0)
        AND NOT EXISTS (SELECT 1 FROM dbo.fn_WalkInOffices(@CompId, @UserId) o WHERE o.BranchId = @BranchId AND o.CanWrite = 1)
     BEGIN SELECT 0 AS Id, 403 AS ResponseCode, 'You cannot ask for help at that showroom' AS ResponseMess; SELECT UserId FROM @none; RETURN; END
-    IF NOT EXISTS (SELECT 1 FROM dbo.tblBranch WHERE Id = @BranchId AND CompId = @CompId AND Kind = 'store')   -- 173_c
+    IF NOT EXISTS (SELECT 1 FROM dbo.tblBranch br CROSS APPLY dbo.fn_CompanyOffice(@CompId, br.Id) co WHERE br.Id = @BranchId AND br.Kind = 'store')   -- 173_c
     BEGIN SELECT 0 AS Id, 403 AS ResponseCode, 'You cannot ask for help at that showroom' AS ResponseMess; SELECT UserId FROM @none; RETURN; END
 
     IF @WalkInId IS NOT NULL AND NOT EXISTS (
@@ -271,7 +271,7 @@ BEGIN
     ORDER BY CASE WHEN f.ResolvedAt IS NULL THEN 0 ELSE 1 END, f.RaisedAt DESC;
 
     -- 173_c RS2: may the caller raise "Need help" (home office is a store)? Same rule as sp_RaiseFloorAlert.
-    SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.tblUser u JOIN dbo.tblBranch b ON b.Id = u.BranchId AND b.CompId = @CompId AND b.Kind = 'store'
+    SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.tblUser u JOIN dbo.tblBranch b ON b.Id = u.BranchId AND b.Kind = 'store' CROSS APPLY dbo.fn_CompanyOffice(@CompId, b.Id) co
                                   WHERE u.Id = @UserId AND u.CompId = @CompId AND u.IsActive = 1)
                      THEN 1 ELSE 0 END AS BIT) AS CanRaise;
 END
