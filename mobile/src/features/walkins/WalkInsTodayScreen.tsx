@@ -11,7 +11,8 @@ import { localDay, rupees } from "../sales/leadHelpers";
 import { parseIst } from "../tasks/tatChip";
 import { outcomeOf } from "./walkInHelpers";
 
-type Props = StackScreenProps<RootStackParamList, "WalkIns">;
+/** `pushed`: opened from Home on the stack (back button); without it, the shop floor's tab. */
+type Props = StackScreenProps<RootStackParamList, "WalkIns"> & { pushed?: boolean };
 
 /**
  * Today's walk-ins the caller can see, newest first; pull to refresh. No
@@ -19,7 +20,7 @@ type Props = StackScreenProps<RootStackParamList, "WalkIns">;
  * "Walk-ins today" figure counts with — a salesperson sees theirs, a showroom
  * manager the showroom's (it once asked for ServedBy = me: card 114, list 1).
  */
-export default function WalkInsTodayScreen({ navigation }: Props) {
+export default function WalkInsTodayScreen({ navigation, pushed = false }: Props) {
   const userId = useAuthStore((s) => s.UserId);
   // 500 = the server's page cap; the count below is its total either way.
   const params = { Day: localDay(new Date()), PageSize: 500 };
@@ -57,7 +58,7 @@ export default function WalkInsTodayScreen({ navigation }: Props) {
       <Band
         title="Walk-ins today"
         count={query.data ? `${total} logged` : undefined}
-        onBack={() => navigation.goBack()}
+        onBack={pushed ? () => navigation.goBack() : undefined}
         actions={<HeaderButton label="Log" icon={Plus} onPress={() => navigation.navigate("WalkInForm")} />}
       />
       <BandSheet scroll center={!rows.length} refresh={{ refreshing: query.isRefetching, onRefresh: () => void query.refetch() }}>
