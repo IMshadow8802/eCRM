@@ -22,12 +22,17 @@ export const SUPPORT_ENDPOINTS = {
     fetchEscalationTargets: "/api/tickets/fetchEscalationTargets",
     deleteTicket: "/api/tickets/deleteTicket",
     fetchLoggedByMe: "/api/tickets/fetchLoggedByMe",
+    // 172 brand desk
+    fetchTicketBrand: "/api/tickets/fetchTicketBrand",
+    setBrandRef: "/api/tickets/setBrandRef",
   },
   customers: {
     saveCustomer: "/api/customers/saveCustomer",
     fetchCustomers: "/api/customers/fetchCustomers",
     fetchCustomerDetail: "/api/customers/fetchCustomerDetail",
     deleteCustomer: "/api/customers/deleteCustomer",
+    restoreCustomer: "/api/customers/restoreCustomer", // 170 recycle bin
+    purgeCustomer: "/api/customers/purgeCustomer",
   },
   reports: {
     ticketsByCategory: "/api/reports/ticketsByCategory",

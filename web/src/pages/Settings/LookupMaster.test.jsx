@@ -410,3 +410,40 @@ describe("LookupMaster — ticket_status Code and priority TAT", () => {
     await waitFor(() => expect(lastSaveBody).toEqual({ Id: 0, Kind: "lead_source", Value: "Referral", SortOrder: 0 }));
   });
 });
+
+describe("LookupMaster — brand desk (172)", () => {
+  const BRAND = [{ value: "brand", label: "Brands" }];
+  const SHOP = [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }];
+
+  beforeEach(() => {
+    lastSaveBody = undefined;
+    seed({ brand: [{ Id: 90, Kind: "brand", Value: "Samsung", SortOrder: 1, TatHours: 48, Email: "care@samsung.test" }] });
+  });
+
+  it("shop floor on: edits the desk email and the brand's promise hours", async () => {
+    useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 1 }, menuRights: SHOP });
+    renderMaster(BRAND, "Brand");
+    await screen.findByText("Samsung");
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("master-grid-edit-90"));
+    expect(await screen.findByLabelText(/Brand promise/)).toHaveValue("48");
+    const email = screen.getByLabelText(/Complaint desk email/);
+    expect(email).toHaveValue("care@samsung.test");
+    await user.clear(email);
+    await user.type(email, " desk@samsung.test ");
+    await user.click(screen.getByRole("button", { name: "Update Brand" }));
+    await waitFor(() => expect(lastSaveBody).toEqual({ Id: 90, Kind: "brand", Value: "Samsung", SortOrder: 1, TatHours: 48, Email: "desk@samsung.test" }));
+  });
+
+  it("shop floor off: a brand is a plain lookup (no email, no hours sent)", async () => {
+    useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 1 }, menuRights: [] });
+    renderMaster(BRAND, "Brand");
+    await screen.findByText("Samsung");
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("master-grid-edit-90"));
+    await screen.findByLabelText(/Value/);
+    expect(screen.queryByLabelText(/Complaint desk email/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Update Brand" }));
+    await waitFor(() => expect(lastSaveBody).toEqual({ Id: 90, Kind: "brand", Value: "Samsung", SortOrder: 1 }));
+  });
+});

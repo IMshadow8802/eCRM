@@ -24,6 +24,8 @@ import PageHeader from "../../components/ui/PageHeader";
 import MasterChipGrid from "../../components/MasterChipGrid";
 import ConfirmationDialog from "../../components/ConfirmationDialog";
 import Tabs from "../../components/ui/Tabs";
+import useAuthStore from "../../stores/useAuthStore";
+import { canAccessPath } from "../../utils/routeAccess";
 import {
   FormModal,
   FormContainer,
@@ -77,7 +79,11 @@ const TAT_KIND = "priority";
 const WON_CODE = "converted";
 const WON_ONLY_OPTION = [{ value: WON_CODE, label: "Won — set when a lead is converted" }];
 
-const emptyForm = { Value: "", SortOrder: "0", Code: "open", TatHours: "" };
+// Kind='brand' carries the brand's complaint desk (172): its email and the hours
+// it promises (TatHours, wall clock). Shown only where the shop floor is on.
+const BRAND_KIND = "brand";
+
+const emptyForm = { Value: "", SortOrder: "0", Code: "open", TatHours: "", Email: "" };
 
 export default function LookupMaster({
   title,
@@ -117,6 +123,7 @@ export default function LookupMaster({
         SortOrder: String(editingLookup.SortOrder ?? 0),
         Code: editingLookup.Code || "open",
         TatHours: editingLookup.TatHours == null ? "" : String(editingLookup.TatHours),
+        Email: editingLookup.Email || "",
       });
     } else {
       setFormData(emptyForm);
@@ -157,7 +164,9 @@ export default function LookupMaster({
   };
 
   const codeOptions = CODE_OPTIONS[activeKind] ?? null;
-  const hasTat = activeKind === TAT_KIND;
+  const shopFloor = canAccessPath(useAuthStore((st) => st.menuRights), "/sales/walk-ins");
+  const isDesk = activeKind === BRAND_KIND && shopFloor;
+  const hasTat = activeKind === TAT_KIND || isDesk;
 
   const lower = noun.toLowerCase();
 
@@ -191,6 +200,7 @@ export default function LookupMaster({
       // NULL, not 0: "no TAT" means this priority never makes a complaint
       // overdue (spec 2 §2), while 0 would mean "due on arrival".
       ...(hasTat ? { TatHours: formData.TatHours === "" ? null : Number(formData.TatHours) } : {}),
+      ...(isDesk ? { Email: formData.Email.trim() } : {}),
     });
   };
 
@@ -282,11 +292,25 @@ export default function LookupMaster({
             {hasTat && (
               <FormRow columns={1}>
                 <FormNumberInput
-                  label="TAT hours"
+                  label={isDesk ? "Brand promise (hours)" : "TAT hours"}
                   value={formData.TatHours}
                   onChange={(e) => handleChange("TatHours", e.target.value)}
-                  helperText="Hours from when a complaint is raised to its due date. Leave blank for no due date."
+                  helperText={isDesk
+                    ? "Hours the brand promises to act on a complaint after we send it, by the clock. Blank = no promise."
+                    : "Hours from when a complaint is raised to its due date. Leave blank for no due date."}
                   maxLength={5}
+                />
+              </FormRow>
+            )}
+            {isDesk && (
+              <FormRow columns={1}>
+                <FormInput
+                  label="Complaint desk email"
+                  value={formData.Email}
+                  onChange={(e) => handleChange("Email", e.target.value)}
+                  placeholder="service@brand.com, cc@brand.com"
+                  helperText="Where this brand's complaints are emailed. Several addresses: separate with commas."
+                  maxLength={300}
                 />
               </FormRow>
             )}

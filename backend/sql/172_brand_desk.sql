@@ -19,6 +19,11 @@
 -- TestCRM, eCRM+, SolarCRM, OSG, MLSSCRM, SolarTest):
 --   sp_SaveLookup    + @Email NVARCHAR(300) = NULL. NULL = the column is left as
 --                    it is (so an older client never wipes it); '' clears it.
+--                    Fix: an edit with no @Code no longer wipes the Code of a
+--                    kind without a code list (lead source 'walkin', brand
+--                    'samsung' were lost on any rename from Settings -> Lookups;
+--                    sp_SaveWalkIn depends on 'walkin'). lead_status /
+--                    ticket_status keep their old rule (NULL -> 'open').
 --   sp_FetchLookups  + Email in the row (one more column; callers read by name).
 -- New: tblLookup.Email; tblTicket.BrandId / BrandTicketNo / BrandSentAt /
 --   BrandDueAt (NULL, read and written only by the two new procs below);
@@ -158,7 +163,11 @@ BEGIN
         BEGIN SELECT @Id AS Id, 404 AS ResponseCode, 'Lookup not found' AS ResponseMess; RETURN; END
 
         UPDATE dbo.tblLookup
-        SET Kind = @Kind, Value = @Value, SortOrder = ISNULL(@SortOrder,0), Code = @Code, TatHours = @TatHours,
+        SET Kind = @Kind, Value = @Value, SortOrder = ISNULL(@SortOrder,0),
+            -- 172: the web sends no Code for kinds without a code list, which used to wipe
+            -- machine codes ('walkin' lead source, 'samsung' brand) on any edit. NULL keeps it there.
+            Code = CASE WHEN @Code IS NULL AND @Kind NOT IN ('lead_status', 'ticket_status') THEN Code ELSE @Code END,
+            TatHours = @TatHours,
             Email = CASE WHEN @EmailGiven = 1 THEN @Email ELSE Email END                 -- 172
         WHERE Id=@Id AND CompId=@CompId;
 
@@ -332,6 +341,9 @@ GO
 --     SELECT Email FROM dbo.tblLookup WHERE Id = <brand>;                                            -- still desk@example.com
 --     EXEC dbo.sp_SaveLookup @Id = <brand>, @CompId = <comp>, @Kind = 'brand', @Value = N'<same name>', @TatHours = 48, @Email = N'';
 --     SELECT Email FROM dbo.tblLookup WHERE Id = <brand>;                                            -- NULL
+--     -- and the code survives an edit that sends none:
+--     EXEC dbo.sp_SaveLookup @Id = <walkin source>, @CompId = <comp>, @Kind = 'lead_source', @Value = N'Walk-in';
+--     SELECT Code FROM dbo.tblLookup WHERE Id = <walkin source>;                                     -- still 'walkin'
 --     ROLLBACK;
 --   Brand scenario (rolled back; <t> an open complaint whose model has brand <brand> with TatHours 48):
 --     BEGIN TRAN;

@@ -29,6 +29,7 @@ import EscalateTicketModal from "./EscalateTicketModal";
 import ResolveTicketModal from "./ResolveTicketModal";
 import RemarksModal from "./RemarksModal";
 import PhoneMarkBanner from "../../components/PhoneMarkBanner";
+import BrandCard from "./BrandCard";
 
 function InfoItem({ label, value }) {
   const p = useTheme().tokens;
@@ -368,6 +369,8 @@ export default function TicketDetail({ ticketId: ticketIdProp }) {
                 </div>
               )}
             </Card>
+
+            <BrandCard ticketId={ticket.Id} canEdit={Boolean(ticket.CanEdit)} />
 
             {/* An unconfigured optional feature earns no screen space. */}
             {fields.length > 0 && (
