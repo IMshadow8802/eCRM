@@ -7,6 +7,7 @@ import { Check, Lock, Repeat } from "lucide-react-native";
 import { fetchLookups } from "../../api/configQueries";
 import { apiErrorMessage } from "../../api/errors";
 import { convertLead, fetchLeadDetail } from "../../api/leadQueries";
+import { lookupModel } from "../../api/productQueries";
 import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
 import { fetchReturning, fetchWalkInToday, saveWalkIn } from "../../api/walkInQueries";
 import { MY_COMMISSIONS } from "../commission/commissionHelpers";
@@ -135,6 +136,15 @@ function WalkInForm({ navigation, initialModel, boughtLeadId = null }: { navigat
     if (boughtLead.ProductId && !model) setModel({ ProductId: boughtLead.ProductId, Code: null, Name: boughtLead.ProductName ?? "" } as ModelHit);
     setOutcome("purchased");
   }
+  // The lead carries only the model's id and name: the price list fills in code, price,
+  // stock here and category (device: the card said "0 here" and TV stayed unticked).
+  const leadModel = useQuery({
+    queryKey: ["models", "lead", boughtLead?.ProductId],
+    queryFn: () => lookupModel(boughtLead?.ProductName as string, 8),
+    enabled: !!boughtLead?.ProductId && !!boughtLead?.ProductName,
+  });
+  const leadHit = leadModel.data?.find((h) => h.ProductId === boughtLead?.ProductId);
+  if (leadHit && model && model !== leadHit && model.ProductId === leadHit.ProductId && model.Code === null) setModel(leadHit);
 
   const returning = useQuery({
     queryKey: ["walkins", "returning", mobile, storeId],
@@ -195,7 +205,11 @@ function WalkInForm({ navigation, initialModel, boughtLeadId = null }: { navigat
       void queryClient.invalidateQueries({ queryKey: ["walkins"] });
       // A sale earns commission: Home's "Commission this month" must move with it.
       void queryClient.invalidateQueries({ queryKey: MY_COMMISSIONS });
-      if (response.data?.LeadId) {
+      // The lead it was logged on (Bought, a returning one, or a new one) is now won / has a follow-up:
+      // its open detail screen must refresh too, not only the lists.
+      const linked = response.data?.LeadId ?? leadId;
+      if (linked) {
+        void queryClient.invalidateQueries({ queryKey: ["lead", linked] });
         void queryClient.invalidateQueries({ queryKey: ["leads"] });
         void queryClient.invalidateQueries({ queryKey: ["followups"] });
       }

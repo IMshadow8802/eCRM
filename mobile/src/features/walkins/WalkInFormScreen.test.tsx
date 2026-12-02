@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fetchLookups } from "../../api/configQueries";
 import { convertLead, fetchLeadDetail } from "../../api/leadQueries";
 import { lookupModel } from "../../api/productQueries";
+import { QueryClient } from "@tanstack/react-query";
 import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
 import { fetchReturning, fetchWalkInToday, saveWalkIn } from "../../api/walkInQueries";
 import type { Access, AssignableUser, Lookup, WalkInReturning } from "../../types/api";
@@ -440,6 +441,36 @@ describe("177: Bought on a lead", () => {
       BranchId: 5, Mobile: "9825012345", Name: "Meera Joshi", Pincode: "110052", ProductId: 31, Outcome: "purchased", BillAmount: 41990, LeadId: 77,
     });
     expect(fetchReturning).not.toHaveBeenCalled();
+  });
+
+  it("the lead it came from refreshes after the save (device: the lead still said New, its follow-up still open)", async () => {
+    const spy = jest.spyOn(QueryClient.prototype, "invalidateQueries");
+    const navigation = makeNavigation<"WalkInForm">();
+    await mountBought(navigation);
+    expect(await screen.findByText(/Lead Meera Joshi/)).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByPlaceholderText("Bill total"), "41990");
+    await save();
+    await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
+    const keys = spy.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
+    expect(keys).toEqual(expect.arrayContaining(['["lead",77]', '["leads"]', '["followups"]']));
+    spy.mockRestore();
+  });
+
+  it("the lead's model shows as the price list has it (code, price, stock here) and ticks its category (device: '0 here', TV unticked)", async () => {
+    jest.mocked(lookupModel).mockResolvedValue([modelHit({ ProductId: 99, Code: "OTHER" }), modelHit({ ProductId: 31, Code: "QA55QN70", Name: "Samsung 55", HomeQty: 4 })]);
+    await mountBought();
+    expect(await screen.findByText("QA55QN70")).toBeOnTheScreen();
+    expect(screen.getByText(/Samsung 55 · ₹47,990 · 4 here/)).toBeOnTheScreen();
+    expect(screen.getByLabelText("TV, selected")).toBeOnTheScreen();
+    expect(lookupModel).toHaveBeenCalledWith("Samsung 55", 8);
+  });
+
+  it("before the price list answers (or if it has no such model) the model shows by name, no made-up stock", async () => {
+    jest.mocked(lookupModel).mockResolvedValue([]);
+    await mountBought();
+    expect(await screen.findByText(/Lead Meera Joshi/)).toBeOnTheScreen();
+    expect(screen.getByText("Samsung 55")).toBeOnTheScreen();
+    expect(screen.queryByText(/0 here/)).toBeNull();
   });
 
   it("keeps the home showroom when the lead's office is not one of mine", async () => {

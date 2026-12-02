@@ -23,7 +23,7 @@ export function ModelField({ label, picked, onPick, placeholder }: { label: stri
           <ListRow
             noSeparator
             title={picked.Code ?? picked.Name}
-            meta={[picked.Code ? picked.Name : null, rupees(picked.Price), `${picked.HomeQty ?? 0} here`].filter(Boolean).join(" · ")}
+            meta={[picked.Code ? picked.Name : null, rupees(picked.Price), picked.HomeQty == null ? null : `${picked.HomeQty} here`].filter(Boolean).join(" · ")}
             trailing={<IconButton icon={X} accessibilityLabel={`Clear ${label.toLowerCase()}`} onPress={() => onPick(null)} />}
           />
         </ListGroup>
