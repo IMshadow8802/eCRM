@@ -435,6 +435,20 @@ describe("LookupMaster — brand desk (172)", () => {
     await waitFor(() => expect(lastSaveBody).toEqual({ Id: 90, Kind: "brand", Value: "Samsung", SortOrder: 1, TatHours: 48, Email: "desk@samsung.test" }));
   });
 
+  it("a malformed desk email is refused in the form, before any save (regression: only a 400 snackbar)", async () => {
+    useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 1 }, menuRights: SHOP });
+    renderMaster(BRAND, "Brand");
+    await screen.findByText("Samsung");
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("master-grid-edit-90"));
+    const email = await screen.findByLabelText(/Complaint desk email/);
+    await user.clear(email);
+    await user.type(email, "desk@samsung.test, not an email");
+    await user.click(screen.getByRole("button", { name: "Update Brand" }));
+    expect(await screen.findByText("Enter email addresses separated by commas")).toBeInTheDocument();
+    expect(lastSaveBody).toBeUndefined();
+  });
+
   it("shop floor off: a brand is a plain lookup (no email, no hours sent)", async () => {
     useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 1 }, menuRights: [] });
     renderMaster(BRAND, "Brand");

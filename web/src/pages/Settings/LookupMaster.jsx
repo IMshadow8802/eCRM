@@ -83,6 +83,10 @@ const WON_ONLY_OPTION = [{ value: WON_CODE, label: "Won — set when a lead is c
 // it promises (TatHours, wall clock). Shown only where the shop floor is on.
 const BRAND_KIND = "brand";
 
+// Same rule as configController (one or more addresses, commas between).
+const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+const badEmails = (v) => v.trim() !== "" && !v.split(",").every((m) => EMAIL.test(m.trim()));
+
 const emptyForm = { Value: "", SortOrder: "0", Code: "open", TatHours: "", Email: "" };
 
 export default function LookupMaster({
@@ -159,6 +163,7 @@ export default function LookupMaster({
   const validate = () => {
     const next = {};
     if (!formData.Value.trim()) next.Value = "Value is required";
+    if (isDesk && badEmails(formData.Email)) next.Email = "Enter email addresses separated by commas";
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -310,6 +315,7 @@ export default function LookupMaster({
                   onChange={(e) => handleChange("Email", e.target.value)}
                   placeholder="service@brand.com, cc@brand.com"
                   helperText="Where this brand's complaints are emailed. Several addresses: separate with commas."
+                  error={errors.Email}
                   maxLength={300}
                 />
               </FormRow>
