@@ -2,21 +2,25 @@ import { useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StackScreenProps } from "@react-navigation/stack";
-import { Calendar, Lock } from "lucide-react-native";
+import { Calendar, ChevronDown, ChevronUp, Lock, MapPin, UserRound } from "lucide-react-native";
 
 import { fetchCustomFields } from "../../api/configQueries";
-import { createLead, fetchLeadDetail, updateLead, type LeadBaseFields } from "../../api/leadQueries";
+import { createLead, fetchLeadDetail, fetchLeads, fetchNearestStores, updateLead, type LeadBaseFields, type NearestStore } from "../../api/leadQueries";
+import { fetchCustomers } from "../../api/customerQueries";
+import { fetchBranches } from "../../api/userQueries";
+import { ModelField } from "../catalog/ModelField";
 import { apiErrorMessage } from "../../api/errors";
 import { useAccess } from "../auth/useAccess";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import useAuthStore from "../../stores/useAuthStore";
-import type { ApiEnvelope, CustomFieldDef, Lead } from "../../types/api";
-import { metrics, spacing } from "../../theme";
+import type { ApiEnvelope, CustomFieldDef, Lead, ModelHit } from "../../types/api";
+import { colors, metrics, spacing } from "../../theme";
 import {
   Band,
   BandSheet,
   Button,
   Card,
+  Checkbox,
   DateField,
   dueAt,
   DynamicField,
@@ -27,6 +31,7 @@ import {
   FieldRow,
   GroupHeader,
   HeaderButton,
+  InfoNote,
   isPastDue,
   Input,
   MobileInput,
@@ -184,7 +189,8 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
   const wide = useLayout().nav === "rail";
 
   const [draft, setDraft] = useState<Draft>(() => (lead ? draftOf(lead) : EMPTY));
-  const [sourceId, setSourceId] = useState<number | null>(lead?.SourceId ?? null);
+  // `undefined` = not touched: a phone enquiry then starts on the Phone source (177).
+  const [sourcePick, setSourceId] = useState<number | null | undefined>(lead ? (lead.SourceId ?? null) : undefined);
   const [productId, setProductId] = useState<number | null>(lead?.ProductId ?? null);
   // Create-only picks. `undefined` = not touched yet, so the default (first
   // open status; me as owner when I am assignable) is derived, not copied in.
@@ -199,6 +205,33 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
   const toast = useToast();
 
   const { statuses, sources, users, products, choicesState, retryChoices } = useLeadRefData();
+
+  // 177: the phone-enquiry form — a new lead where the company has showrooms (the
+  // Shell's walk-in gate). Source starts on Phone (Code 'phone'), the model search
+  // replaces the product list, the rare fields wait under More, the incoming call is
+  // logged on save, the number is checked as it is typed, and the PIN's nearest
+  // showroom can take the lead with one tap (nothing is routed by itself).
+  const branches = useQuery({ queryKey: ["branches"], queryFn: fetchBranches, enabled: !editing });
+  const quick = !editing && (branches.data ?? []).some((b) => b.Kind === "store" && b.IsActive !== false);
+  const [more, setMore] = useState(false);
+  const [model, setModel] = useState<ModelHit | null>(null);
+  const [logCall, setLogCall] = useState(true);
+  const [sendTo, setSendTo] = useState<NearestStore | null>(null);
+  const sourceId = sourcePick !== undefined ? sourcePick : quick ? (sources.find((x) => x.Code === "phone")?.Id ?? null) : null;
+  const typed = draft.MobileNo.replace(/\D/g, "").slice(-10);
+  const checkNumber = quick && typed.length === 10;
+  const knownLeads = useQuery({ queryKey: ["known-number", "leads", typed], queryFn: () => fetchLeads({ SearchTerm: typed, PageSize: 5 }), enabled: checkNumber });
+  const knownCustomers = useQuery({ queryKey: ["known-number", "customers", typed], queryFn: () => fetchCustomers({ SearchTerm: typed, PageSize: 5 }), enabled: checkNumber });
+  const same = (...nums: (string | null | undefined)[]) => nums.some((n) => (n ?? "").replace(/\D/g, "").slice(-10) === typed);
+  const known = checkNumber
+    ? {
+        leads: (knownLeads.data?.data?.leads ?? []).filter((l) => same(l.MobileNo, l.AltMobile)),
+        customers: (knownCustomers.data ?? []).filter((c) => same(c.Mobile, c.AltMobile)),
+      }
+    : { leads: [], customers: [] };
+  const pin = draft.Pincode.trim();
+  const nearest = useQuery({ queryKey: ["routing-nearest", pin], queryFn: () => fetchNearestStores(pin), enabled: quick && /^[1-9]\d{5}$/.test(pin) });
+  const stores = quick && /^[1-9]\d{5}$/.test(pin) ? (nearest.data ?? []) : [];
   // Create sends a status and an owner picked from these lists; edit sends neither.
   const choicesReady = editing || choicesState === "ready";
 
@@ -247,6 +280,7 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
             OwnerId: ownerId,
             FirstFollowupAt: followUpDay ? dueAt(followUpDay, firstTime) : null,
             CustomJSON: serialiseCustomFields(fieldDefs, customDraft),
+            ...(quick ? { InboundCall: logCall, ...(sendTo ? { BranchId: sendTo.BranchId } : {}) } : {}),
           }),
     onSuccess: (response) => {
       if (!response.success) {
@@ -299,7 +333,7 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
       State: orNull(draft.State),
       Pincode: orNull(draft.Pincode),
       SourceId: sourceId,
-      ProductId: productId,
+      ProductId: quick ? (model?.ProductId ?? null) : productId,
       EstValue: value,
       Remarks: orNull(draft.Remarks),
     });
@@ -331,6 +365,28 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
     />
   );
 
+  const pinBlock = (
+    <Field>
+      <Input label="Pincode" value={draft.Pincode} onChangeText={set("Pincode")} placeholder={quick ? "6-digit PIN" : "Optional"} keyboardType="number-pad" />
+      {stores[0] && !sendTo ? (
+        <View style={styles.pinRow} testID="pin-hint">
+          <MapPin size={16} color={colors.textMuted} />
+          <Text variant="meta" style={styles.flex}>
+            {`Nearest showroom: ${stores[0].BranchName}${stores.length > 1 ? ` · also ${stores.slice(1).map((x) => x.BranchName).join(", ")}` : ""}`}
+          </Text>
+          <Button title={`Send to ${stores[0].BranchName}`} size="sm" variant="secondary" onPress={() => setSendTo(stores[0]!)} />
+        </View>
+      ) : null}
+      {quick && sendTo ? (
+        <View style={styles.pinRow} testID="send-to">
+          <MapPin size={16} color={colors.primary} />
+          <Text variant="meta" style={styles.flex}>{`Goes to ${sendTo.BranchName}${ownerId == null ? " · unassigned there until its manager picks someone" : ""}`}</Text>
+          <Button title="Undo" size="sm" variant="ghost" onPress={() => setSendTo(null)} />
+        </View>
+      ) : null}
+    </Field>
+  );
+
   return (
     <Frame title={editing ? "Edit lead" : "New lead"} onClose={navigation.goBack} onSave={submit} saving={save.isPending} disabled={!choicesReady}>
       {error ? <Text variant="label" color="dangerText" style={styles.error}>{error}</Text> : null}
@@ -346,19 +402,43 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
       </Field>
       <Pair
         left={<MobileInput label="Mobile" required value={draft.MobileNo} onChangeText={set("MobileNo")} placeholder="10-digit mobile number" error={fieldErrors.MobileNo} />}
-        right={<MobileInput label="Alternate mobile" value={draft.AltMobile} onChangeText={set("AltMobile")} placeholder="Optional" />}
+        right={quick && !more ? null : <MobileInput label="Alternate mobile" value={draft.AltMobile} onChangeText={set("AltMobile")} placeholder="Optional" />}
       />
-      <Field>
-        <Input label="Company" value={draft.Company} onChangeText={set("Company")} placeholder="Optional" />
-      </Field>
+      {known.leads.length || known.customers.length ? (
+        <View style={styles.field} testID="known-number">
+          <InfoNote icon={UserRound}>
+            {[
+              "This number is already known",
+              ...known.leads.map((l) => `lead ${l.Name}${l.StatusName ? ` (${l.StatusName})` : ""}${l.OwnerName ? ` with ${l.OwnerName}` : ""}`),
+              ...known.customers.map((c) => `customer ${c.Name}${c.BranchName ? ` at ${c.BranchName}` : ""}`),
+            ].join(" · ")}
+          </InfoNote>
+          {known.leads[0] ? (
+            <Button title={`Open ${known.leads[0].Name}`} size="sm" variant="secondary" style={styles.pick}
+              onPress={() => navigation.replace("LeadDetail", { leadId: known.leads[0]!.Id })} />
+          ) : null}
+        </View>
+      ) : null}
+      {quick && !more ? null : (
+        <Field>
+          <Input label="Company" value={draft.Company} onChangeText={set("Company")} placeholder="Optional" />
+        </Field>
+      )}
       <Pair
         left={
           <Select label="Source" value={sourceId} options={asOptions(sources)} onChange={(v) => setSourceId(v as number)} placeholder="Not recorded" sheetTitle="Where did it come from?" />
         }
         right={
-          <Select label="Product" value={productId} options={productOptions} onChange={(v) => setProductId(v as number)} placeholder="Not chosen" sheetTitle="Which product?" />
+          quick ? null : (
+            <Select label="Product" value={productId} options={productOptions} onChange={(v) => setProductId(v as number)} placeholder="Not chosen" sheetTitle="Which product?" />
+          )
         }
       />
+      {quick ? (
+        <Field>
+          <ModelField label="Model" picked={model} onPick={setModel} placeholder="Type a model number" />
+        </Field>
+      ) : null}
       <Pair
         left={
           <Input label="Estimated value" prefix="₹" tabular value={draft.EstValue} onChangeText={set("EstValue")} placeholder="Amount in rupees" keyboardType="number-pad" error={fieldErrors.EstValue} />
@@ -405,22 +485,42 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
         </>
       )}
 
-      <Field>
-        <Input label="Email" value={draft.Email} onChangeText={set("Email")} placeholder="Optional" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
-      </Field>
-      <Pair
-        left={<Input label="City" value={draft.City} onChangeText={set("City")} placeholder="Optional" />}
-        right={<Input label="State" value={draft.State} onChangeText={set("State")} placeholder="Optional" />}
-      />
-      <Field>
-        <Input label="Pincode" value={draft.Pincode} onChangeText={set("Pincode")} placeholder="Optional" keyboardType="number-pad" />
-      </Field>
-      <Field>
-        <Input label="Address" value={draft.Address} onChangeText={set("Address")} placeholder="Optional" multiline />
-      </Field>
+      {quick ? pinBlock : null}
+      {quick && !more ? null : (
+        <>
+          <Field>
+            <Input label="Email" value={draft.Email} onChangeText={set("Email")} placeholder="Optional" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+          </Field>
+          <Pair
+            left={<Input label="City" value={draft.City} onChangeText={set("City")} placeholder="Optional" />}
+            right={<Input label="State" value={draft.State} onChangeText={set("State")} placeholder="Optional" />}
+          />
+          {quick ? null : pinBlock}
+          <Field>
+            <Input label="Address" value={draft.Address} onChangeText={set("Address")} placeholder="Optional" multiline />
+          </Field>
+        </>
+      )}
+      {quick ? (
+        <Field>
+          <Button
+            title={more ? "Fewer details" : "More details (alternate mobile, email, company, address)"}
+            size="sm"
+            variant="ghost"
+            icon={more ? ChevronUp : ChevronDown}
+            onPress={() => setMore((m) => !m)}
+          />
+        </Field>
+      ) : null}
       <Field>
         <Input label="Remarks" value={draft.Remarks} onChangeText={set("Remarks")} placeholder="Anything worth knowing" multiline numberOfLines={3} />
       </Field>
+      {quick ? (
+        <View style={[styles.field, styles.pinRow]}>
+          <Checkbox checked={logCall} onPress={() => setLogCall((v) => !v)} accessibilityLabel="Log this call (incoming) on the lead" />
+          <Text variant="meta" style={styles.flex} onPress={() => setLogCall((v) => !v)}>Log this call (incoming) on the lead</Text>
+        </View>
+      ) : null}
     </Frame>
   );
 }
@@ -451,4 +551,5 @@ const styles = StyleSheet.create({
   error: { marginBottom: spacing[3] },
   retry: { flexDirection: "row", alignItems: "center", gap: spacing[3] },
   pick: { marginTop: spacing[2] },
+  pinRow: { flexDirection: "row", alignItems: "center", gap: spacing[2], marginTop: spacing[2] },
 });

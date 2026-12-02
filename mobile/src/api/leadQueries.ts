@@ -9,7 +9,7 @@
 //
 // Partners, commission, quotations, delete and bulk transfer are desk work
 // and stay on the web.
-import { post } from "./client";
+import { post, postData } from "./client";
 import type { ApiEnvelope, Lead, LeadDetail, LeadStatusCode, Pagination } from "../types/api";
 
 const LEAD_ENDPOINTS = {
@@ -19,6 +19,7 @@ const LEAD_ENDPOINTS = {
   setLeadStatus: "/api/leads/setLeadStatus",
   convertLead: "/api/leads/convertLead",
   transferLead: "/api/leads/transferLead",
+  nearest: "/api/routing/nearest",
 } as const;
 
 export interface FetchLeadsParams {
@@ -108,9 +109,23 @@ export const createLead = (
     OwnerId: number | null;
     FirstFollowupAt: string | null;
     CustomJSON: string | null;
+    /** 177: log the incoming call that brought this lead (sp_LogCall, after the save). */
+    InboundCall?: boolean;
+    /** 177: "Send to <store>" — an office the caller may write leads into; omitted = their home office. */
+    BranchId?: number;
   },
 ): Promise<ApiEnvelope<{ Id: number }>> =>
   post(LEAD_ENDPOINTS.saveLeads, { Id: 0, ...params });
+
+/** 169: the showrooms nearest a customer PIN (a suggestion; nothing is routed by itself). */
+export interface NearestStore {
+  BranchId: number;
+  BranchName: string;
+  MatchLen: number;
+  DistanceKm: number | null;
+}
+export const fetchNearestStores = (Pincode: string): Promise<NearestStore[]> =>
+  postData<NearestStore>(LEAD_ENDPOINTS.nearest, { Pincode }, "stores");
 
 /**
  * Update. The controller turns every missing base key into NULL, so the

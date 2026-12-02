@@ -1,9 +1,10 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { fetchCustomFields, fetchLookups } from "../../api/configQueries";
-import { createLead, fetchLeadDetail, updateLead } from "../../api/leadQueries";
-import { fetchProducts } from "../../api/productQueries";
-import { fetchAssignableUsers } from "../../api/userQueries";
+import { createLead, fetchLeadDetail, fetchLeads, fetchNearestStores, updateLead } from "../../api/leadQueries";
+import { fetchCustomers } from "../../api/customerQueries";
+import { fetchProducts, lookupModel } from "../../api/productQueries";
+import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
 import type { Access, AssignableUser, CustomFieldDef, LeadDetail, Lookup } from "../../types/api";
 import { envelope, lead, localDay, serverError } from "../../test/fixtures";
 import { makeNavigation, makeRoute, renderWithProviders, seedAuth } from "../../test/renderWithProviders";
@@ -17,6 +18,7 @@ jest.mock("../../api/configQueries");
 jest.mock("../../api/leadQueries");
 jest.mock("../../api/productQueries");
 jest.mock("../../api/userQueries");
+jest.mock("../../api/customerQueries");
 
 const status = (Id: number, Value: string, Code: string): Lookup => ({
   Id, CompId: 1, Kind: "lead_status", Value, Code, SortOrder: Id, IsActive: true,
@@ -432,5 +434,83 @@ describe("edit", () => {
     for (const queryKey of [["leads"], ["lead", 11], ["followups"]]) {
       expect(invalidate).toHaveBeenCalledWith({ queryKey });
     }
+  });
+});
+
+describe("177: the phone-enquiry form where the company has showrooms", () => {
+  const PHONE_SOURCES: Lookup[] = [...SOURCES, { Id: 31, CompId: 1, Kind: "lead_source", Value: "Phone", Code: "phone", SortOrder: 2, IsActive: true }];
+  beforeEach(() => {
+    jest.mocked(fetchBranches).mockResolvedValue([{ Id: 25, BranchName: "EP Rohini", Kind: "store", IsActive: true }] as never);
+    jest.mocked(fetchLookups).mockImplementation(async ({ Kind }) =>
+      Kind === "lead_status" ? STATUSES : Kind === "lead_source" ? PHONE_SOURCES : [],
+    );
+    jest.mocked(fetchLeads).mockResolvedValue(envelope({ leads: [], pagination: {} }) as never);
+    jest.mocked(fetchCustomers).mockResolvedValue([]);
+    jest.mocked(fetchNearestStores).mockResolvedValue([
+      { BranchId: 25, BranchName: "EP Rohini", MatchLen: 6, DistanceKm: 0 },
+      { BranchId: 21, BranchName: "EP Pitampura", MatchLen: 5, DistanceKm: 1.9 },
+    ]);
+    jest.mocked(lookupModel).mockResolvedValue([{ ProductId: 7, Code: "UA55DU7700", Name: "Samsung 55", Price: 41990, HomeQty: 3 }] as never);
+  });
+
+  it("starts on Phone, hides the rare fields, searches models, sends to the nearest showroom and logs the call", async () => {
+    await mount();
+    expect(await screen.findByPlaceholderText("Type a model number")).toBeOnTheScreen();
+    expect(screen.getAllByText("Phone").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Email")).toBeNull();
+    expect(screen.queryByText("Company")).toBeNull();
+    expect(screen.queryByText("Alternate mobile")).toBeNull();
+    await fillRequired();
+    await fireEvent.changeText(screen.getByPlaceholderText("Type a model number"), "UA55");
+    await fireEvent.press(await screen.findByText("UA55DU7700", {}, { timeout: 2000 }));
+    await fireEvent.press(screen.getByText("More details (alternate mobile, email, company, address)"));
+    expect(screen.getByText("Email")).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByPlaceholderText("6-digit PIN"), "110085");
+    await fireEvent.press(await screen.findByRole("button", { name: "Send to EP Rohini" }));
+    expect(screen.getByTestId("send-to")).toBeOnTheScreen();
+    expect(screen.getByText("Goes to EP Rohini")).toBeOnTheScreen();
+    await save();
+    await waitFor(() => expect(createLead).toHaveBeenCalled());
+    expect(jest.mocked(createLead).mock.calls[0]![0]).toMatchObject({ SourceId: 31, ProductId: 7, Pincode: "110085", InboundCall: true, BranchId: 25, OwnerId: 42 });
+  });
+
+  it("undo keeps the home office; unticking the call sends InboundCall false; a known number is named and opens", async () => {
+    jest.mocked(fetchLeads).mockResolvedValue(envelope({ leads: [lead({ Id: 872, Name: "Harjeet", MobileNo: "9825012345", StatusName: "Open", OwnerName: "Rohit" }), lead({ Id: 873, Name: "Other", MobileNo: "9825012399", AltMobile: null })], pagination: {} }) as never);
+    jest.mocked(fetchCustomers).mockResolvedValue([{ Id: 252, Name: "Harjeet K", Mobile: "9825012345", AltMobile: null, BranchName: "EP Rohini" }] as never);
+    const navigation = makeNavigation<"LeadForm">();
+    await mount(undefined, navigation);
+    await screen.findByPlaceholderText("Type a model number");
+    await fillRequired();
+    const note = await screen.findByTestId("known-number");
+    expect(note).toHaveTextContent(/lead Harjeet \(Open\) with Rohit · customer Harjeet K at EP Rohini/);
+    expect(note).not.toHaveTextContent(/Other/);
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Log this call (incoming) on the lead" }));
+    await save();
+    await waitFor(() => expect(createLead).toHaveBeenCalled());
+    const body = jest.mocked(createLead).mock.calls[0]![0];
+    expect(body.InboundCall).toBe(false);
+    expect(body).not.toHaveProperty("BranchId");
+    await fireEvent.press(screen.getByRole("button", { name: "Open Harjeet" }));
+    expect(navigation.replace).toHaveBeenCalledWith("LeadDetail", { leadId: 872 });
+  });
+
+  it("Send to can be undone before saving", async () => {
+    await mount();
+    await screen.findByPlaceholderText("Type a model number");
+    await fillRequired();
+    await fireEvent.press(screen.getByText("More details (alternate mobile, email, company, address)"));
+    expect(screen.getByText("Fewer details")).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByPlaceholderText("6-digit PIN"), "110085");
+    await fireEvent.press(await screen.findByRole("button", { name: "Send to EP Rohini" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.queryByTestId("send-to")).toBeNull();
+    expect(screen.getByTestId("pin-hint")).toHaveTextContent(/also EP Pitampura/);
+  });
+
+  it("edit keeps the full form and sends no call or office", async () => {
+    await mount(11);
+    expect(await screen.findByDisplayValue("ravi@patel.in")).toBeOnTheScreen();
+    expect(screen.queryByPlaceholderText("Type a model number")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Log this call (incoming) on the lead" })).toBeNull();
   });
 });

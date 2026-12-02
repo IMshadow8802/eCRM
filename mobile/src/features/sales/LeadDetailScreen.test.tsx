@@ -9,7 +9,7 @@ import { completeFollowUp, scheduleFollowUp, skipFollowUp } from "../../api/foll
 import { convertLead, fetchLeadDetail, setLeadStatus, transferLead } from "../../api/leadQueries";
 import { setPhoneMark } from "../../api/phoneMarkQueries";
 import { fetchProducts } from "../../api/productQueries";
-import { fetchAssignableUsers, fetchUserDirectory } from "../../api/userQueries";
+import { fetchAssignableUsers, fetchBranches, fetchUserDirectory } from "../../api/userQueries";
 import type { AssignableUser, FollowUp, Lead, LeadDetail, Lookup } from "../../types/api";
 import type { BarAction } from "../../ui";
 import { envelope, followUp as fixtureFollowUp, lead as fixtureLead, localDay, serverError } from "../../test/fixtures";
@@ -122,6 +122,7 @@ beforeEach(() => {
   jest.mocked(fetchProducts).mockResolvedValue([]);
   jest.mocked(fetchUserDirectory).mockResolvedValue([{ Id: 42, FullName: "Ayush Mishra", Username: null, Avatar: null, JobTitle: null }]);
   jest.mocked(fetchCalls).mockResolvedValue([]);
+  jest.mocked(fetchBranches).mockResolvedValue([]);
   const ok = envelope(null);
   jest.mocked(setLeadStatus).mockResolvedValue(ok);
   jest.mocked(convertLead).mockResolvedValue(ok);
@@ -385,6 +386,22 @@ describe("status (E 25)", () => {
       expect(convertLead).toHaveBeenCalledWith({ LeadId: 11, WonValue: 50000, Remarks: null }, expect.anything()),
     );
     expect(setLeadStatus).not.toHaveBeenCalled();
+  });
+
+  it("177: on the shop floor Won and a follow-up's Bought open the walk-in form on the lead", async () => {
+    jest.mocked(fetchBranches).mockResolvedValue([{ Id: 25, BranchName: "EP Rohini", Kind: "store", IsActive: true }] as never);
+    jest.mocked(fetchLeadDetail).mockResolvedValue(detail(lead(), { followups: [followUp(), followUp({ Id: 71, DueAt: "2099-01-03T15:30:00" })] }));
+    const navigation = makeNavigation<"LeadDetail">();
+    await mount(navigation);
+    await loaded();
+    await fireEvent.press(screen.getByRole("radio", { name: "Won" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Bought — log the sale" }));
+    expect(navigation.navigate).toHaveBeenCalledWith("WalkInForm", { leadId: 11 });
+    expect(convertLead).not.toHaveBeenCalled();
+    navigation.navigate.mockClear();
+    await fireEvent.press(screen.getByTestId("followup-71"));
+    await fireEvent.press(menuItem("Bought — log the sale"));
+    expect(navigation.navigate).toHaveBeenCalledWith("WalkInForm", { leadId: 11 });
   });
 
   it("a refused win shows the server's sentence", async () => {

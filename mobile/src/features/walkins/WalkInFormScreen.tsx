@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StackScreenProps } from "@react-navigation/stack";
-import { Check, Lock, Repeat, X } from "lucide-react-native";
+import { Check, Lock, Repeat } from "lucide-react-native";
 
 import { fetchLookups } from "../../api/configQueries";
 import { apiErrorMessage } from "../../api/errors";
-import { convertLead } from "../../api/leadQueries";
+import { convertLead, fetchLeadDetail } from "../../api/leadQueries";
 import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
 import { fetchReturning, fetchWalkInToday, saveWalkIn } from "../../api/walkInQueries";
 import { MY_COMMISSIONS } from "../commission/commissionHelpers";
@@ -16,13 +16,13 @@ import useAuthStore from "../../stores/useAuthStore";
 import { metrics, spacing } from "../../theme";
 import type { ModelHit, WalkInOutcome } from "../../types/api";
 import {
-  Band, BandSheet, Button, Checkbox, ChoiceList, Chip, Dialog, EMPTY_WHEN, EmptyState, FieldLabel, FieldRow, HeaderButton, IconButton,
-  InfoNote, Input, ListGroup, ListRow, MobileInput, Screen, Select, Text, WhenField, whenDue, useToast, type WhenValue,
+  Band, BandSheet, Button, Checkbox, ChoiceList, Chip, Dialog, EMPTY_WHEN, EmptyState, FieldLabel, FieldRow, HeaderButton,
+  InfoNote, Input, MobileInput, Screen, Select, Text, WhenField, whenDue, useToast, type WhenValue,
 } from "../../ui";
 import { useAccess } from "../auth/useAccess";
-import { useModelSearch } from "../catalog/useModelSearch";
+import { ModelField } from "../catalog/ModelField";
 import { asOptions } from "../support/ticketHelpers";
-import { dueTitle, rupees } from "../sales/leadHelpers";
+import { dueTitle } from "../sales/leadHelpers";
 import { amount, OUTCOMES, outcomeOf, quickWhen, WALKIN_TODAY_QUERY } from "./walkInHelpers";
 
 type Props = StackScreenProps<RootStackParamList, "WalkInForm">;
@@ -35,6 +35,9 @@ const lookup = (Kind: string) => ({ queryKey: ["lookups", Kind], queryFn: () => 
  * (no name, no PIN; the one-tap "+1 browser" on Home covers no number). The
  * PIN shows the showroom's own until typed over; a model ticks its category;
  * Price & stock opens this form with `route.params.model` picked.
+ * 177 Bought: `route.params.leadId` (a lead's status sheet or follow-up) opens it as
+ * Purchased on that lead — its number, name, PIN, model and showroom filled — so the
+ * save converts the lead (as for a returning customer) and records bill and commission.
  *
  * Log a walk-in (plan §3): the shop-floor screen. Every rule (store, mobile,
  * PIN, bill, follow-up day, who may be credited) is the server's; its sentence
@@ -50,13 +53,13 @@ export default function WalkInFormScreen({ navigation, route }: Props) {
       </Frame>
     );
   }
-  return <WalkInForm navigation={navigation} initialModel={route.params?.model ?? null} />;
+  return <WalkInForm navigation={navigation} initialModel={route.params?.model ?? null} boughtLeadId={route.params?.leadId ?? null} />;
 }
 
 /** A model's category, ticked with it. */
 const withCategory = (cats: number[], m: ModelHit | null) => (m?.CategoryId && !cats.includes(m.CategoryId) ? [...cats, m.CategoryId] : cats);
 
-function WalkInForm({ navigation, initialModel }: { navigation: Props["navigation"]; initialModel: ModelHit | null }) {
+function WalkInForm({ navigation, initialModel, boughtLeadId = null }: { navigation: Props["navigation"]; initialModel: ModelHit | null; boughtLeadId?: number | null }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const userId = useAuthStore((s) => s.UserId);
@@ -115,10 +118,28 @@ function WalkInForm({ navigation, initialModel }: { navigation: Props["navigatio
   const pinShown = pin ?? storePin;
   const browsing = outcome === "browsing";
 
+  // 177 Bought: the lead fills the form once (number, name, PIN, model, its showroom when it is one of mine).
+  const boughtQuery = useQuery({
+    queryKey: ["lead", boughtLeadId],
+    queryFn: () => fetchLeadDetail({ LeadId: boughtLeadId as number }),
+    enabled: boughtLeadId != null,
+  });
+  const boughtLead = boughtLeadId != null ? (boughtQuery.data?.lead ?? null) : null;
+  const [seeded, setSeeded] = useState<number | null>(null);
+  if (boughtLead && seeded !== boughtLead.Id && branches.data) {
+    setSeeded(boughtLead.Id);
+    setMobile((boughtLead.MobileNo ?? "").replace(/\D/g, "").slice(-10));
+    setName(boughtLead.Name ?? "");
+    if (/^[1-9]\d{5}$/.test(boughtLead.Pincode ?? "")) setPin(boughtLead.Pincode);
+    if (stores.some((st) => st.Id === Number(boughtLead.BranchId))) setStorePick(Number(boughtLead.BranchId));
+    if (boughtLead.ProductId && !model) setModel({ ProductId: boughtLead.ProductId, Code: null, Name: boughtLead.ProductName ?? "" } as ModelHit);
+    setOutcome("purchased");
+  }
+
   const returning = useQuery({
     queryKey: ["walkins", "returning", mobile, storeId],
     queryFn: () => fetchReturning({ Mobile: mobile, BranchId: storeId as number }),
-    enabled: /^\d{10}$/.test(mobile) && storeId != null,
+    enabled: boughtLeadId == null && /^\d{10}$/.test(mobile) && storeId != null,
   });
   const back = returning.data;
   // A returning number fills an empty Name / PIN code with the known ones, as real (editable) values.
@@ -130,7 +151,9 @@ function WalkInForm({ navigation, initialModel }: { navigation: Props["navigatio
     if (back?.LastPincode && !pin?.trim()) setPin(back.LastPincode);
   }
   const openLead = back?.OpenLeadId && !back.OpenLeadHidden ? back : null;
-  const leadId = openLead && useLead && outcome && outcome !== "browsing" ? openLead.OpenLeadId : null;
+  const leadId = boughtLeadId != null
+    ? (outcome && outcome !== "browsing" ? boughtLeadId : null)
+    : openLead && useLead && outcome && outcome !== "browsing" ? openLead.OpenLeadId : null;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -234,9 +257,18 @@ function WalkInForm({ navigation, initialModel }: { navigation: Props["navigatio
   const toggleCat = (id: number) => setCats((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
 
   return (
-    <Frame onClose={navigation.goBack} onSave={submit} saving={save.isPending}>
+    <Frame onClose={navigation.goBack} onSave={submit} saving={save.isPending} title={boughtLeadId != null ? "Bought — log the sale" : undefined}>
+      {boughtLeadId != null ? (
+        <View style={styles.field} testID="bought-lead">
+          <InfoNote icon={Repeat}>
+            {boughtLead
+              ? `Lead ${boughtLead.Name}${boughtLead.OwnerName ? ` · with ${boughtLead.OwnerName}` : ""} — saving marks it won with the bill`
+              : "Loading the lead…"}
+          </InfoNote>
+        </View>
+      ) : null}
       <Field>
-        <MobileInput label="Mobile" required value={mobile} onChangeText={setMobile} placeholder="10-digit mobile number" />
+        <MobileInput label="Mobile" required value={mobile} onChangeText={setMobile} placeholder="10-digit mobile number" editable={boughtLeadId == null} />
         <View style={styles.leadRow}>
           <Checkbox checked={waOptIn} onPress={() => setWaOptIn((v) => !v)} accessibilityLabel="OK to message on WhatsApp" />
           <Text variant="meta" style={styles.flex} onPress={() => setWaOptIn((v) => !v)}>OK to message on WhatsApp</Text>
@@ -348,55 +380,12 @@ function WalkInForm({ navigation, initialModel }: { navigation: Props["navigatio
   );
 }
 
-/** A model picked by typing its number: the matches list under the field until one is tapped. */
-function ModelField({ label, picked, onPick, placeholder }: { label: string; picked: ModelHit | null; onPick: (m: ModelHit | null) => void; placeholder: string }) {
-  const [text, setText] = useState("");
-  const search = useModelSearch(picked ? "" : text);
-  if (picked) {
-    return (
-      <View>
-        <FieldLabel label={label} />
-        <ListGroup>
-          <ListRow
-            noSeparator
-            title={picked.Code ?? picked.Name}
-            meta={[picked.Code ? picked.Name : null, rupees(picked.Price), `${picked.HomeQty ?? 0} here`].filter(Boolean).join(" · ")}
-            trailing={<IconButton icon={X} accessibilityLabel={`Clear ${label.toLowerCase()}`} onPress={() => onPick(null)} />}
-          />
-        </ListGroup>
-      </View>
-    );
-  }
-  const hits = (search.data ?? []).slice(0, 5);
-  return (
-    <View>
-      <Input label={label} value={text} onChangeText={setText} placeholder={placeholder} autoCapitalize="characters" autoCorrect={false} />
-      {hits.length ? (
-        <ListGroup>
-          {hits.map((m, i) => (
-            <ListRow
-              key={m.ProductId}
-              noSeparator={i === 0}
-              title={m.Code ?? m.Name}
-              meta={[m.Code ? m.Name : null, rupees(m.Price), `${m.HomeQty ?? 0} here`].filter(Boolean).join(" · ")}
-              onPress={() => {
-                onPick(m);
-                setText("");
-              }}
-            />
-          ))}
-        </ListGroup>
-      ) : null}
-    </View>
-  );
-}
-
-function Frame({ onClose, onSave, saving, children }: { onClose: () => void; onSave?: () => void; saving?: boolean; children: ReactNode }) {
+function Frame({ onClose, onSave, saving, title = "New walk-in", children }: { onClose: () => void; onSave?: () => void; saving?: boolean; title?: string; children: ReactNode }) {
   return (
     <Screen band>
       <Band
         variant="record"
-        title="New walk-in"
+        title={title}
         titleVariant="h2"
         onBack={onClose}
         backIcon="close"

@@ -1,12 +1,12 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { fetchLookups } from "../../api/configQueries";
-import { convertLead } from "../../api/leadQueries";
+import { convertLead, fetchLeadDetail } from "../../api/leadQueries";
 import { lookupModel } from "../../api/productQueries";
 import { fetchAssignableUsers, fetchBranches } from "../../api/userQueries";
 import { fetchReturning, fetchWalkInToday, saveWalkIn } from "../../api/walkInQueries";
 import type { Access, AssignableUser, Lookup, WalkInReturning } from "../../types/api";
-import { envelope, localDay, modelHit, serverError } from "../../test/fixtures";
+import { envelope, lead, localDay, modelHit, serverError } from "../../test/fixtures";
 import { fakeNow } from "../../test/pickers";
 import { makeNavigation, makeRoute, renderWithProviders, seedAuth } from "../../test/renderWithProviders";
 import { MY_COMMISSION_QUERY, monthStart } from "../commission/commissionHelpers";
@@ -415,5 +415,40 @@ describe("176: fast walk-ins", () => {
     await fillBasics("Considering");
     await fireEvent.press(screen.getByTestId("walkin-save-bottom"));
     expect(await screen.findAllByText("Name is required")).toHaveLength(2);
+  });
+});
+
+describe("177: Bought on a lead", () => {
+  const LEAD = lead({ Id: 77, Name: "Meera Joshi", MobileNo: "9825012345", Pincode: "110052", BranchId: 5, ProductId: 31, ProductName: "Samsung 55", OwnerName: "Priya" });
+  const mountBought = (navigation = makeNavigation<"WalkInForm">()) =>
+    renderWithProviders(<WalkInFormScreen navigation={navigation} route={makeRoute("WalkInForm", { leadId: 77 })} />);
+  beforeEach(() => {
+    jest.mocked(fetchLeadDetail).mockResolvedValue({ lead: LEAD, fields: [], activity: [], followups: [], assignments: [] });
+  });
+
+  it("opens as Purchased on the lead, filled, and converts it once before logging the bill on it", async () => {
+    const navigation = makeNavigation<"WalkInForm">();
+    await mountBought(navigation);
+    expect(await screen.findByText("Bought — log the sale")).toBeOnTheScreen();
+    expect(await screen.findByText(/Lead Meera Joshi · with Priya — saving marks it won/)).toBeOnTheScreen();
+    expect(screen.getByPlaceholderText("10-digit mobile number").props.editable).toBe(false);
+    await fireEvent.changeText(screen.getByPlaceholderText("Bill total"), "41990");
+    await save();
+    await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
+    expect(convertLead).toHaveBeenCalledWith({ LeadId: 77, WonValue: 41990 });
+    expect(jest.mocked(saveWalkIn).mock.calls[0]![0]).toMatchObject({
+      BranchId: 5, Mobile: "9825012345", Name: "Meera Joshi", Pincode: "110052", ProductId: 31, Outcome: "purchased", BillAmount: 41990, LeadId: 77,
+    });
+    expect(fetchReturning).not.toHaveBeenCalled();
+  });
+
+  it("keeps the home showroom when the lead's office is not one of mine", async () => {
+    jest.mocked(fetchLeadDetail).mockResolvedValue({ lead: { ...LEAD, BranchId: 1, Pincode: null, ProductId: null }, fields: [], activity: [], followups: [], assignments: [] });
+    await mountBought();
+    expect(await screen.findByText(/Lead Meera Joshi/)).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByPlaceholderText("Bill total"), "100");
+    await save();
+    await waitFor(() => expect(saveWalkIn).toHaveBeenCalled());
+    expect(jest.mocked(saveWalkIn).mock.calls[0]![0]).toMatchObject({ BranchId: 4, ProductId: null, LeadId: 77 });
   });
 });

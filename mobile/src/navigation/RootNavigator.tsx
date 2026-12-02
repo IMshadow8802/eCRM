@@ -88,7 +88,7 @@ export type RootStackParamList = {
   /** 149: the caller's calling list, from Home's tile and calling notifications. */
   Calling: { tab?: "callbacks" } | undefined;
   /** 164: log a walk-in (Create sheet, Home's walk-in card). */
-  WalkInForm: { model?: ModelHit } | undefined;   // 176: Price & stock's "Log walk-in with this model"
+  WalkInForm: { model?: ModelHit; leadId?: number } | undefined;   // 176: Price & stock's "Log walk-in with this model"; 177: Bought on a lead
   /** My walk-ins today, from Home's walk-in card. */
   WalkIns: undefined;
   /** 163: price & stock by model number, from Home's tile. */
