@@ -11,7 +11,7 @@
 -- Apply by hand (CLAUDE.md §0.2) with QUOTED_IDENTIFIER ON (-I), after 164:
 --   sqlcmd -I -S <server> -d EPCRM -i 171_floor_escalation.sql
 --   EPCRM first, then TestCRM, then every other client DB (objects only; the
---   menu rows are added on EPCRM and TestCRM only).
+--   menu row is added on EPCRM only).
 --
 -- No existing object is altered. New column tblCompanySetting.FloorAckMin
 -- (NOT NULL DEFAULT 3) is read only by the new procedures.
@@ -521,21 +521,18 @@ END
 GO
 
 -- ===========================================================================
--- §6 menu rows (EPCRM and TestCRM only), keyed on Route; filler columns as 164.
+-- §6 menu row (EPCRM only), keyed on Route; filler columns as 164. The report
+--    has no page (its four figures are a strip on the board), so no report row.
 -- ===========================================================================
-IF DB_NAME() IN (N'EPCRM', N'TestCRM')
+IF DB_NAME() = N'EPCRM'
 BEGIN
     DECLARE @Sales171 INT = (SELECT TOP (1) Id FROM dbo.tblMenu WHERE Route = N'/sales' AND ISNULL(ParentId, 0) = 0 ORDER BY Id);
-    DECLARE @Rpt171   INT = (SELECT TOP (1) ParentId FROM dbo.tblMenu WHERE Route = N'/reports/sales/team' ORDER BY Id);
-    IF @Sales171 IS NULL OR @Rpt171 IS NULL
-        RAISERROR('171 §6: Sales or Sales Reports menu parent not found; the floor-help menu rows were not added.', 10, 1);
-    ELSE
+    IF @Sales171 IS NULL
+        RAISERROR('171 §6: Sales menu parent not found; the floor-help menu row was not added.', 10, 1);
+    ELSE IF NOT EXISTS (SELECT 1 FROM dbo.tblMenu WHERE Route = N'/sales/floor-help')
         INSERT INTO dbo.tblMenu (ParentId, Description, Image, FormId, MenuType, ActualId, IsAllowed, FormName, FormClass, OpenStyle, Route, Module, SortOrder)
-        SELECT n.ParentId, n.Title, NULL, 0, 1, 0, 1, NULL, NULL, 1, n.Route, n.Module,
-               ISNULL((SELECT MAX(m.SortOrder) FROM dbo.tblMenu m WHERE m.ParentId = n.ParentId), 0) + 1
-        FROM (VALUES (@Sales171, 'Floor help', N'/sales/floor-help',         'leads'),
-                     (@Rpt171,   'Floor help', N'/reports/sales/floor-help', 'sales_reports')) n (ParentId, Title, Route, Module)
-        WHERE NOT EXISTS (SELECT 1 FROM dbo.tblMenu m WHERE m.Route = n.Route);
+        VALUES (@Sales171, 'Floor help', NULL, 0, 1, 0, 1, NULL, NULL, 1, N'/sales/floor-help', 'leads',
+                ISNULL((SELECT MAX(m.SortOrder) FROM dbo.tblMenu m WHERE m.ParentId = @Sales171), 0) + 1);
 END
 GO
 
@@ -547,7 +544,7 @@ GO
 --   SELECT name FROM sys.objects WHERE name IN ('fn_CompanyAdmins','fn_FloorAlertsFor','fn_FloorAlertAudience',
 --     'sp_RaiseFloorAlert','sp_AckFloorAlert','sp_ResolveFloorAlert','sp_FloorAlertSweep','sp_FetchFloorAlerts',
 --     'sp_RptFloorAlerts');                                                                          -- 9 rows
---   SELECT Route, Module FROM dbo.tblMenu WHERE Route IN (N'/sales/floor-help', N'/reports/sales/floor-help');  -- 2 (EPCRM / TestCRM)
+--   SELECT Route, Module FROM dbo.tblMenu WHERE Route = N'/sales/floor-help';      -- 1 row on EPCRM, none elsewhere
 --   Scenario (rolled back; <sp> a salesperson whose ReportsTo is <mgr>, whose ReportsTo is <head>):
 --     BEGIN TRAN;
 --     EXEC dbo.sp_RaiseFloorAlert @CompId = <comp>, @UserId = <sp>, @Reason = 'price', @Note = N'V171';
