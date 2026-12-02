@@ -19,6 +19,25 @@ export const WALKIN_TODAY_QUERY = ["walkins", "today"] as const;
 /** "1,20,000" → 120000; blank → null; not a number → NaN (the server's 400 then says so). */
 export const amount = (s: string): number | null => (s.trim() ? Number(s.replace(/,/g, "")) : null);
 
+const grouped = (n: number) => n.toLocaleString("en-IN");
+
+/**
+ * Why a typed door count cannot be right, or null. The web's DoorCountModal
+ * holds the same rule. Below the walk-ins already logged is impossible; past
+ * ten times the busiest known figure (today's walk-ins, the count being
+ * replaced, the same weekday last week, or a floor of 50) is a typo such as
+ * 25 → 25,140.
+ */
+export function doorCountProblem(
+  n: number,
+  { walkIns = 0, previous = null, lastWeek = null }: { walkIns?: number; previous?: number | null; lastWeek?: number | null },
+): string | null {
+  if (n < walkIns) return `${grouped(walkIns)} walk-ins are already logged today, so the door count cannot be lower. Check the number.`;
+  const limit = 10 * Math.max(walkIns, previous ?? 0, lastWeek ?? 0, 50);
+  if (n > limit) return `${grouped(n)} is far more than this showroom sees (over ${grouped(limit)}). Check the number.`;
+  return null;
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const OPEN = 10 * 60;
 const CLOSE = 20 * 60;

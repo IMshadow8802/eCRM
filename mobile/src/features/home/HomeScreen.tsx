@@ -31,7 +31,7 @@ import { useUnreadCount } from "../notifications/useUnreadCount";
 import { firstOpenStatus, followUpTypeLabel, parseDate, openValue as sumOpenValue, followUpViewParams, leadCountQuery, leadQueueParams, rupees, type LeadQueue } from "../sales/leadHelpers";
 import { complaintCountQuery, complaintQueueParams, type ComplaintQueue } from "../support/ticketHelpers";
 import { greetingFor, longDate } from "../tasks/greeting";
-import { WALKIN_TODAY_QUERY } from "../walkins/walkInHelpers";
+import { WALKIN_TODAY_QUERY, doorCountProblem } from "../walkins/walkInHelpers";
 import { FloorHelpCard } from "../floor/FloorHelpCard";
 import { CommissionCard } from "../commission/CommissionCard";
 import { MY_COMMISSIONS } from "../commission/commissionHelpers";
@@ -704,11 +704,16 @@ export default function HomeScreen() {
           subtitle={`${homeStore.BranchName} · today`}
           badge={{ tone: "sky", icon: DoorOpen }}
           submitLabel="Save"
-          fields={[{ key: "count", label: "People through the door", placeholder: "e.g. 120", numeric: true, required: true }]}
+          fields={[{ key: "count", label: "People through the door", placeholder: "e.g. 120", numeric: true, required: true, selectOnFocus: true }]}
           initialValues={doorInitial}
           busy={door.isPending}
           error={doorError}
-          onSubmit={(v) => door.mutate(Number(v.count))}
+          onSubmit={(v) => {
+            const n = Number(v.count);
+            const problem = doorCountProblem(n, { walkIns: homeStore.WalkIns, previous: doorCount, lastWeek: homeStore.PrevDoorCount });
+            if (problem) setDoorError(problem);
+            else door.mutate(n);
+          }}
         />
       ) : null}
     </Screen>

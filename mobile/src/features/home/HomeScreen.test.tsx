@@ -806,6 +806,29 @@ describe("164 · shop floor", () => {
     expect(await screen.findByText("Door count saved")).toBeOnTheScreen();
   });
 
+  it("regression (25 → 25,140): the door-count field selects the old count, so typing replaces it", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, DoorCount: 25 }] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    await fireEvent.press(await screen.findByText("Door count 25 · Edit"));
+    expect(screen.getByDisplayValue("25").props.selectTextOnFocus).toBe(true);
+  });
+
+  it("a door count below today's walk-ins, or an absurd jump, is refused in the sheet and not sent", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, WalkIns: 114, DoorCount: 114, DoorEntered: 25 }] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    await fireEvent.press(await screen.findByText("Door count 25 · Edit"));
+    const field = screen.getByDisplayValue("25");
+    await fireEvent.changeText(field, "100");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("114 walk-ins are already logged today, so the door count cannot be lower. Check the number.")).toBeOnTheScreen();
+    await fireEvent.changeText(field, "25140");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("25,140 is far more than this showroom sees (over 1,140). Check the number.")).toBeOnTheScreen();
+    expect(saveFootfall).not.toHaveBeenCalled();
+  });
+
   it("the door-count edit shows the count as typed, not the corrected one (173_c: a count below the walk-ins counts as the walk-ins)", async () => {
     jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, DoorCount: 36, DoorEntered: 25 }] });
     signInShop("Office", true);

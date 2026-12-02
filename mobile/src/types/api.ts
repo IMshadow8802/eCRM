@@ -1133,6 +1133,8 @@ export interface WalkInStoreToday {
   DoorCount: number | null;
   /** The door count as typed (173_c; absent before it). The edit control shows this. */
   DoorEntered?: number | null;
+  /** The same weekday last week's door count (sp_WalkInToday RS2). */
+  PrevDoorCount?: number | null;
   Bills: number;
   Revenue: number;
 }
