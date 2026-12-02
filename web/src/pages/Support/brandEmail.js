@@ -5,9 +5,17 @@ import { formatDate } from "../../utils/format";
 
 const line = (label, value) => (value ? `${label}: ${value}` : null);
 
+// The model, without saying the code twice: imported names often carry it
+// ("Samsung TV UA43F5600FUXXL"), so then the name alone is the model.
+export function modelText(b, both) {
+  const { ProductName: name, ProductCode: code } = b;
+  if (name && code && !name.toUpperCase().includes(String(code).toUpperCase())) return both(name, code);
+  return name || code || null;
+}
+
 export function buildBrandEmail(b) {
   const address = [b.Address, b.City, b.Pincode].filter(Boolean).join(", ");
-  const model = b.ProductCode && b.ProductName ? `${b.ProductName} (model ${b.ProductCode})` : b.ProductName || b.ProductCode;
+  const model = modelText(b, (name, code) => `${name} (model ${code})`);
   const subject = `Service complaint ${b.TicketNo}${model ? ` - ${b.ProductCode || b.ProductName}` : ""} - ${b.CustomerName ?? ""}`.trim();
   const body = [
     `Dear ${b.BrandName ?? "brand"} service team,`,

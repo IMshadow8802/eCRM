@@ -18,7 +18,7 @@ import { useLookups } from "../../hooks/useLookups";
 import { call } from "../../api/callingQueries";
 import { SUPPORT_ENDPOINTS } from "../../api/supportQueries";
 import { formatDateTime } from "../../utils/format";
-import { buildBrandEmail, mailtoHref } from "./brandEmail";
+import { buildBrandEmail, mailtoHref, modelText } from "./brandEmail";
 
 const fs = (px) => `calc(${px}rem / 15)`;
 
@@ -74,7 +74,7 @@ export default function BrandCard({ ticketId, canEdit }) {
             value={brandOpts.find((o) => o.value === Number(b.BrandId)) ?? null}
             onChange={(o) => save({ BrandId: o?.value ?? 0 })} disabled={busy} data-testid="brand-pick" />
         ) : <Fact label="Brand">{b.BrandName}</Fact>}
-        <Fact label="Model">{[b.ProductCode, b.ProductName].filter(Boolean).join(" · ")}</Fact>
+        <Fact label="Model">{modelText(b, (name, code) => `${code} · ${name}`)}</Fact>
         <Fact label="Brand desk">{b.DeskEmail}</Fact>
         <Fact label="Brand promise">{b.SlaHours ? `${b.SlaHours} hours` : null}</Fact>
       </div>
