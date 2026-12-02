@@ -65,7 +65,7 @@ test("F4. A salesperson sees only their own commission at My commissions; no Com
   // the problems fixture fails the test on any 403 from a tab they cannot use
 });
 
-test("F5. The PIN suggests the nearest showroom on the customer form (Use sets the office) and the lead form", async ({ as }) => {
+test("F5. The PIN suggests the nearest showroom on the customer form (Use sets the office) and the lead form (Send to <store>, 177)", async ({ as }) => {
   const page = await as(USERS.super);
   await page.goto("support/customers");
   await page.getByTestId("new-customer-btn").click();
@@ -83,5 +83,12 @@ test("F5. The PIN suggests the nearest showroom on the customer form (Use sets t
   await sales.getByTestId("new-lead-btn").click();
   await sales.getByTestId("lead-pincode").fill("110085");
   await expect(sales.getByTestId("lead-pin-hint")).toContainText("Nearest showroom: EP Rohini (same PIN)");
-  await expect(sales.getByTestId("lead-pin-hint-use")).toHaveCount(0); // a lead takes its creator's office
+  // 177: one click sends the lead to that showroom (nothing is routed by itself); Undo puts it back.
+  await expect(sales.getByTestId("lead-pin-hint-use")).toHaveText("Send to EP Rohini");
+  await sales.getByTestId("lead-pin-hint-use").click();
+  await expect(sales.getByTestId("lead-send-to")).toContainText("Goes to EP Rohini");
+  await expect(sales.getByTestId("lead-pin-hint-use")).toHaveCount(0);
+  await sales.getByTestId("lead-send-to-undo").click();
+  await expect(sales.getByTestId("lead-send-to")).toHaveCount(0);
+  await expect(sales.getByTestId("lead-pin-hint-use")).toHaveText("Send to EP Rohini");
 });

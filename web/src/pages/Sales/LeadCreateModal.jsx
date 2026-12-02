@@ -136,12 +136,10 @@ const leadToForm = (lead) => ({
  * the customers list (each reach-scoped by the server) searched on the number,
  * exact matches only. An open lead links to itself so a second record is not made.
  */
-function useKnownNumber(mobile, enabled) {
-  const on = enabled && /^\d{10}$/.test(mobile ?? "");
-  const opts = { enabled: on, showErrorMessage: false, retry: false, staleTime: 30 * 1000 };
+function useKnownNumber(mobile) {
+  const opts = { showErrorMessage: false, retry: false, staleTime: 30 * 1000 };
   const { data: leadsData } = useApiQuery({ queryKey: ["known-number", "leads", mobile], endpoint: SALES_ENDPOINTS.leads.fetchLeads, params: { SearchTerm: mobile, PageSize: 5 }, ...opts });
   const { data: custData } = useApiQuery({ queryKey: ["known-number", "customers", mobile], endpoint: SUPPORT_ENDPOINTS.customers.fetchCustomers, params: { SearchTerm: mobile, PageSize: 5 }, ...opts });
-  if (!on) return { leads: [], customers: [] };
   const same = (...nums) => nums.some((n) => String(n ?? "").replace(/\D/g, "").slice(-10) === mobile);
   return {
     leads: (leadsData?.leads ?? []).filter((l) => same(l.MobileNo, l.AltMobile)),
@@ -149,8 +147,10 @@ function useKnownNumber(mobile, enabled) {
   };
 }
 
-function KnownNumber({ leads, customers, onOpen }) {
+/** Mounted only for a full 10-digit number on the open phone-enquiry form, so nothing is fetched otherwise. */
+function KnownNumber({ mobile, onOpen }) {
   const p = useTheme().tokens;
+  const { leads, customers } = useKnownNumber(mobile);
   if (!leads.length && !customers.length) return null;
   return (
     <div data-testid="lead-known" style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: "calc(4rem / 15)", fontSize: "calc(13rem / 15)", padding: "calc(10rem / 15) calc(12rem / 15)", borderRadius: "calc(8rem / 15)", border: `1px solid ${p.info.border}`, background: p.info.subtle }}>
@@ -198,7 +198,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
   const [model, setModel] = useState(null);
   const [logCall, setLogCall] = useState(true);
   const [sendTo, setSendTo] = useState(null);
-  const known = useKnownNumber(watch("MobileNo"), quick && Boolean(open));
+  const typedMobile = watch("MobileNo") ?? "";
 
   // Custom-field values keyed by FieldId — mirrors LeadDetail's local draft.
   const [custom, setCustom] = useState({});
@@ -458,7 +458,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
-            {quick && <KnownNumber {...known} onOpen={handleClose} />}
+            {quick && open && /^\d{10}$/.test(typedMobile) && <KnownNumber mobile={typedMobile} onOpen={handleClose} />}
             {(!quick || more) && (
             <Controller
               control={control}
