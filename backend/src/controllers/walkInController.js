@@ -65,9 +65,11 @@ module.exports = {
       if (spOk(row)) await logActivity({ entityType: "WalkIn", entityId: Id, action: ACTIONS.DELETED, req, description: "Voided walk-in" });
       return relay(res, row, (r) => ({ Id: r.Id, LeadId: r.LeadId ?? null, CustomerId: r.CustomerId ?? null }));
     }
-    const Mobile = normalizeMobile(b.Mobile);
-    if (!Mobile) return validationError(res, MOBILE);
     if (!OUTCOMES.includes(b.Outcome)) return validationError(res, "Pick what happened");
+    // 176: a browsing walk-in may come with no number at all (the floor's "+1 browser").
+    const noNumber = b.Outcome === "browsing" && (b.Mobile == null || String(b.Mobile).trim() === "");
+    const Mobile = noNumber ? null : normalizeMobile(b.Mobile);
+    if (!Mobile && !noNumber) return validationError(res, MOBILE);
     if (b.CategoryIds != null && !Array.isArray(b.CategoryIds)) return validationError(res, "Categories must be a list");
     const cats = [...new Set((b.CategoryIds ?? []).map(positiveInt).filter(Boolean))];
     const Budget = money(b.Budget);

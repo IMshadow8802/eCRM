@@ -43,6 +43,23 @@ describe("save", () => {
     expect(sp()).toHaveLength(0);
   });
 
+  it("176: a browsing walk-in with no number reaches the procedure with Mobile null (the +1 browser)", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[status(200, "Walk-in saved", { Id: 51 })]] });
+    const res = mockRes();
+    await c.save(req({ BranchId: 25, Outcome: "browsing", Mobile: " ", ClientKey: null }), res);
+    expect(sp()[0][1]).toMatchObject({ Mobile: null, Name: null, Pincode: null, Outcome: "browsing" });
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it("176: no number is still 400 for every other outcome, and a bad number is 400 even when browsing", async () => {
+    for (const body of [{ ...purchase, Mobile: "" }, { ...purchase, Outcome: "considering", Mobile: null }, { BranchId: 25, Outcome: "browsing", Mobile: "12345" }]) {
+      const res = mockRes();
+      await c.save(req(body), res);
+      expect(json(res).message).toBe("Enter a 10-digit mobile number");
+    }
+    expect(sp()).toHaveLength(0);
+  });
+
   it.each([
     [{ Outcome: "maybe" }, "Pick what happened"],
     [{ CategoryIds: "4" }, "Categories must be a list"],
@@ -220,6 +237,15 @@ describe("saveFootfall", () => {
     await c.saveFootfall(req(b), res);
     expect(json(res).message).toBe(msg);
     expect(sp()).toHaveLength(0);
+  });
+
+  it("176: relays the procedure's 400 for an impossible count in its own words", async () => {
+    const msg = "114 walk-ins are already logged today, so the door count cannot be lower. Check the number.";
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[status(400, msg, { Id: 25 })]] });
+    const res = mockRes();
+    await c.saveFootfall(req({ BranchId: 25, DoorCount: 3 }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(json(res).message).toBe(msg);
   });
 
   it("relays the manager-only 403", async () => {
