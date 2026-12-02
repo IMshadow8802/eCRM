@@ -9,6 +9,7 @@ import { createLead, fetchLeadDetail, fetchLeads, fetchNearestStores, updateLead
 import { fetchCustomers } from "../../api/customerQueries";
 import { fetchBranches } from "../../api/userQueries";
 import { ModelField } from "../catalog/ModelField";
+import { quickWhen } from "../walkins/walkInHelpers";
 import { apiErrorMessage } from "../../api/errors";
 import { useAccess } from "../auth/useAccess";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
@@ -89,6 +90,18 @@ type FieldErrors = Partial<Record<string, string>>;
 /** The day a first-follow-up choice books, or null (None, or Pick with no date yet). */
 const firstDay = (choice: FirstFollowUp, picked: string | null, now = new Date()): string | null =>
   choice === "tomorrow" ? localDay(addDays(now, 1)) : choice === "3days" ? localDay(addDays(now, 3)) : choice === "pick" ? picked : null;
+
+/**
+ * The first follow-up's due on the phone-enquiry form: a bare day would be due at midnight
+ * (overdue by morning), so it takes the walk-in chips' time (quickWhen: now rounded up to the
+ * next half hour within 10:00-20:00; today after 20:00 becomes tomorrow at 11:00).
+ */
+export function floorDue(day: string, time: string | null, now = new Date()): string {
+  if (time) return dueAt(day, time);
+  const today = localDay(now);
+  const q = quickWhen(day === today ? "today" : "tomorrow", now);
+  return dueAt(day === today && q.chip === "tomorrow" ? localDay(addDays(now, 1)) : day, q.time);
+}
 
 /** The form's frame (E 16 / T4): the band holds Save; at the rail the fields sit in a centred 640 card. */
 function Frame({
@@ -186,6 +199,7 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
   const leadId = lead?.Id;
   const queryClient = useQueryClient();
   const userId = useAuthStore((s) => s.UserId);
+  const homeBranchId = useAuthStore((s) => s.BranchId);
   const wide = useLayout().nav === "rail";
 
   const [draft, setDraft] = useState<Draft>(() => (lead ? draftOf(lead) : EMPTY));
@@ -247,6 +261,8 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
   const ownerId = ownerPick !== undefined ? ownerPick : users.some((u) => u.Id === userId) ? userId : null;
   const customDraft = { ...blankDraft(fieldDefs), ...custom };
   const followUpDay = firstDay(first, pickedDay);
+  // On the floor a day with no time takes the floor's time (never midnight); elsewhere a day-only stays day-only.
+  const due = followUpDay ? (quick ? floorDue : dueAt)(followUpDay, firstTime) : null;
 
   const set = (key: keyof Draft) => (text: string) => setDraft((d) => ({ ...d, [key]: text }));
 
@@ -289,7 +305,7 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
             ...base,
             StatusId: statusId,
             OwnerId: ownerId,
-            FirstFollowupAt: followUpDay ? dueAt(followUpDay, firstTime) : null,
+            FirstFollowupAt: due,
             CustomJSON: serialiseCustomFields(fieldDefs, customDraft),
             ...(quick ? { InboundCall: logCall, ...(sendTo ? { BranchId: sendTo.BranchId } : {}) } : {}),
           }),
@@ -363,7 +379,6 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
   );
   // T4 pairs Assign to with the first custom field; the rest go under More details.
   const [pairedField, ...moreFields] = !editing && wide ? fieldDefs : [undefined, ...(!editing ? fieldDefs : [])];
-  const due = followUpDay ? dueAt(followUpDay, firstTime) : null;
 
   const owner = (
     <Select
@@ -385,7 +400,10 @@ function LeadForm({ lead, navigation }: { lead: Lead | null; navigation: Props["
           <Text variant="meta" style={styles.flex}>
             {`Nearest showroom: ${stores[0].BranchName}${stores.length > 1 ? ` · also ${stores.slice(1).map((x) => x.BranchName).join(", ")}` : ""}`}
           </Text>
-          <Button title={`Send to ${stores[0].BranchName}`} size="sm" variant="secondary" onPress={() => send(stores[0]!)} />
+          {/* Already that showroom's own: the lead lands there anyway (final pass). */}
+          {Number(homeBranchId) !== stores[0].BranchId ? (
+            <Button title={`Send to ${stores[0].BranchName}`} size="sm" variant="secondary" onPress={() => send(stores[0]!)} />
+          ) : null}
         </View>
       ) : null}
       {quick && sendTo ? (

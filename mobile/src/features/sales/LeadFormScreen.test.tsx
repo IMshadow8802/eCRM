@@ -475,6 +475,26 @@ describe("177: the phone-enquiry form where the company has showrooms", () => {
     expect(jest.mocked(createLead).mock.calls[0]![0]).toMatchObject({ SourceId: 31, ProductId: 7, Pincode: "110085", InboundCall: true, BranchId: 25, OwnerId: null });
   });
 
+  it("someone who already works at the nearest showroom gets the hint but no Send to (final pass: offered to Rohini's own salesperson)", async () => {
+    seedAuth({ UserId: 42, BranchId: 25, access: grant(true, true) });
+    await mount();
+    await screen.findByPlaceholderText("Type a model number");
+    await fireEvent.changeText(screen.getByPlaceholderText("6-digit PIN"), "110085");
+    expect(await screen.findByText(/Nearest showroom: EP Rohini/)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Send to EP Rohini" })).toBeNull();
+  });
+
+  it("a follow-up day with no time takes the floor's time, not midnight (final pass: stored at 00:00)", async () => {
+    fakeNow(new Date(2026, 11, 2, 14, 10));
+    await mount();
+    await screen.findByPlaceholderText("Type a model number");
+    await fillRequired();
+    await save();
+    await waitFor(() => expect(createLead).toHaveBeenCalled());
+    expect(jest.mocked(createLead).mock.calls[0]![0]).toMatchObject({ FirstFollowupAt: "2026-12-03T14:30" });
+    jest.useRealTimers();
+  });
+
   it("Send to keeps an owner who works at that showroom, and Assign to then offers only its people", async () => {
     jest.mocked(fetchAssignableUsers).mockResolvedValue([{ ...person(42, "Priya Shah"), BranchId: 25 }, person(9, "Asha Rao")]);
     await mount();
