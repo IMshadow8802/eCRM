@@ -7,6 +7,9 @@
 // Returning customer: once the mobile is ten digits, /walkins/returning names
 // their last visit and open lead here; linking that lead stops a second lead.
 // Purchased on a linked lead converts it first (convertLead), then saves.
+// 177 "Bought" (fromLeadId): a follow-up that became a sale opens this form as
+// Purchased on that lead — its mobile, name, PIN, model and showroom filled —
+// so the same save records the bill, the customer, the commission and the Bills count.
 // Server sentences show in the form, never only a snackbar.
 import { useEffect, useMemo, useState } from "react";
 import { Box } from "@mui/material";
@@ -139,7 +142,20 @@ function ReturningStrip({ r, linked, onLink, canLink }) {
 export const newClientKey = () => globalThis.crypto?.randomUUID?.()
   ?? "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 
-export default function WalkInModal({ open, onClose, walkIn = null }) {
+/** 177: the walk-in fields a lead fills (Bought). The showroom only when it is one of the caller's stores. */
+export function fromLead(lead, stores) {
+  return {
+    Mobile: lead.MobileNo ?? "",
+    Name: lead.Name ?? "",
+    Pincode: PIN_RE.test(lead.Pincode ?? "") ? lead.Pincode : "",
+    product: lead.ProductId ? { ProductId: lead.ProductId, Name: lead.ProductName } : null,
+    Outcome: "purchased",
+    LeadId: lead.Id,
+    ...(stores.some((s) => s.value === Number(lead.BranchId)) ? { BranchId: Number(lead.BranchId) } : {}),
+  };
+}
+
+export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId = null }) {
   const p = useTheme().tokens;
   const qc = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
@@ -172,7 +188,20 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
   // The branches arrive after the first render: fill the home showroom once they do.
   useEffect(() => { if (!f.BranchId && homeStore) setF((x) => ({ ...x, BranchId: homeStore })); }, [homeStore, f.BranchId]);
 
-  const lookupReturning = !editing && f.Mobile.length === 10 && Boolean(f.BranchId);
+  // 177 Bought: the lead fills the form once it arrives; its number and link are then fixed.
+  const { data: leadData } = useApiQuery({
+    queryKey: ["lead-detail", Number(fromLeadId)], endpoint: SALES_ENDPOINTS.leads.fetchLeadDetail,
+    params: { LeadId: fromLeadId }, enabled: Boolean(fromLeadId) && !editing, showErrorMessage: false,
+  });
+  const lead = fromLeadId ? leadData?.lead ?? null : null;
+  const [filledFrom, setFilledFrom] = useState(null);
+  if (lead && filledFrom !== lead.Id && (stores.length || branchData)) {
+    setFilledFrom(lead.Id);
+    setF((x) => ({ ...x, ...fromLead(lead, stores) }));
+  }
+  const pinned = Boolean(fromLeadId);
+
+  const lookupReturning = !editing && !pinned && f.Mobile.length === 10 && Boolean(f.BranchId);
   const { data: retData } = useApiQuery({
     queryKey: ["walkin-returning", f.Mobile, f.BranchId], endpoint: WALKIN_ENDPOINTS.returning,
     params: { Mobile: f.Mobile, BranchId: f.BranchId }, enabled: lookupReturning, showErrorMessage: false, retry: false, staleTime: 0,
@@ -188,7 +217,7 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
     setF((x) => ({ ...x, Name: x.Name || known || "", Pincode: x.Pincode || pin || "" }));
   }, [returning]);
   // A different number or showroom drops a link made for the old one.
-  useEffect(() => { if (!editing) setF((x) => (x.LeadId ? { ...x, LeadId: null } : x)); }, [f.Mobile, f.BranchId, editing]);
+  useEffect(() => { if (!editing && !pinned) setF((x) => (x.LeadId ? { ...x, LeadId: null } : x)); }, [f.Mobile, f.BranchId, editing, pinned]);
 
   const locked = editing && (Boolean(walkIn.LeadId) || walkIn.Outcome === "purchased");
   // A follow-up date makes the lead; an edit that turns browsing into a follow-up needs one too.
@@ -252,6 +281,7 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
     if (!r.ok) return setError(r.message);
     enqueueSnackbar(r.message || "Walk-in saved", { variant: "success" });
     refreshWalkIns(qc);
+    if (linkLead) ["lead-detail", "leads", "followups"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
     onClose?.();
   };
 
@@ -269,14 +299,22 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
 
   return (
     <Modal open={open} onClose={() => !busy && onClose?.()} size="lg" dismissOnBackdrop={false} data-testid="walkin-modal">
-      <Modal.Header title={editing ? "Edit walk-in" : "Log walk-in"} subtitle={editing ? `${walkIn.Name} · ${formatDateTime(walkIn.VisitAt)}` : "Every customer who walks in, bought or not"}
+      <Modal.Header title={editing ? "Edit walk-in" : pinned ? "Bought — log the sale" : "Log walk-in"}
+        subtitle={editing ? `${walkIn.Name} · ${formatDateTime(walkIn.VisitAt)}` : pinned ? "The bill, the customer and the commission are recorded, and the lead is won" : "Every customer who walks in, bought or not"}
         icon={<Footprints size={18} />} onClose={() => !busy && onClose?.()} />
       <Modal.Body>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <FormGrid>
-            <MobileInput label="Mobile" required value={f.Mobile} onChange={set("Mobile")} error={errors.Mobile} data-testid="walkin-mobile" />
+            <MobileInput label="Mobile" required value={f.Mobile} onChange={set("Mobile")} error={errors.Mobile} disabled={pinned} data-testid="walkin-mobile" />
             <Combobox label="Showroom" required options={stores} value={stores.find((s) => s.value === f.BranchId) ?? null}
               onChange={(o) => set("BranchId")(o?.value ?? null)} error={errors.BranchId} disabled={editing} data-testid="walkin-store" />
+            {pinned && (
+              <FormGridSpan>
+                <Box data-testid="bought-lead" sx={{ border: `1px solid ${p.info.border}`, background: p.info.subtle, borderRadius: fs(8), p: `${fs(10)} ${fs(12)}`, fontSize: fs(13), display: "flex", alignItems: "center", gap: 1 }}>
+                  <Link2 size={15} />{lead ? `Lead: ${lead.Name}${lead.OwnerName ? ` · with ${lead.OwnerName}` : ""} — saving marks it won` : "Loading the lead…"}
+                </Box>
+              </FormGridSpan>
+            )}
             {returning && (
               <FormGridSpan>
                 <ReturningStrip r={returning} linked={Boolean(f.LeadId)} canLink={f.Outcome !== "browsing"}

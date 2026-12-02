@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import renderWithProviders from "../../../test/renderWithProviders";
 import { mockShop, walkInRow } from "../../../test/shopMocks";
 import useAuthStore from "../../../stores/useAuthStore";
-import WalkInModal, { storesOf, newClientKey } from "./WalkInModal";
+import WalkInModal, { storesOf, newClientKey, fromLead } from "./WalkInModal";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -328,5 +328,38 @@ describe("WalkInModal", () => {
     expect(storesOf([{ Id: "1", Kind: "office", BranchName: "HO" }, { Id: "25", Kind: "store", BranchName: "Rohini" }, { Id: "26", Kind: "store", BranchName: "Old", IsActive: false }]))
       .toEqual([{ value: 25, label: "Rohini", ParentId: undefined }]);
     expect(storesOf()).toEqual([]);
+  });
+});
+
+describe("WalkInModal — Bought from a lead (177)", () => {
+  const LEAD = { Id: 88, Name: "Harjeet Kaur", MobileNo: "9810823710", Pincode: "110085", BranchId: 21, ProductId: 7, ProductName: "Samsung 55\" Crystal 4K", OwnerName: "Rohit Sharma" };
+
+  it("opens as Purchased on the lead, filled, and saving converts the lead then logs the bill on it", async () => {
+    const cap = mockShop({ lead: LEAD, returning: RETURNING });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={onClose} fromLeadId={88} />);
+    expect(await screen.findByText("Bought — log the sale")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(/^Mobile/)).toHaveValue("9810823710"));
+    expect(screen.getByLabelText(/^Mobile/)).toBeDisabled();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Harjeet Kaur");
+    expect(screen.getByTestId("walkin-store-input")).toHaveValue("Pitampura");
+    expect(screen.getByTestId("outcome-purchased")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("bought-lead")).toHaveTextContent("Lead: Harjeet Kaur · with Rohit Sharma");
+    expect(screen.queryByTestId("returning-strip")).toBeNull();
+    await user.type(screen.getByLabelText(/^Bill amount/), "41990");
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(cap.convertLead).toEqual({ LeadId: 88, WonValue: 41990, Remarks: "Bought at the showroom", QuotationId: null });
+    expect(cap.saveWalkIn).toMatchObject({ BranchId: 21, Mobile: "9810823710", Name: "Harjeet Kaur", Pincode: "110085", ProductId: 7, Outcome: "purchased", SoldProductId: 7, BillAmount: 41990, LeadId: 88 });
+    expect(cap.calls.returning).toBeUndefined();
+  });
+
+  it("fromLead keeps the home showroom when the lead's office is not a store, and drops a bad PIN", () => {
+    const stores = [{ value: 25, label: "Rohini" }];
+    expect(fromLead({ ...LEAD, BranchId: 1, Pincode: "12", ProductId: null }, stores)).toEqual({
+      Mobile: "9810823710", Name: "Harjeet Kaur", Pincode: "", product: null, Outcome: "purchased", LeadId: 88,
+    });
+    expect(fromLead({ Id: 5, BranchId: "25" }, stores)).toMatchObject({ Mobile: "", Name: "", BranchId: 25 });
   });
 });

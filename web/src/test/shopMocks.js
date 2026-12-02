@@ -61,7 +61,7 @@ const page = (rows) => ({ currentPage: 1, pageSize: 25, totalRecords: rows.lengt
 export function mockShop({
   models = [modelRow()], branches = BRANCHES, lookups = LOOKUP_ROWS, users = USERS, walkIns = [walkInRow()],
   returning = null, today = null, products = [productRow()], changes = [], footfall = null, footfallRows = null,
-  summary = null, settings = {}, importChunk = null, fail = {},
+  summary = null, settings = {}, importChunk = null, fail = {}, lead = null,
 } = {}) {
   const cap = { calls: {} };
   const route = (path, name, answer) => server.use(
@@ -95,6 +95,7 @@ export function mockShop({
   route("/api/walkins/saveFootfall", "saveFootfall", (b) => ({ BranchId: b.BranchId }));
   route("/api/walkins/today", "today", () => today ?? { totals: null, stores: [] });
   route("/api/leads/convertLead", "convertLead", (b) => ({ Id: b.LeadId, ResponseCode: 200 }));
+  route("/api/leads/fetchLeadDetail", "fetchLeadDetail", () => ({ lead, activity: [], followups: [], assignments: [], fields: [] }));
   route("/api/reports/footfall", "footfall", () => footfall ?? { stores: [], trend: [], hours: [], people: [], totals: {} });
   route("/api/reports/footfallRows", "footfallRows", () => footfallRows ?? { rows: [], total: 0, amountTotal: 0, truncated: false });
   route("/api/reports/dailySummary", "dailySummary", (b) => summary ?? { day: b.Day, body: "*Daily summary*", stored: false, figures: null, createdAt: null });
