@@ -13,7 +13,7 @@ const FLOOR_ENDPOINTS = {
 } as const;
 
 /** Open alerts (any day) + today's resolved ones the caller may see. */
-export const fetchFloorAlerts = (): Promise<ApiEnvelope<{ alerts: FloorAlert[] }>> => post(FLOOR_ENDPOINTS.fetch, {});
+export const fetchFloorAlerts = (): Promise<ApiEnvelope<{ alerts: FloorAlert[]; canRaise?: boolean | null }>> => post(FLOOR_ENDPOINTS.fetch, {});
 
 /** For the caller's home showroom; the server tells their manager (or the admins). */
 export const raiseFloorAlert = (params: { Reason: FloorReason; Note: string | null }): Promise<ApiEnvelope<{ Id: number }>> =>

@@ -42,7 +42,7 @@ describe("FloorHelpCard", () => {
   it("Need help: a reason is required, 'Something else' needs a note, then it asks", async () => {
     jest.mocked(fetchFloorAlerts).mockResolvedValue({ success: true, data: { alerts: [] } } as never);
     await renderWithProviders(<FloorHelpCard enabled />);
-    await fireEvent.press(screen.getByTestId("floor-need-help"));
+    await fireEvent.press(await screen.findByTestId("floor-need-help"));
     expect(screen.getByRole("button", { name: "Ask for help" })).toBeDisabled();
     await fireEvent.press(screen.getByText("Something else"));
     expect(screen.getByRole("button", { name: "Ask for help" })).toBeDisabled();
@@ -83,7 +83,15 @@ describe("FloorHelpCard", () => {
     await renderWithProviders(<FloorHelpCard enabled />);
     await act(async () => { await Promise.resolve(); });
     expect(fetchFloorAlerts).not.toHaveBeenCalled();
-    expect(screen.getByTestId("floor-need-help")).toBeOnTheScreen();
+    // nothing fetched yet, so the server has not said who may ask: no button
+    expect(screen.queryByTestId("floor-need-help")).toBeNull();
+  });
+
+  it("head office (canRaise false): no Need help button, alerts still show", async () => {
+    jest.mocked(fetchFloorAlerts).mockResolvedValue({ success: true, data: { alerts: [alert()], canRaise: false } } as never);
+    await renderWithProviders(<FloorHelpCard enabled />);
+    expect(await screen.findByText("Help needed · Price approval · Rohini")).toBeOnTheScreen();
+    expect(screen.queryByTestId("floor-need-help")).toBeNull();
   });
 
   it("disabled (no showroom in reach): renders and fetches nothing", async () => {
@@ -105,7 +113,7 @@ describe("FloorHelpCard failures and my own ask", () => {
   it("a refused ask shows the server's sentence in the sheet", async () => {
     jest.mocked(raiseFloorAlert).mockRejectedValue(Object.assign(new Error("x"), { response: { status: 409, data: { message: "You asked for help a moment ago" } } }));
     await renderWithProviders(<FloorHelpCard enabled />);
-    await fireEvent.press(screen.getByTestId("floor-need-help"));
+    await fireEvent.press(await screen.findByTestId("floor-need-help"));
     await fireEvent.press(screen.getByText("Stock check"));
     await fireEvent.press(screen.getByRole("button", { name: "Ask for help" }));
     await waitFor(() => expect(raiseFloorAlert).toHaveBeenCalled());

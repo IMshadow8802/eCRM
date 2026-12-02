@@ -93,7 +93,18 @@ describe("fetch / report", () => {
     const res = mockRes();
     await c.fetch(req(), res);
     expect(sp()[0]).toEqual(["sp_FetchFloorAlerts", { CompId: 1, UserId: 7 }]);
-    expect(json(res).data).toEqual({ alerts: [{ Id: 1 }, { Id: 2 }] });
+    expect(json(res).data).toEqual({ alerts: [{ Id: 1 }, { Id: 2 }], canRaise: null });
+  });
+
+  it("fetch passes CanRaise from RS2 (173_c): head office false, showroom true", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[], [{ CanRaise: false }]] });
+    let res = mockRes();
+    await c.fetch(req(), res);
+    expect(json(res).data).toEqual({ alerts: [], canRaise: false });
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[], [{ CanRaise: 1 }]] });
+    res = mockRes();
+    await c.fetch(req(), res);
+    expect(json(res).data.canRaise).toBe(true);
   });
 
   it("report returns stores and totals", async () => {

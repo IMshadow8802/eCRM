@@ -19,14 +19,14 @@ export const alertRow = (over = {}) => ({
   WaitingOnMe: true, AgeMin: 2, ...over,
 });
 
-function mockFloor({ alerts = [alertRow()], totals = { Alerts: 3, AvgAckMin: 1.5, Escalated: 1, StillOpen: 1 }, fail = {} } = {}) {
+function mockFloor({ alerts = [alertRow()], totals = { Alerts: 3, AvgAckMin: 1.5, Escalated: 1, StillOpen: 1 }, fail = {}, canRaise = true } = {}) {
   const cap = {};
   const route = (name, answer) => server.use(http.post(`*/api/floor/${name}`, async ({ request }) => {
     cap[name] = await request.json().catch(() => ({}));
     if (fail[name]) return refuse(fail[name], 409);
     return json(answer());
   }));
-  route("fetch", () => ({ alerts }));
+  route("fetch", () => ({ alerts, canRaise }));
   route("report", () => ({ stores: [], totals }));
   route("raise", () => ({ Id: 12 }));
   route("ack", () => ({ Id: 11 }));
@@ -99,6 +99,14 @@ describe("Floor help board", () => {
     as({ view: true, add: false });
     mockFloor({ alerts: [] });
     renderWithProviders(<FloorHelp />);
+    expect(screen.queryByTestId("need-help-btn")).toBeNull();
+  });
+
+  it("head office (server says canRaise false): no Need help button, the board still shows", async () => {
+    as();
+    mockFloor({ canRaise: false });
+    renderWithProviders(<FloorHelp />);
+    expect(await screen.findByText("Rohit Sharma")).toBeInTheDocument();
     expect(screen.queryByTestId("need-help-btn")).toBeNull();
   });
 });

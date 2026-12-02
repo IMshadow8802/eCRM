@@ -71,8 +71,11 @@ export function FloorHelpCard({ enabled }: { enabled: boolean }) {
           </View>
         </Card>
       ))}
-      <Button variant="secondary" icon={Hand} title="Need help" testID="floor-need-help"
-        onPress={() => { setError(null); raiseSheet.current?.present(); }} />
+      {/* Showroom staff only: the server says (canRaise false = a head-office user). */}
+      {query.data?.data && query.data.data.canRaise !== false ? (
+        <Button variant="secondary" icon={Hand} title="Need help" testID="floor-need-help"
+          onPress={() => { setError(null); raiseSheet.current?.present(); }} />
+      ) : null}
 
       <ComposeSheet
         ref={raiseSheet}

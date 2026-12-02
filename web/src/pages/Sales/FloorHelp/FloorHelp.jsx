@@ -85,7 +85,7 @@ export default function FloorHelp() {
       <PageHeader
         title="Floor help"
         subtitle="Salespeople asking for a manager on the floor. Unanswered calls go one level up, then to the admins."
-        actions={leads.add && (
+        actions={leads.add && data?.canRaise !== false && (
           <Tooltip title="Ask your manager to come to the floor">
             <Button size="sm" leftIcon={<Hand size={14} />} onClick={() => setRaising(true)} data-testid="need-help-btn">Need help</Button>
           </Tooltip>

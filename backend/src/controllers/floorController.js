@@ -62,7 +62,10 @@ module.exports = {
   fetch: asyncRoute(async (req, res) => {
     const { CompId, UserId } = actor(req);
     const result = await database.executeStoredProcedure("sp_FetchFloorAlerts", { CompId, UserId });
-    return success(res, "Alerts fetched", { alerts: result?.recordsets?.[0] ?? [] });
+    // 173_c RS2: only showroom staff may raise (home office Kind 'store'). Before
+    // 173_c there is no RS2: null = not known, the clients keep the button.
+    const flag = result?.recordsets?.[1]?.[0]?.CanRaise;
+    return success(res, "Alerts fetched", { alerts: result?.recordsets?.[0] ?? [], canRaise: flag == null ? null : Boolean(flag) });
   }, "Failed to fetch alerts", "FLOOR_FETCH_ERROR"),
 
   // The strip on the board: per showroom + totals, over alerts raised in the range.
