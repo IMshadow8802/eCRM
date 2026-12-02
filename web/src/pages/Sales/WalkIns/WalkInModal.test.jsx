@@ -156,6 +156,25 @@ describe("WalkInModal", () => {
     expect(cap.convertLead).toEqual({ LeadId: 88, WonValue: 41990, Remarks: "Bought at the showroom", QuotationId: null });
   });
 
+  it("regression: a brand-new number (server row with no history) shows no returning strip", async () => {
+    const cap = mockShop({ returning: { ...RETURNING, Visits: 0, LastVisitAt: null, OpenLeadId: null, OpenLeadHidden: 0, CustomerId: null, CustomerName: null, PhoneMark: null, LastName: null } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await user.type(screen.getByLabelText(/^Mobile/), "9300000001");
+    await waitFor(() => expect(cap.returning).toEqual({ Mobile: "9300000001", BranchId: 25 }));
+    expect(screen.queryByTestId("returning-strip")).toBeNull();
+  });
+
+  it("a number whose only history is someone else's hidden open lead still shows the strip", async () => {
+    mockShop({ returning: { ...RETURNING, Visits: 0, OpenLeadId: null, OpenLeadHidden: 1, CustomerId: null, CustomerName: null, PhoneMark: null } });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await user.type(screen.getByLabelText(/^Mobile/), "9300000002");
+    expect(await screen.findByTestId("returning-strip")).toHaveTextContent("Someone else at this showroom has an open lead");
+  });
+
   it("regression: a save that fails after the convert does not convert the lead again on retry", async () => {
     const cap = mockShop({ returning: RETURNING, fail: { saveWalkIn: (b, n) => (n === 1 ? { message: "Network Error", status: 503 } : null) } });
     const user = userEvent.setup();

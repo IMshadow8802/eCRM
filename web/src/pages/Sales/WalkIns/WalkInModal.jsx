@@ -177,7 +177,9 @@ export default function WalkInModal({ open, onClose, walkIn = null }) {
     queryKey: ["walkin-returning", f.Mobile, f.BranchId], endpoint: WALKIN_ENDPOINTS.returning,
     params: { Mobile: f.Mobile, BranchId: f.BranchId }, enabled: lookupReturning, showErrorMessage: false, retry: false, staleTime: 0,
   });
-  const returning = lookupReturning ? retData?.returning ?? null : null;
+  // The server answers a row for every number; only real history makes it a returning customer (same rule as the phone).
+  const row = lookupReturning ? retData?.returning ?? null : null;
+  const returning = row && (Number(row.Visits) > 0 || row.OpenLeadId || Number(row.OpenLeadHidden) === 1 || row.CustomerId || row.PhoneMark) ? row : null;
   // A returning customer's name and PIN fill an empty Name / PIN code once (LastName/LastPincode: 167).
   useEffect(() => {
     if (!returning) return;
