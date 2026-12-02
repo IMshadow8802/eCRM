@@ -192,13 +192,15 @@ describe("Partners page", () => {
     expect(screen.queryByTestId("edit-partner-1")).not.toBeInTheDocument();
   });
 
-  it("regression: without partners view there is no Commissions tab, and ?tab=commissions shows the partner list (no 403 call)", async () => {
+  it("regression: without partners view the page is No access — no stripped partner list, no partner or commission call", async () => {
     useAuthStore.setState({ access: { isAdmin: false, modules: { leads: { view: true } } } });
     const cap = mockPartnerEndpoints();
     renderWithProviders(<Partners />, { route: "/sales/partners?tab=commissions" });
-    expect(await screen.findByText("Sharma Associates")).toBeInTheDocument();
+    expect(await screen.findByText(/no access|not allowed|don.t have access/i)).toBeInTheDocument();
+    expect(screen.queryByText("Sharma Associates")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Commissions" })).toBeNull();
     expect(cap.fetchCommissions).toBeUndefined();
+    expect(cap.fetchPartners).toBeUndefined();
   });
 
   it("switches to the Commissions tab through the URL", async () => {

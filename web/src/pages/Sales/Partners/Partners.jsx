@@ -19,6 +19,7 @@ import { formatCurrency } from "../../../utils/format";
 import { HELP_GUIDES } from "../../../data/helpGuides";
 import PartnerFormModal from "./PartnerFormModal";
 import Commissions from "./Commissions";
+import NoAccess from "../../NoAccess";
 
 const TABS = [
   { value: "partners", label: "Partners" },
@@ -101,6 +102,8 @@ export default function Partners() {
   // Commissions need partners view; without it the tab is not offered (its list answers 403).
   const tab = view && params.get("tab") === "commissions" ? "commissions" : "partners";
   const [form, setForm] = useState(null); // null = closed, {} = new partner, row = edit
+  // The partner list is open() only to feed the lead form's picker; the page needs partners view.
+  if (!view) return <NoAccess />;
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", flexGrow: 1 }}>
