@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import { AppState, type AppStateStatus, KeyboardAvoidingView, Platform, StyleSheet } from "react-native";
+import { KeyboardAvoidingView, StyleSheet } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { QueryClientProvider, focusManager } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useAppFocus } from "./src/hooks/useAppFocus";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { LucideProvider } from "lucide-react-native";
 
@@ -22,16 +23,9 @@ export default function App() {
   const fontsLoaded = useAppFonts();
   useAccessRefresh();
 
-  // No sockets in Phase A (spec §5.2). Freshness comes from refetching when
-  // the app returns to the foreground — React Query's focusManager is built for
-  // browser focus events, so on native it has to be driven from AppState.
-  useEffect(() => {
-    const onChange = (status: AppStateStatus) => {
-      if (Platform.OS !== "web") focusManager.setFocused(status === "active");
-    };
-    const sub = AppState.addEventListener("change", onChange);
-    return () => sub.remove();
-  }, []);
+  // No sockets in Phase A: freshness comes from refetching and polling, and React
+  // Query's focus has to be driven from the app's state (see useAppFocus).
+  useAppFocus();
 
   // The presence heartbeat lives in the navigation Shell (hooks/useHeartbeat).
 

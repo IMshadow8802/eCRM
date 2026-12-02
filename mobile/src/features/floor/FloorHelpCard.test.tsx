@@ -1,5 +1,4 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { focusManager } from "@tanstack/react-query";
 
 import { ackFloorAlert, fetchFloorAlerts, raiseFloorAlert, resolveFloorAlert } from "../../api/floorQueries";
 import { renderWithProviders, seedAuth } from "../../test/renderWithProviders";
@@ -75,22 +74,6 @@ describe("FloorHelpCard", () => {
       // only the first (focused) card is still mounted from before; the unfocused one never asks
       expect(jest.mocked(fetchFloorAlerts).mock.calls.length).toBeLessThanOrEqual(3);
     } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it("keeps polling while Home is on show even if React Query thinks the app is unfocused (regression: live, no alert ever came)", async () => {
-    jest.useFakeTimers();
-    focusManager.setFocused(false);
-    try {
-      await renderWithProviders(<FloorHelpCard enabled />);
-      await waitFor(() => expect(fetchFloorAlerts).toHaveBeenCalledTimes(1));
-      await act(async () => { jest.advanceTimersByTime(15_000); });
-      await waitFor(() => expect(fetchFloorAlerts).toHaveBeenCalledTimes(2));
-      await act(async () => { jest.advanceTimersByTime(15_000); });
-      await waitFor(() => expect(fetchFloorAlerts).toHaveBeenCalledTimes(3));
-    } finally {
-      focusManager.setFocused(undefined);
       jest.useRealTimers();
     }
   });

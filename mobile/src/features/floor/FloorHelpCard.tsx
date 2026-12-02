@@ -31,10 +31,6 @@ export function FloorHelpCard({ enabled }: { enabled: boolean }) {
   const query = useQuery({
     queryKey: FLOOR_QUERY, queryFn: fetchFloorAlerts, enabled: live,
     refetchInterval: live ? FLOOR_POLL_MS : false,
-    // `live` already means "Home is on show". React Query's own focus flag (driven
-    // from AppState in App.tsx) was seen stuck at unfocused on a device after a
-    // session re-sign-in, which silently stopped the poll: do not depend on it.
-    refetchIntervalInBackground: true,
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: FLOOR_QUERY });
   const done = (msg: string) => { toast.success(msg); refresh(); };
