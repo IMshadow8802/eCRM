@@ -8,6 +8,9 @@ import useAppTable from "../../../components/table/useAppTable";
 import { useApiQuery } from "../../../hooks/useApiQuery";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { useAccess } from "../../../hooks/useAccess";
+import { useUsers } from "../../../hooks/useTaskData";
+import useAuthStore from "../../../stores/useAuthStore";
+import { canAccessPath } from "../../../utils/routeAccess";
 import { PARTNER_ENDPOINTS, COMMISSION_STATUS as STATUS, formatCommission } from "../../../api/partnerQueries";
 import { formatCurrency, formatDate } from "../../../utils/format";
 import MarkPaidModal from "./MarkPaidModal";
@@ -19,10 +22,43 @@ const TABS = [
   { value: "paid", label: "Paid" },
 ];
 
-export default function Commissions() {
-  const { edit: canEdit } = useAccess("partners");
+// 168: staff commission (a salesperson's commission per unit on a showroom sale)
+// sits on the same engine. The Partners / Staff switch shows only where the
+// "My commissions" route is reachable (the shop floor is on); `mine` is that
+// route: the caller's own staff rows, read-only.
+const PAYEES = [
+  { value: "partner", label: "Partners" },
+  { value: "staff", label: "Staff" },
+];
+
+const statusCol = (revertedText) => ({
+  accessorKey: "Status", header: "Status",
+  Cell: ({ row }) => {
+    const s = STATUS[row.original.Status] ?? STATUS.cancelled;
+    return (
+      <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+        <Chip size="sm" tone={s.tone} label={s.label} />
+        {row.original.Reverted && <Chip size="sm" tone="warning" label={revertedText} />}
+      </Box>
+    );
+  },
+});
+const paidCol = {
+  id: "paid", header: "Paid on",
+  accessorFn: (r) => (r.PaidAt ? `${formatDate(r.PaidAt)}${r.PaidRef ? ` · ${r.PaidRef}` : ""}` : "—"),
+};
+const money = ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" });
+
+export default function Commissions({ mine = false }) {
+  const { edit } = useAccess("partners");
+  const canEdit = edit && !mine;
+  const staffOn = canAccessPath(useAuthStore((s) => s.menuRights), "/sales/commissions");
+  const [payeeKind, setPayeeKind] = useState("partner");
+  const payee = mine ? "staff" : payeeKind;
+  const staff = payee === "staff";
   const [tab, setTab] = useState("all");
   const [partner, setPartner] = useState(null);
+  const [person, setPerson] = useState(null);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [selection, setSelection] = useState({});
@@ -30,17 +66,21 @@ export default function Commissions() {
 
   const params = {
     ...(tab !== "all" && { Status: tab }),
-    ...(partner && { PartnerId: partner.value }),
+    ...(!staff && partner && { PartnerId: partner.value }),
+    ...(staff && !mine && { PayeeKind: "staff", ...(person && { PayeeUserId: person.value }) }),
     ...(from && { FromDate: from }),
     ...(to && { ToDate: to }),
   };
   const { data, isLoading } = useApiQuery({
-    queryKey: ["commissions", params], endpoint: PARTNER_ENDPOINTS.fetchCommissions, params,
+    queryKey: ["commissions", mine ? "mine" : payee, params],
+    endpoint: mine ? PARTNER_ENDPOINTS.fetchMyCommissions : PARTNER_ENDPOINTS.fetchCommissions, params,
   });
   const { data: partnerData } = useApiQuery({
     queryKey: ["partners", { IncludeInactive: true }], endpoint: PARTNER_ENDPOINTS.fetchPartners,
-    params: { IncludeInactive: true }, showErrorMessage: false,
+    params: { IncludeInactive: true }, showErrorMessage: false, enabled: !staff,
   });
+  const { data: userData } = useUsers({}, staff && !mine);
+  const personOptions = (userData?.users ?? []).map((u) => ({ value: u.Id, label: u.FullName || u.Username }));
   const partnerOptions = (partnerData?.partners ?? []).map((p) => ({ value: p.Id, label: p.Name }));
   const rows = useMemo(() => data?.commissions ?? [], [data]);
 
@@ -54,7 +94,19 @@ export default function Commissions() {
   const allIn = (status) => selected.length > 0 && selected.every((r) => r.Status === status);
   const total = selected.reduce((s, r) => s + Number(r.Amount || 0), 0);
 
-  const columns = useMemo(() => [
+  const staffColumns = useMemo(() => [
+    ...(mine ? [] : [{ accessorKey: "PayeeName", header: "Salesperson" }]),
+    { id: "sold", header: "Sold on", accessorFn: (r) => (r.VisitAt ? formatDate(r.VisitAt) : "—") },
+    { accessorKey: "BranchName", header: "Showroom" },
+    { id: "model", header: "Model", accessorFn: (r) => r.ProductCode || r.ProductName || "—" },
+    { accessorKey: "BaseValue", header: "Bill", Cell: money },
+    { accessorKey: "CommValue", header: "Commission per unit", Cell: money },
+    { accessorKey: "Amount", header: "Amount", Cell: money },
+    statusCol("Sale no longer counts"),
+    paidCol,
+  ], [mine]);
+
+  const partnerColumns = useMemo(() => [
     { accessorKey: "PartnerName", header: "Partner" },
     {
       accessorKey: "LeadName", header: "Lead",
@@ -80,6 +132,7 @@ export default function Commissions() {
       accessorFn: (r) => (r.PaidAt ? `${formatDate(r.PaidAt)}${r.PaidRef ? ` · ${r.PaidRef}` : ""}` : "—"),
     },
   ], []);
+  const columns = staff ? staffColumns : partnerColumns;
 
   const table = useAppTable({
     columns, data: rows, getRowId: (r) => String(r.Id),
@@ -91,12 +144,25 @@ export default function Commissions() {
 
   return (
     <Box>
+      {staffOn && !mine && (
+        <Box sx={{ mb: 1 }}>
+          <Tabs size="sm" value={payeeKind} onChange={(v) => { setPayeeKind(v); setSelection({}); }} items={PAYEES} data-testid="commission-payee" />
+        </Box>
+      )}
       <Tabs value={tab} onChange={(v) => { setTab(v); setSelection({}); }} items={TABS} data-testid="commission-tabs" />
       <Box sx={{ display: "flex", gap: 1, my: 1.5, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <Box sx={{ flex: "1 1 calc(200rem / 15)", maxWidth: "calc(260rem / 15)" }}>
-          <Combobox size="sm" label="Partner" placeholder="All partners" options={partnerOptions} value={partner}
-            onChange={setPartner} data-testid="commission-partner" />
-        </Box>
+        {!staff && (
+          <Box sx={{ flex: "1 1 calc(200rem / 15)", maxWidth: "calc(260rem / 15)" }}>
+            <Combobox size="sm" label="Partner" placeholder="All partners" options={partnerOptions} value={partner}
+              onChange={setPartner} data-testid="commission-partner" />
+          </Box>
+        )}
+        {staff && !mine && (
+          <Box sx={{ flex: "1 1 calc(200rem / 15)", maxWidth: "calc(260rem / 15)" }}>
+            <Combobox size="sm" label="Salesperson" placeholder="All salespeople" options={personOptions} value={person}
+              onChange={setPerson} data-testid="commission-person" />
+          </Box>
+        )}
         <Box sx={{ flex: "0 1 calc(170rem / 15)" }}><DateField size="sm" label="From" value={from} onChange={(v) => setFrom(v || "")} /></Box>
         <Box sx={{ flex: "0 1 calc(170rem / 15)" }}><DateField size="sm" label="To" value={to} onChange={(v) => setTo(v || "")} /></Box>
         {canEdit && (
@@ -109,6 +175,11 @@ export default function Commissions() {
         )}
       </Box>
       <MaterialReactTable table={table} />
+      {mine && (
+        <Box data-testid="mine-total" sx={{ mt: 1, fontSize: "calc(14rem / 15)", fontWeight: 600 }}>
+          Total: {formatCurrency(rows.filter((r) => r.Status !== "cancelled" && !r.Reverted).reduce((s, r) => s + Number(r.Amount || 0), 0))}
+        </Box>
+      )}
       {selected.length > 0 && (
         <Box data-testid="selected-total" sx={{ mt: 1, fontSize: "calc(14rem / 15)", fontWeight: 600 }}>Selected: {formatCurrency(total)}</Box>
       )}

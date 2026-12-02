@@ -2,8 +2,10 @@
 //
 // Offices admin: tblBranch drawn as a tree through ParentId, with add-under,
 // edit/move and deactivate. Backend contract (admin only for the write):
-//   fetchBranches -> { branches: [{ Id, BranchName, ParentId, IsActive, Address, PeopleCount, Kind, Pincode, StockCode }] }
-//   saveBranch { Id, BranchName, ParentId, Address, IsActive, Kind, Pincode, StockCode } -> { id }
+//   fetchBranches -> { branches: [{ Id, BranchName, ParentId, IsActive, Address, PeopleCount, Kind, Pincode, StockCode, Latitude, Longitude }] }
+//   saveBranch { Id, BranchName, ParentId, Address, IsActive, Kind, Pincode, StockCode, Latitude, Longitude } -> { id }
+// 169: Latitude / Longitude place a showroom on the map for "nearest showroom" and
+// "nearest with stock" (both or neither; "" clears).
 // Kind (office / showroom / godown) is a tag access never reads: walk-ins and
 // footfall count showrooms; StockCode is this office's column in the stock sheet.
 // The server refuses loops, duplicate names and deactivating an office with
@@ -34,6 +36,20 @@ import { rem } from "../../utils/rem";
 
 const TOP = { value: 0, label: "Top level" };
 
+/** 169: both or neither, decimal degrees in range; null when fine. */
+export function geoProblem(lat, lon) {
+  const a = String(lat ?? "").trim();
+  const b = String(lon ?? "").trim();
+  if (!a && !b) return null;
+  if (!a || !b) return "Give both latitude and longitude, or neither";
+  const la = Number(a);
+  const lo = Number(b);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) {
+    return "Latitude must be -90 to 90 and longitude -180 to 180";
+  }
+  return null;
+}
+
 const Offices = () => {
   const theme = useTheme();
   const p = theme.tokens;
@@ -42,6 +58,7 @@ const Offices = () => {
   const [form, setForm] = useState(null); // null = modal closed
   const [nameError, setNameError] = useState("");
   const [pinError, setPinError] = useState("");
+  const [geoError, setGeoError] = useState("");
   const [serverError, setServerError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -57,10 +74,11 @@ const Offices = () => {
     setForm(next);
     setNameError("");
     setPinError("");
+    setGeoError("");
     setServerError("");
   };
   const openAdd = (parentId = null) =>
-    open({ Id: 0, BranchName: "", ParentId: parentId, Address: "", IsActive: true, Kind: "office", Pincode: "", StockCode: "" });
+    open({ Id: 0, BranchName: "", ParentId: parentId, Address: "", IsActive: true, Kind: "office", Pincode: "", StockCode: "", Latitude: "", Longitude: "", geo0: "," });
   const openEdit = (r) =>
     open({
       Id: r.Id,
@@ -71,6 +89,9 @@ const Offices = () => {
       Kind: r.Kind || "office",
       Pincode: r.Pincode || "",
       StockCode: r.StockCode || "",
+      Latitude: r.Latitude == null ? "" : String(Number(r.Latitude)),
+      Longitude: r.Longitude == null ? "" : String(Number(r.Longitude)),
+      geo0: `${r.Latitude == null ? "" : Number(r.Latitude)},${r.Longitude == null ? "" : Number(r.Longitude)}`,
     });
 
   // An office cannot move under itself or anything below it. Inactive offices
@@ -95,6 +116,11 @@ const Offices = () => {
       setPinError("PIN code must be 6 digits");
       return;
     }
+    const geo = geoProblem(form.Latitude, form.Longitude);
+    if (geo) {
+      setGeoError(geo);
+      return;
+    }
     setIsSaving(true);
     setServerError("");
     try {
@@ -108,6 +134,11 @@ const Offices = () => {
         // "" clears a PIN or stock code on the server; null would keep the old one.
         Pincode: pin,
         StockCode: form.StockCode.trim().toUpperCase(),
+        // Sent only when changed: absent leaves the stored point, "" clears it.
+        ...(`${form.Latitude.trim()},${form.Longitude.trim()}` !== form.geo0 && {
+          Latitude: form.Latitude.trim(),
+          Longitude: form.Longitude.trim(),
+        }),
       });
       if (res.data?.success) {
         enqueueSnackbar(`Office ${form.Id ? "updated" : "added"}`, { variant: "success" });
@@ -266,6 +297,31 @@ const Offices = () => {
                   onChange={(e) => set("StockCode")(e.target.value)}
                   hint="This office's column heading in the stock sheet"
                   data-testid="office-stockcode"
+                />
+              </Box>
+              <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
+                <TextInput
+                  label="Latitude"
+                  inputMode="decimal"
+                  value={form.Latitude}
+                  onChange={(e) => {
+                    set("Latitude")(e.target.value);
+                    setGeoError("");
+                  }}
+                  error={geoError}
+                  hint="From a map pin, e.g. 28.7063"
+                  data-testid="office-lat"
+                />
+                <TextInput
+                  label="Longitude"
+                  inputMode="decimal"
+                  value={form.Longitude}
+                  onChange={(e) => {
+                    set("Longitude")(e.target.value);
+                    setGeoError("");
+                  }}
+                  hint="Used for nearest showroom and nearest stock"
+                  data-testid="office-lon"
                 />
               </Box>
               {form.Id > 0 && (

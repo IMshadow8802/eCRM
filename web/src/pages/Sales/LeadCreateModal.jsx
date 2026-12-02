@@ -29,6 +29,7 @@ import DueInputs from "./DueInputs";
 import { dueAt, isPastDue } from "./followUpDue";
 import { useAccess } from "../../hooks/useAccess";
 import useAuthStore from "../../stores/useAuthStore";
+import PinHint from "../../components/PinHint";
 import { mobileSchema } from "../../utils/mobile";
 
 // Only the columns sp_SaveLead accepts. CompId/BranchId/UserId are injected
@@ -479,13 +480,17 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
               control={control}
               name="Pincode"
               render={({ field }) => (
-                <TextInput
-                  label="Pincode"
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  data-testid="lead-pincode"
-                />
+                <div>
+                  <TextInput
+                    label="Pincode"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    data-testid="lead-pincode"
+                  />
+                  {/* 169: a hint only — a lead takes its office from its creator; Transfer moves it. */}
+                  <PinHint pincode={field.value} testId="lead-pin-hint" />
+                </div>
               )}
             />
             <Controller

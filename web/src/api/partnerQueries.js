@@ -4,6 +4,7 @@ export const PARTNER_ENDPOINTS = {
   fetchPartners: "/api/partners/fetchPartners",
   savePartner: "/api/partners/savePartner",
   fetchCommissions: "/api/partners/fetchCommissions",
+  fetchMyCommissions: "/api/partners/fetchMyCommissions",   // 168: the caller's own staff commission
   setCommissionStatus: "/api/partners/setCommissionStatus",
 };
 

@@ -187,6 +187,42 @@ describe("Offices", () => {
     expect(savedBody()).toBeUndefined();
   });
 
+  it("169: loads and saves a showroom's latitude / longitude; blank clears; unchanged is not sent", async () => {
+    branches.push({ Id: 11, BranchName: "Rohini", ParentId: 2, IsActive: true, PeopleCount: 3, Kind: "store", Latitude: 28.70630830, Longitude: 77.10878920 });
+    const user = userEvent.setup();
+    renderWithProviders(<Offices />);
+    await user.click(screen.getByLabelText("Edit Rohini"));
+    expect(screen.getByLabelText(/^Latitude/)).toHaveValue("28.7063083");
+    await user.clear(screen.getByLabelText(/^Latitude/));
+    await user.type(screen.getByLabelText(/^Latitude/), "28.7");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedBody()).toMatchObject({ Id: 11, Latitude: "28.7", Longitude: "77.1087892" }));
+    postMock.mockClear();
+    await user.click(screen.getByLabelText("Edit Rohini"));
+    await user.clear(screen.getByLabelText(/^Latitude/));
+    await user.clear(screen.getByLabelText(/^Longitude/));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedBody()).toMatchObject({ Id: 11, Latitude: "", Longitude: "" }));
+    postMock.mockClear();
+    await user.click(screen.getByLabelText("Edit HO"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedBody()).toBeDefined());
+    expect(savedBody()).not.toHaveProperty("Latitude");
+  });
+
+  it("169: refuses one coordinate alone, or one out of range, before saving", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Offices />);
+    await user.click(screen.getByLabelText("Edit HO"));
+    await user.type(screen.getByLabelText(/^Latitude/), "28.7");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Give both latitude and longitude, or neither")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Longitude/), "500");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Latitude must be -90 to 90 and longitude -180 to 180")).toBeInTheDocument();
+    expect(savedBody()).toBeUndefined();
+  });
+
   it("cancel closes the modal without saving", async () => {
     const user = userEvent.setup();
     renderWithProviders(<Offices />);

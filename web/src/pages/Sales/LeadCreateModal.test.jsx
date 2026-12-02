@@ -134,6 +134,22 @@ describe("LeadCreateModal", () => {
     expect(onClose).toHaveBeenCalled();
   }, 20000);
 
+  it("169: a full PIN shows the nearest showroom as a hint only (shop floor on); no Use button", async () => {
+    useAuthStore.setState({ menuRights: [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] });
+    let asked;
+    server.use(http.post("*/api/routing/nearest", async ({ request }) => {
+      asked = await request.json();
+      return json({ stores: [{ BranchId: 25, BranchName: "EP Rohini", MatchLen: 6, DistanceKm: 0 }] });
+    }));
+    renderWithProviders(<LeadCreateModal open onClose={vi.fn()} />, { router: false });
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId("lead-pincode"), "110085");
+    expect(await screen.findByTestId("lead-pin-hint")).toHaveTextContent("Nearest showroom: EP Rohini (same PIN)");
+    expect(asked).toEqual({ Pincode: "110085" });
+    expect(screen.queryByTestId("lead-pin-hint-use")).toBeNull();
+    useAuthStore.setState({ menuRights: [] });
+  });
+
   it("'Assign to' asks the leads roster and the create toast is the server's sentence", async () => {
     // The server names the person (leadController.assignedMessage); the page
     // shows its words, not a sentence rebuilt from the pick.

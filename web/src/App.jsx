@@ -53,6 +53,7 @@ const WalkIns = lazy(() => import("./pages/Sales/WalkIns/WalkIns"));
 const FloorHelp = lazy(() => import("./pages/Sales/FloorHelp/FloorHelp")); // 171
 const FootfallReport = lazy(() => import("./pages/Reports/sales/FootfallReport"));
 const FootfallRows = lazy(() => import("./pages/Reports/sales/FootfallRows"));
+const MyCommissions = lazy(() => import("./pages/Sales/Partners/MyCommissions"));   // 168
 const DailySummary = lazy(() => import("./pages/Reports/DailySummary"));
 // Team reports + the rebuilt sales reports.
 const TatReport = lazy(() => import("./pages/Reports/TatReport"));
@@ -125,6 +126,7 @@ export const routesConfig = [
   // Sub-path of Products, so whoever opens Products opens it (canAccessPath).
   { path: "/settings/products/price-changes", element: <ProtectedRoute element={<PriceChanges />} /> },
   { path: "/sales/walk-ins", element: <ProtectedRoute element={<WalkIns />} /> },
+  { path: "/sales/commissions", element: <ProtectedRoute element={<MyCommissions />} /> },
   { path: "/sales/floor-help", element: <ProtectedRoute element={<FloorHelp />} /> },
   { path: "/reports/sales/footfall", element: <ProtectedRoute element={<FootfallReport />} /> },
   { path: "/reports/sales/footfall/rows", element: <ProtectedRoute element={<FootfallRows />} /> },

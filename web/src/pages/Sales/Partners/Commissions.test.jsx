@@ -159,3 +159,66 @@ describe("Commissions tab", () => {
     await waitFor(() => expect(cap.fetchCommissions).toEqual({ PartnerId: 2, FromDate: "2026-10-01", ToDate: "2026-10-09" }));
   });
 });
+
+// 168: staff commission on the same page (Partners / Staff switch) and the
+// read-only "My commissions" route.
+import { http } from "msw";
+import { server } from "../../../test/mocks/server";
+import { json } from "../../../test/supportMocks";
+import MyCommissions from "./MyCommissions";
+
+const MENU = [{ menuid: 1, parentid: 0, description: "My commissions", route: "/sales/commissions", permissions: { canView: true } }];
+const staffRow = (o = {}) => ({
+  Id: 31, UserId: 9, PayeeName: "Ravi Kumar", WalkInId: 701, VisitAt: "2026-12-01T12:00:00", BranchName: "EP Rohini",
+  ProductCode: "UA55DU8000", BaseValue: 52900, CommType: "fixed", CommValue: 500, Amount: 500, Status: "earned", Reverted: false, ...o,
+});
+
+describe("Commissions — staff (168)", () => {
+  beforeEach(() => {
+    useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 17 }, access: ADMIN, menuRights: MENU });
+  });
+
+  it("the switch lists staff rows with salesperson, showroom, model, commission per unit; the salesperson filter is sent", async () => {
+    const cap = mockPartnerEndpoints({ commissions: [staffRow(), staffRow({ Id: 32, Status: "paid", Reverted: true, PaidAt: "2026-12-02" })] });
+    server.use(http.post("*/api/users/fetchUsers", () => json({ users: [{ Id: 9, FullName: "Ravi Kumar" }] })));
+    renderWithProviders(<Partners />, { route: ROUTE });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Staff" }));
+    await waitFor(() => expect(cap.fetchCommissions).toMatchObject({ PayeeKind: "staff" }));
+    const r = (await screen.findAllByText("Ravi Kumar"))[0].closest("tr");
+    expect(within(r).getByText("EP Rohini")).toBeInTheDocument();
+    expect(within(r).getByText("UA55DU8000")).toBeInTheDocument();
+    expect(within(r).getAllByText("₹500.00").length).toBe(2);
+    expect(screen.getByText("Sale no longer counts")).toBeInTheDocument();
+    expect(screen.queryByTestId("commission-partner")).toBeNull();
+    await user.click(screen.getByTestId("commission-person-input"));
+    await user.click(await screen.findByRole("option", { name: "Ravi Kumar" }));
+    await waitFor(() => expect(cap.fetchCommissions).toMatchObject({ PayeeKind: "staff", PayeeUserId: 9 }));
+    expect(cap.fetchCommissions).not.toHaveProperty("PartnerId");
+  });
+
+  it("no switch where the shop floor is off: partner rows only, the old request", async () => {
+    useAuthStore.setState({ menuRights: [] });
+    const cap = mockPartnerEndpoints({ commissions: rows() });
+    renderWithProviders(<Partners />, { route: ROUTE });
+    await screen.findByText("Mehta Jewels");
+    expect(screen.queryByRole("tab", { name: "Staff" })).toBeNull();
+    expect(cap.fetchCommissions).not.toHaveProperty("PayeeKind");
+  });
+
+  it("My commissions: the caller's own rows, read-only, total without cancelled or reverted", async () => {
+    useAuthStore.setState({ access: { isAdmin: false, modules: {} } });
+    let asked;
+    server.use(http.post("*/api/partners/fetchMyCommissions", async ({ request }) => {
+      asked = await request.json();
+      return json({ commissions: [staffRow(), staffRow({ Id: 33, Amount: 300, CommValue: 300 }), staffRow({ Id: 34, Status: "cancelled", Amount: 900 })] });
+    }));
+    renderWithProviders(<MyCommissions />, { route: "/sales/commissions" });
+    await waitFor(() => expect(screen.getByTestId("mine-total")).toHaveTextContent("₹800.00"));
+    expect(asked).toEqual({});
+    expect(screen.queryByText("Salesperson")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Staff" })).toBeNull();
+    expect(screen.queryByTestId("bulk-paid-btn")).toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+});

@@ -7,6 +7,7 @@ const names = (base, list) => Object.fromEntries(list.map((n) => [n, `${base}/${
 export const PRODUCT_ENDPOINTS = names("/api/products", ["lookup", "startImport", "importChunk", "finishImport", "priceChanges"]);
 export const WALKIN_ENDPOINTS = names("/api/walkins", ["save", "fetch", "returning", "saveFootfall", "today"]);
 export const SHOP_REPORT_ENDPOINTS = names("/api/reports", ["footfall", "footfallRows", "dailySummary"]);
+export const ROUTING_ENDPOINTS = names("/api/routing", ["nearest"]);   // 169
 
 // tblBranch.Kind. Access never reads it; it tells a showroom from a region node and a godown.
 export const OFFICE_KINDS = [
