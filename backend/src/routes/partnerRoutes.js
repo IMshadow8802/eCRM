@@ -12,6 +12,8 @@ router.use(verifyToken, loadScope);
 router.post("/fetchPartners", allowEmptyPayload, open(), c.fetchPartners);
 router.post("/savePartner", requirePayload, requireModule("partners", saveAction), c.savePartner);
 router.post("/fetchCommissions", allowEmptyPayload, requireModule("partners", "view"), c.fetchCommissions);
+// 168: a salesperson's own staff commission; the handler takes the person from the session.
+router.post("/fetchMyCommissions", allowEmptyPayload, open(), c.fetchMyCommissions);
 router.post("/setCommissionStatus", requirePayload, requireModule("partners", "edit"), c.setCommissionStatus);
 
 module.exports = router;

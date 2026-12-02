@@ -14,6 +14,24 @@ describe("branchController.saveBranch", () => {
     expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Kind: "store", Pincode: "110085", StockCode: "" });
   });
 
+  it("169: passes Latitude / Longitude trimmed when the form sends them; '' clears", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 25, ResponseCode: 200, ResponseMess: "Office saved" }]] });
+    await branchController.saveBranch(req({ Id: 25, BranchName: "Rohini", Latitude: " 28.7063 ", Longitude: 77.1088 }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Latitude: "28.7063", Longitude: "77.1088" });
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 25, ResponseCode: 200, ResponseMess: "Office saved" }]] });
+    await branchController.saveBranch(req({ Id: 25, BranchName: "Rohini", Latitude: "", Longitude: "" }), mockRes());
+    const saves = database.executeStoredProcedure.mock.calls.filter(([n]) => n === "sp_SaveBranch");
+    expect(saves[1][1]).toMatchObject({ Latitude: "", Longitude: "" });
+  });
+
+  it("169: relays the SP's 400 when only one coordinate is given", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 25, ResponseCode: 400, ResponseMess: "Give both latitude and longitude, or neither" }]] });
+    const res = mockRes();
+    await branchController.saveBranch(req({ Id: 25, BranchName: "Rohini", Latitude: "28.7" }), res);
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Latitude: "28.7", Longitude: null });
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+
   it("162: relays the SP's 409 on a taken stock code", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 0, ResponseCode: 409, ResponseMess: "Another office already has this stock code" }]] });
     const res = mockRes();

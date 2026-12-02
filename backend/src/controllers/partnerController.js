@@ -11,6 +11,8 @@ const { scopeFor } = require("../middleware/permission");
 const { termsError } = require("../utils/commission");
 
 const STATUSES = ["earned", "due", "paid", "cancelled"];
+const PAYEE_KINDS = ["partner", "staff"];
+const day = (s) => (s && parseDay(s) ? s : null);
 const text = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim());
 
 const idsJson = (ids) => JSON.stringify([...new Set((Array.isArray(ids) ? ids : []).map(positiveInt).filter(Boolean))]);
@@ -56,13 +58,26 @@ module.exports = {
     return reply(res, firstRow(result));
   }, "Failed to save partner", "PARTNER_SAVE_ERROR"),
 
+  // partners view. PayeeKind "staff" (168) lists salespeople's commission from
+  // showroom sales instead of partners'; a partner call sends exactly the old args.
   fetchCommissions: asyncRoute(async (req, res) => {
-    const { PartnerId, Status, FromDate, ToDate } = req.body;
+    const { PartnerId, Status, FromDate, ToDate, PayeeKind } = req.body;
     if (Status != null && !STATUSES.includes(Status)) return validationError(res, `Status must be one of ${STATUSES.join(", ")}`);
-    const day = (s) => (s && parseDay(s) ? s : null);
+    if (PayeeKind != null && !PAYEE_KINDS.includes(PayeeKind)) return validationError(res, "Payee must be partner or staff");
+    const args = { CompId: req.user.CompId, PartnerId: positiveInt(PartnerId), Status: Status ?? null, FromDate: day(FromDate), ToDate: day(ToDate) };
+    if (PayeeKind === "staff") Object.assign(args, { PartnerId: null, PayeeKind: "staff", PayeeUserId: positiveInt(req.body.PayeeUserId) });
+    const result = await database.executeStoredProcedure("sp_FetchCommissions", args);
+    return success(res, "Commissions fetched", { commissions: result.recordsets?.[0] ?? [] });
+  }, "Failed to fetch commissions", "COMMISSIONS_FETCH_ERROR"),
+
+  // Open to every signed-in user (168): the caller's own staff commission, never
+  // anyone else's — the person comes from the session, a body UserId is ignored.
+  fetchMyCommissions: asyncRoute(async (req, res) => {
+    const { Status, FromDate, ToDate } = req.body || {};
+    if (Status != null && !STATUSES.includes(Status)) return validationError(res, `Status must be one of ${STATUSES.join(", ")}`);
     const result = await database.executeStoredProcedure("sp_FetchCommissions", {
-      CompId: req.user.CompId, PartnerId: positiveInt(PartnerId), Status: Status ?? null,
-      FromDate: day(FromDate), ToDate: day(ToDate),
+      CompId: req.user.CompId, Status: Status ?? null, FromDate: day(FromDate), ToDate: day(ToDate),
+      PayeeKind: "staff", OwnUserId: req.user.UserId,
     });
     return success(res, "Commissions fetched", { commissions: result.recordsets?.[0] ?? [] });
   }, "Failed to fetch commissions", "COMMISSIONS_FETCH_ERROR"),

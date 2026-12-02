@@ -9,7 +9,7 @@ class BranchController {
   // Create/edit an office. Id 0 inserts; the SP refuses a ParentId loop with a 400.
   saveBranch = asyncRoute(
     async (req, res) => {
-      const { Id, BranchName, ParentId, Address, IsActive, Kind, Pincode, StockCode } = req.body;
+      const { Id, BranchName, ParentId, Address, IsActive, Kind, Pincode, StockCode, Latitude, Longitude } = req.body;
       const result = await database.executeStoredProcedure("sp_SaveBranch", {
         Id: Number(Id) || 0,
         BranchName,
@@ -21,6 +21,8 @@ class BranchController {
         Kind: keep(Kind),
         Pincode: keep(Pincode),
         StockCode: keep(StockCode),
+        // 169: sent only when the form sends them (absent = leave); '' clears; both or neither — the SP validates.
+        ...(Latitude !== undefined || Longitude !== undefined ? { Latitude: keep(Latitude), Longitude: keep(Longitude) } : {}),
       });
       const row = firstRow(result);
       const ok = spOk(row);

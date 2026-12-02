@@ -45,6 +45,7 @@
 -- row gets one, so history from day one is on the Commissions page.
 -- EPCRM section: Owner (1) + Admin (2) get the partners module (view / edit),
 -- which opens the Commissions page to them by grant, not only by IsAdmin.
+-- Menu row Sales -> My commissions (/sales/commissions, leads) on EPCRM / TestCRM.
 --
 -- Idempotent: columns / constraints / indexes guarded, procs CREATE OR ALTER,
 -- backfill and grants NOT EXISTS.
@@ -585,6 +586,23 @@ IF DB_NAME() = N'EPCRM'
 GO
 
 -- ===========================================================================
+-- §7 menu row (EPCRM and TestCRM only, like 164/165): Sales -> My commissions
+--    (/sales/commissions, module leads) — a salesperson's own staff commission.
+--    The web and phone show staff commission only where this route is reachable.
+-- ===========================================================================
+IF DB_NAME() IN (N'EPCRM', N'TestCRM')
+BEGIN
+    DECLARE @Sales168 INT = (SELECT TOP (1) Id FROM dbo.tblMenu WHERE Route = N'/sales' AND ISNULL(ParentId, 0) = 0 ORDER BY Id);
+    IF @Sales168 IS NULL
+        RAISERROR('168 §7: Sales menu parent not found; the My commissions menu row was not added.', 10, 1);
+    ELSE IF NOT EXISTS (SELECT 1 FROM dbo.tblMenu WHERE Route = N'/sales/commissions')
+        INSERT INTO dbo.tblMenu (ParentId, Description, Image, FormId, MenuType, ActualId, IsAllowed, FormName, FormClass, OpenStyle, Route, Module, SortOrder)
+        VALUES (@Sales168, 'My commissions', NULL, 0, 1, 0, 1, NULL, NULL, 1, N'/sales/commissions', 'leads',
+                ISNULL((SELECT MAX(m.SortOrder) FROM dbo.tblMenu m WHERE m.ParentId = @Sales168), 0) + 1);
+END
+GO
+
+-- ===========================================================================
 -- VERIFY AFTER APPLY (comments only)
 -- ---------------------------------------------------------------------------
 --   SELECT name, is_nullable FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tblPartnerCommission')
@@ -598,6 +616,7 @@ GO
 --   EXEC dbo.sp_FetchCommissions @CompId = <comp>, @PayeeKind = 'staff';                   -- staff rows
 --   EXEC dbo.sp_FetchCommissions @CompId = <comp>, @OwnUserId = <sp>;                      -- only <sp>'s rows
 --   SELECT GroupId, Module FROM dbo.tblGroupModule WHERE Module = 'partners';              -- EPCRM: 1, 2
+--   SELECT Route, Module FROM dbo.tblMenu WHERE Route = N'/sales/commissions';             -- 1 row (EPCRM / TestCRM)
 --   Sale -> row -> void (rolled back). <prod> a product with Incentive 500:
 --     BEGIN TRAN;
 --     EXEC dbo.sp_SaveWalkIn @Id = 0, @CompId = <comp>, @UserId = <sp>, @BranchId = <store>, @Mobile = '9000001681',

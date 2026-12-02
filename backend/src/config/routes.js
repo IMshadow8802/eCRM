@@ -11,6 +11,7 @@ const workspaceRoutes = require("../routes/workspaceRoutes");
 const notificationRoutes = require("../routes/notificationRoutes");
 const leadRoutes = require("../routes/leadRoutes");
 const partnerRoutes = require("../routes/partnerRoutes");
+const routingRoutes = require("../routes/routingRoutes");
 const quotationRoutes = require("../routes/quotationRoutes");
 const followupRoutes = require("../routes/followupRoutes");
 const callRoutes = require("../routes/callRoutes");
@@ -84,6 +85,7 @@ function setupRoutes(app) {
   app.use("/api/walkins", walkInRoutes); // 164 walk-ins + door counts
   app.use("/api/floor", floorRoutes); // 171 "Need help" on the shop floor
   app.use("/api/audit", auditRoutes); // F6 audit log viewer (admin)
+  app.use("/api/routing", routingRoutes); // 169 nearest showroom for a PIN
 
   // Polled by Docker's HEALTHCHECK and devlens. Public, so it names no DB server,
   // user or connection string, and a failure is reported by its code only.
