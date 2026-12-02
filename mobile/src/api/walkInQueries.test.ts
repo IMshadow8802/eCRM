@@ -1,6 +1,7 @@
 // Walk-in, summary and model-lookup fetchers against walkInController / productController
 // (docs/superpowers/specs/2026-12-01-epcrm-shop-floor/api-contract.md). Only the wire is fake.
 import { lastRequest, respond } from "../test/transport";
+import { fetchMyCommissions } from "./commissionQueries";
 import { lookupModel } from "./productQueries";
 import { fetchDailySummary } from "./reportQueries";
 import { fetchReturning, fetchWalkIns, fetchWalkInToday, saveFootfall, saveWalkIn, type SaveWalkInParams } from "./walkInQueries";
@@ -68,7 +69,6 @@ it("lookupModel posts Q and Top and unwraps models", async () => {
 });
 
 // 168: the caller's own staff commission — the person is never sent.
-import { fetchMyCommissions } from "./commissionQueries";
 
 it("fetchMyCommissions posts only the dates and returns the rows (empty on a bare reply)", async () => {
   respond({ success: true, data: { commissions: [{ Id: 1, Amount: 500 }] } });
