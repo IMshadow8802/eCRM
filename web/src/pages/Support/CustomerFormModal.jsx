@@ -192,7 +192,8 @@ export default function CustomerFormModal({ open, onClose, customer = null, onSa
                   label="Office"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value)}
-                  options={branches.map((b) => ({ value: b.Id, label: b.BranchName }))}
+                  // Number: the API sends a bigint Id as a string, and the select matches by ===.
+                  options={branches.map((b) => ({ value: Number(b.Id), label: b.BranchName }))}
                   data-testid="customer-BranchId"
                 />
               )}

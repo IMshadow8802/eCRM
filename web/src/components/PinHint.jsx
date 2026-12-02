@@ -41,9 +41,10 @@ export default function PinHint({ pincode, onUse, currentId = null, testId = "pi
   const same = currentId != null && Number(currentId) === Number(top.BranchId);
 
   return (
-    <Box data-testid={testId} sx={{ display: "flex", alignItems: "center", gap: fs(6), flexWrap: "wrap", fontSize: fs(12), color: p.text.secondary, mt: fs(4) }}>
-      <MapPin size={14} aria-hidden />
-      <span>
+    <Box data-testid={testId} sx={{ display: "flex", alignItems: "flex-start", gap: fs(6), fontSize: fs(12), color: p.text.secondary, mt: fs(4) }}>
+      {/* No wrap: a long line once pushed the text under the pin, leaving the icon alone on its own row. */}
+      <MapPin size={14} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
+      <span style={{ flex: 1, minWidth: 0 }}>
         Nearest showroom: <strong style={{ color: p.text.primary }}>{top.BranchName}</strong>{why ? ` (${why})` : ""}
         {rest.length > 0 && (
           <span>
@@ -61,7 +62,7 @@ export default function PinHint({ pincode, onUse, currentId = null, testId = "pi
         )}
       </span>
       {onUse && !same && (
-        <Button variant="tonal" size="sm" onClick={() => onUse(top)} data-testid={`${testId}-use`}>Use</Button>
+        <Button variant="tonal" size="sm" sx={{ flexShrink: 0 }} onClick={() => onUse(top)} data-testid={`${testId}-use`}>Use</Button>
       )}
     </Box>
   );

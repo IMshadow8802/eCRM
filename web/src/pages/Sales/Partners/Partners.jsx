@@ -97,8 +97,9 @@ function PartnersTab({ canEdit, onEdit }) {
 
 export default function Partners() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "commissions" ? "commissions" : "partners";
-  const { add, edit } = useAccess("partners");
+  const { view, add, edit } = useAccess("partners");
+  // Commissions need partners view; without it the tab is not offered (its list answers 403).
+  const tab = view && params.get("tab") === "commissions" ? "commissions" : "partners";
   const [form, setForm] = useState(null); // null = closed, {} = new partner, row = edit
 
   return (
@@ -114,9 +115,11 @@ export default function Partners() {
         }
       />
       <Helmet><title>PRD Infotech | Partners</title></Helmet>
-      <Box sx={{ mt: 1, mb: 1.5 }}>
-        <Tabs value={tab} onChange={(v) => setParams(v === "partners" ? {} : { tab: v })} items={TABS} data-testid="partner-tabs" />
-      </Box>
+      {view && (
+        <Box sx={{ mt: 1, mb: 1.5 }}>
+          <Tabs value={tab} onChange={(v) => setParams(v === "partners" ? {} : { tab: v })} items={TABS} data-testid="partner-tabs" />
+        </Box>
+      )}
       {tab === "partners" ? <PartnersTab canEdit={edit} onEdit={setForm} /> : <Commissions />}
       <PartnerFormModal open={form !== null} partner={form?.Id ? form : null} onClose={() => setForm(null)} />
     </Box>

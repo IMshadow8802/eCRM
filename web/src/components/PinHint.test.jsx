@@ -29,6 +29,14 @@ describe("matchText", () => {
 });
 
 describe("PinHint", () => {
+  it("regression: the pin stays beside the text (no wrap), so it never sits alone on its own row", async () => {
+    postMock.mockResolvedValue(reply([ROHINI, PITAM]));
+    renderWithProviders(<PinHint pincode="110085" onUse={() => {}} />);
+    const hint = await screen.findByTestId("pin-hint");
+    expect(getComputedStyle(hint).flexWrap).not.toBe("wrap");
+    expect(hint.querySelector("svg").style.flexShrink).toBe("0");
+  });
+
   it("shows the nearest showroom with why, alternates with km, and Use picks it", async () => {
     postMock.mockResolvedValue(reply([ROHINI, PITAM]));
     const onUse = vi.fn();

@@ -192,6 +192,15 @@ describe("Partners page", () => {
     expect(screen.queryByTestId("edit-partner-1")).not.toBeInTheDocument();
   });
 
+  it("regression: without partners view there is no Commissions tab, and ?tab=commissions shows the partner list (no 403 call)", async () => {
+    useAuthStore.setState({ access: { isAdmin: false, modules: { leads: { view: true } } } });
+    const cap = mockPartnerEndpoints();
+    renderWithProviders(<Partners />, { route: "/sales/partners?tab=commissions" });
+    expect(await screen.findByText("Sharma Associates")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Commissions" })).toBeNull();
+    expect(cap.fetchCommissions).toBeUndefined();
+  });
+
   it("switches to the Commissions tab through the URL", async () => {
     mockPartnerEndpoints();
     renderWithProviders(<Partners />, { route: "/sales/partners?tab=commissions" });

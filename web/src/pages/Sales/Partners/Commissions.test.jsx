@@ -197,6 +197,17 @@ describe("Commissions — staff (168)", () => {
     expect(cap.fetchCommissions).not.toHaveProperty("PartnerId");
   });
 
+  it("regression: switching to Staff puts its own columns in order (Salesperson first), not the partner order", async () => {
+    mockPartnerEndpoints({ commissions: [staffRow()] });
+    server.use(http.post("*/api/users/fetchUsers", () => json({ users: [] })));
+    renderWithProviders(<Partners />, { route: ROUTE });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Staff" }));
+    await screen.findAllByText("Ravi Kumar");
+    const heads = screen.getAllByRole("columnheader").map((h) => h.textContent.replace(/\d+$/, "").trim()).filter(Boolean);
+    expect(heads.slice(0, 4)).toEqual(["Salesperson", "Sold on", "Showroom", "Model"]);
+  });
+
   it("no switch where the shop floor is off: partner rows only, the old request", async () => {
     useAuthStore.setState({ menuRights: [] });
     const cap = mockPartnerEndpoints({ commissions: rows() });
@@ -214,6 +225,7 @@ describe("Commissions — staff (168)", () => {
       return json({ commissions: [staffRow(), staffRow({ Id: 33, Amount: 300, CommValue: 300 }), staffRow({ Id: 34, Status: "cancelled", Amount: 900 })] });
     }));
     renderWithProviders(<MyCommissions />, { route: "/sales/commissions" });
+    expect(screen.queryByTestId("mine-total")).toBeNull(); // not "₹0.00" while the list loads
     await waitFor(() => expect(screen.getByTestId("mine-total")).toHaveTextContent("₹800.00"));
     expect(asked).toEqual({});
     expect(screen.queryByText("Salesperson")).toBeNull();

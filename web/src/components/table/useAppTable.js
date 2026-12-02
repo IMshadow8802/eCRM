@@ -10,6 +10,7 @@ import {
   MRT_ToggleFullScreenButton,
 } from "material-react-table";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import { Search, X } from "lucide-react";
 import TextInput from "../ui/TextInput";
@@ -61,6 +62,7 @@ export default function useAppTable(options = {}) {
       positionGlobalFilter: "none",
       renderToolbarInternalActions: toolbarWithSearch,
     }),
+    ...(!rest.renderToolbarAlertBannerContent && { renderToolbarAlertBannerContent: selectedBanner }),
     displayColumnDefOptions: {
       ...tableDefaults.displayColumnDefOptions,
       ...displayColumnDefOptions,
@@ -161,6 +163,28 @@ function SelectBox({ row, staticRowIndex, table }) {
     slotProps: { input: { "aria-label": label } },
     sx: { height: "1.75rem", width: "1.75rem" },
   });
+}
+
+/**
+ * MRT 3's "n of m row(s) selected" banner lays itself out with a Stack given
+ * `alignItems` as a prop, which MUI v9's Stack no longer takes: React logged an
+ * unknown DOM prop the moment a row was ticked, on every selectable table.
+ * Same words, same "clear selection", laid out by a Box. No grouping here
+ * (no table enables it).
+ */
+function selectedBanner({ table }) {
+  const { localization, manualPagination, rowCount } = table.options;
+  const selected = manualPagination
+    ? Object.values(table.getState().rowSelection).filter(Boolean).length
+    : table.getFilteredSelectedRowModel().rows.length;
+  if (!selected) return null;
+  const total = rowCount ?? table.getCoreRowModel().rows.length;
+  const text = localization.selectedCountOfRowCountRowsSelected
+    ?.replace("{selectedCount}", selected.toLocaleString(localization.language))
+    .replace("{rowCount}", total.toLocaleString(localization.language));
+  return h(Box, { sx: { display: "flex", alignItems: "center", gap: "16px", p: "0.5rem 1rem" } },
+    text,
+    h(Button, { size: "small", sx: { p: "2px" }, onClick: (e) => getMRT_SelectAllHandler({ table })(e, false, true) }, localization.clearSelection));
 }
 
 /**

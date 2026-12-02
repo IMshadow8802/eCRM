@@ -95,13 +95,13 @@ export default function Commissions({ mine = false }) {
   const total = selected.reduce((s, r) => s + Number(r.Amount || 0), 0);
 
   const staffColumns = useMemo(() => [
-    ...(mine ? [] : [{ accessorKey: "PayeeName", header: "Salesperson" }]),
-    { id: "sold", header: "Sold on", accessorFn: (r) => (r.VisitAt ? formatDate(r.VisitAt) : "—") },
-    { accessorKey: "BranchName", header: "Showroom" },
-    { id: "model", header: "Model", accessorFn: (r) => r.ProductCode || r.ProductName || "—" },
-    { accessorKey: "BaseValue", header: "Bill", Cell: money },
-    { accessorKey: "CommValue", header: "Commission per unit", Cell: money },
-    { accessorKey: "Amount", header: "Amount", Cell: money },
+    ...(mine ? [] : [{ accessorKey: "PayeeName", header: "Salesperson", size: 150 }]),
+    { id: "sold", header: "Sold on", size: 110, accessorFn: (r) => (r.VisitAt ? formatDate(r.VisitAt) : "—") },
+    { accessorKey: "BranchName", header: "Showroom", size: 170 },
+    { id: "model", header: "Model", size: 150, accessorFn: (r) => r.ProductCode || r.ProductName || "—" },
+    { accessorKey: "BaseValue", header: "Bill", size: 120, Cell: money },
+    { accessorKey: "CommValue", header: "Commission per unit", size: 150, Cell: money },
+    { accessorKey: "Amount", header: "Amount", size: 100, Cell: money },
     statusCol("Sale no longer counts"),
     paidCol,
   ], [mine]);
@@ -133,14 +133,6 @@ export default function Commissions({ mine = false }) {
     },
   ], []);
   const columns = staff ? staffColumns : partnerColumns;
-
-  const table = useAppTable({
-    columns, data: rows, getRowId: (r) => String(r.Id),
-    state: { rowSelection: selection, isLoading },
-    enableRowSelection: canEdit,
-    onRowSelectionChange: (u) => setSelection((prev) => (typeof u === "function" ? u(prev) : u)),
-    enableColumnFilters: false,
-  });
 
   return (
     <Box>
@@ -174,12 +166,15 @@ export default function Commissions({ mine = false }) {
           </Box>
         )}
       </Box>
-      <MaterialReactTable table={table} />
-      {mine && (
-        <Box data-testid="mine-total" sx={{ mt: 1, fontSize: "calc(14rem / 15)", fontWeight: 600 }}>
+      {mine && !isLoading && (
+        <Box data-testid="mine-total" sx={{ mb: 1, fontSize: "calc(14rem / 15)", fontWeight: 600 }}>
           Total: {formatCurrency(rows.filter((r) => r.Status !== "cancelled" && !r.Reverted).reduce((s, r) => s + Number(r.Amount || 0), 0))}
         </Box>
       )}
+      {/* Keyed by payee: MRT keeps its column order across a column change, which put
+          Bill / Amount / Status (shared ids) before Salesperson on the Staff switch. */}
+      <CommissionTable key={payee} columns={columns} rows={rows} isLoading={isLoading} canEdit={canEdit}
+        selection={selection} setSelection={setSelection} />
       {selected.length > 0 && (
         <Box data-testid="selected-total" sx={{ mt: 1, fontSize: "calc(14rem / 15)", fontWeight: 600 }}>Selected: {formatCurrency(total)}</Box>
       )}
@@ -187,4 +182,15 @@ export default function Commissions({ mine = false }) {
         onDone={() => setSelection({})} />
     </Box>
   );
+}
+
+function CommissionTable({ columns, rows, isLoading, canEdit, selection, setSelection }) {
+  const table = useAppTable({
+    columns, data: rows, getRowId: (r) => String(r.Id),
+    state: { rowSelection: selection, isLoading },
+    enableRowSelection: canEdit,
+    onRowSelectionChange: (u) => setSelection((prev) => (typeof u === "function" ? u(prev) : u)),
+    enableColumnFilters: false,
+  });
+  return <MaterialReactTable table={table} />;
 }
