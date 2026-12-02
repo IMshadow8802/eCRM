@@ -38,11 +38,15 @@ const BASE = {
 const mount = (navigation = makeNavigation<"WalkInForm">()) =>
   renderWithProviders(<WalkInFormScreen navigation={navigation} route={makeRoute("WalkInForm", undefined)} />);
 
-const fillBasics = async () => {
+// 176: the number, then what happened; name and PIN follow only for a non-browsing outcome.
+const fillBasics = async (outcome = "Purchased") => {
+  await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "+91 98250 12345");
+  await fireEvent.press(screen.getByText(outcome));
+  if (outcome === "Just browsing") return;
   await fireEvent.changeText(screen.getByPlaceholderText("Customer's name"), "Meera Joshi");
   await fireEvent.changeText(screen.getByPlaceholderText("6 digits"), "110052");
-  await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "+91 98250 12345");
 };
+const BROWSING = { Outcome: "browsing", Name: null, Pincode: null };
 const save = () => fireEvent.press(screen.getByRole("button", { name: "Save" }));
 
 beforeEach(() => {
@@ -74,12 +78,12 @@ it("purchased: home showroom, chips, looked-up model and bill go out; the server
   const navigation = makeNavigation<"WalkInForm">();
   await mount(navigation);
   expect(await screen.findAllByText("EP Model Town")).not.toHaveLength(0);
+  expect(screen.queryByPlaceholderText("Customer's name")).toBeNull();   // nothing but the number until what happened
   await fillBasics();
   await fireEvent.press(await screen.findByLabelText("TV"));
-  await fireEvent.changeText(screen.getByPlaceholderText("Type a model number"), "ua55");
+  // Purchased shows Model and Product bought; the first is the model looked at.
+  await fireEvent.changeText(screen.getAllByPlaceholderText("Type a model number")[0]!, "ua55");
   await fireEvent.press(await screen.findByText("UA55DU7700"));
-  expect(screen.queryByText("Bill total")).toBeNull();
-  await fireEvent.press(screen.getByText("Purchased"));
   await fireEvent.changeText(screen.getByPlaceholderText("Bill total"), "47,990");
   await fireEvent.changeText(screen.getByPlaceholderText("Optional"), "B-118");
   await save();
@@ -96,7 +100,6 @@ it("regression: a saved walk-in marks Home's 'Commission this month' stale, so t
   const { queryClient } = await mount(navigation);
   const invalidate = jest.spyOn(queryClient, "invalidateQueries");
   await fillBasics();
-  await fireEvent.press(screen.getByText("Purchased"));
   await fireEvent.changeText(screen.getByPlaceholderText("Bill total"), "47,990");
   await save();
   await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
@@ -111,8 +114,7 @@ it("[M12] follow-up booked: a quick chip carries the next half hour (10:00–20:
   fakeNow(new Date(2026, 11, 2, 14, 10));
   await mount();
   await screen.findAllByText("EP Model Town");
-  await fillBasics();
-  await fireEvent.press(screen.getByText("Follow-up booked"));
+  await fillBasics("Follow-up booked");
   expect(screen.queryByPlaceholderText("Bill total")).toBeNull();
   await fireEvent.press(screen.getByText("Tomorrow"));
   await fireEvent.changeText(screen.getByPlaceholderText("Their budget"), "60000");
@@ -125,8 +127,7 @@ it("[M12] 'Today' after 20:00 becomes tomorrow at 11:00", async () => {
   fakeNow(new Date(2026, 11, 2, 20, 40));
   await mount();
   await screen.findAllByText("EP Model Town");
-  await fillBasics();
-  await fireEvent.press(screen.getByText("Follow-up booked"));
+  await fillBasics("Follow-up booked");
   await fireEvent.press(screen.getByText("Today"));
   await save();
   await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "followup", FollowUpAt: "2026-12-03T11:00" }));
@@ -135,11 +136,10 @@ it("[M12] 'Today' after 20:00 becomes tomorrow at 11:00", async () => {
 it("[M9] 'OK to message on WhatsApp' goes out as WaOptIn", async () => {
   await mount();
   await screen.findAllByText("EP Model Town");
-  await fillBasics();
+  await fillBasics("Just browsing");
   await fireEvent.press(screen.getByLabelText("OK to message on WhatsApp"));
-  await fireEvent.press(screen.getByText("Just browsing"));
   await save();
-  await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "browsing", WaOptIn: true }));
+  await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, ...BROWSING, WaOptIn: true }));
 });
 
 describe("[M10] leaving with something entered", () => {
@@ -162,7 +162,7 @@ describe("[M10] leaving with something entered", () => {
     const navigation = makeNavigation<"WalkInForm">();
     await mount(navigation);
     await screen.findAllByText("EP Model Town");
-    await fireEvent.changeText(screen.getByPlaceholderText("6 digits"), "1100");
+    await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "98");
     const e = await leave(navigation);
     expect(e.preventDefault).toHaveBeenCalled();
     expect(await screen.findByText("Discard this walk-in?")).toBeOnTheScreen();
@@ -178,8 +178,7 @@ describe("[M10] leaving with something entered", () => {
     const navigation = makeNavigation<"WalkInForm">();
     await mount(navigation);
     await screen.findAllByText("EP Model Town");
-    await fillBasics();
-    await fireEvent.press(screen.getByText("Just browsing"));
+    await fillBasics("Just browsing");
     await save();
     await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
     expect((await leave(navigation)).preventDefault).not.toHaveBeenCalled();
@@ -191,6 +190,7 @@ it("shows the server's refusal as it comes and stays open", async () => {
   const navigation = makeNavigation<"WalkInForm">();
   await mount(navigation);
   await screen.findAllByText("EP Model Town");
+  await fillBasics("Considering");
   await save();
   expect(await screen.findAllByText("PIN code must be 6 digits")).not.toHaveLength(0);
   expect(navigation.goBack).not.toHaveBeenCalled();
@@ -200,8 +200,9 @@ it("a refused reply (success false) is shown too", async () => {
   jest.mocked(saveWalkIn).mockResolvedValue(envelope({ Id: 0, LeadId: null, CustomerId: null }, { success: false, message: "Pick what happened" }));
   await mount();
   await screen.findAllByText("EP Model Town");
+  await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
   await save();
-  expect(await screen.findByText("Pick what happened")).toBeOnTheScreen();
+  expect(await screen.findAllByText("Pick what happened")).not.toHaveLength(0);
 });
 
 it("returning customer: the strip shows, and Purchased converts the open lead once, then logs on it", async () => {
@@ -213,7 +214,6 @@ it("returning customer: the strip shows, and Purchased converts the open lead on
   expect(await screen.findByText(/^Visited 2 times · last .* at EP Model Town · Considering$/)).toBeOnTheScreen();
   expect(fetchReturning).toHaveBeenCalledWith({ Mobile: "9825012345", BranchId: 4 });
   expect(screen.getByText("Log against open lead Meera Joshi (Hot) · Priya")).toBeOnTheScreen();
-  await fireEvent.press(screen.getByText("Purchased"));
   await fireEvent.changeText(screen.getByPlaceholderText("Bill total"), "48000");
   await save();
   expect(await screen.findAllByText("Server busy")).not.toHaveLength(0);
@@ -230,15 +230,13 @@ it("returning customer: the strip shows, and Purchased converts the open lead on
 it("167 F2: a new form after a successful save gets a new ClientKey", async () => {
   const first = await mount();
   await screen.findAllByText("EP Model Town");
-  await fillBasics();
-  await fireEvent.press(screen.getByText("Just browsing"));
+  await fillBasics("Just browsing");
   await save();
   await waitFor(() => expect(saveWalkIn).toHaveBeenCalledTimes(1));
   await first.unmount();
   await mount();
   await screen.findAllByText("EP Model Town");
-  await fillBasics();
-  await fireEvent.press(screen.getByText("Just browsing"));
+  await fillBasics("Just browsing");
   await save();
   await waitFor(() => expect(saveWalkIn).toHaveBeenCalledTimes(2));
   const [a, b] = jest.mocked(saveWalkIn).mock.calls.map(([p]) => p.ClientKey);
@@ -250,6 +248,7 @@ it("[M11] a returning number fills an empty Name with the known one, as a real v
   await mount();
   await screen.findAllByText("EP Model Town");
   await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+  await fireEvent.press(screen.getByText("Considering"));
   expect(await screen.findByDisplayValue("Meera J")).toBeOnTheScreen();
   await fireEvent.changeText(screen.getByDisplayValue("Meera J"), "Meera Joshi");
   expect(screen.getByDisplayValue("Meera Joshi")).toBeOnTheScreen();
@@ -260,6 +259,7 @@ it("a returning number with only a past walk-in fills an empty Name and PIN from
   await mount();
   await screen.findAllByText("EP Model Town");
   await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+  await fireEvent.press(screen.getByText("Considering"));
   expect(await screen.findByDisplayValue("Ravi Kumar")).toBeOnTheScreen();
   expect(screen.getByPlaceholderText("6 digits").props.value).toBe("110034");
   await fireEvent.changeText(screen.getByPlaceholderText("6 digits"), "110052");
@@ -271,6 +271,7 @@ it("absent LastPincode leaves PIN empty", async () => {
   await mount();
   await screen.findAllByText("EP Model Town");
   await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+  await fireEvent.press(screen.getByText("Considering"));
   expect(await screen.findByDisplayValue("Meera J")).toBeOnTheScreen();
   expect(screen.getByPlaceholderText("6 digits").props.value).toBe("");
 });
@@ -279,6 +280,7 @@ it("a PIN typed before the number is not replaced by LastPincode", async () => {
   jest.mocked(fetchReturning).mockResolvedValue({ ...BACK, LastPincode: "110001" });
   await mount();
   await screen.findAllByText("EP Model Town");
+  await fireEvent.press(screen.getByText("Considering"));
   await fireEvent.changeText(screen.getByPlaceholderText("6 digits"), "110052");
   await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
   expect(await screen.findByDisplayValue("Meera Joshi")).toBeOnTheScreen();
@@ -292,7 +294,6 @@ it("unticking the open lead makes a new one; a failed convert stops the save", a
   await screen.findAllByText("EP Model Town");
   await fillBasics();
   expect(await screen.findByText("Returning customer · customer: Meera J · marked dnc (asked)")).toBeOnTheScreen();
-  await fireEvent.press(screen.getByText("Purchased"));
   await fireEvent.changeText(screen.getByPlaceholderText("Bill total"), "100");
   await save();
   expect(await screen.findAllByText("Lead not found")).not.toHaveLength(0);
@@ -309,10 +310,9 @@ it("a manager may credit a salesperson of the showroom, and pick another showroo
   await mount();
   expect(await screen.findByText("Served by")).toBeOnTheScreen();
   await fireEvent.press(screen.getAllByText("Asha Rao").at(-1)!);
-  await fillBasics();
-  await fireEvent.press(screen.getByText("Just browsing"));
+  await fillBasics("Just browsing");
   await save();
-  await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "browsing", ServedBy: 9 }));
+  await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, ...BROWSING, ServedBy: 9 }));
   expect(await screen.findByText("Walk-in saved")).toBeOnTheScreen();
   await fireEvent.press(screen.getAllByText("EP Pitampura").at(-1)!);
   expect(screen.queryByText("Asha Rao")).toBeNull();
@@ -321,9 +321,9 @@ it("a manager may credit a salesperson of the showroom, and pick another showroo
 it("a picked model can be cleared; Product bought defaults to it", async () => {
   await mount();
   await screen.findAllByText("EP Model Town");
-  await fireEvent.changeText(screen.getByPlaceholderText("Type a model number"), "ua55");
-  await fireEvent.press(await screen.findByText("UA55DU7700"));
   await fireEvent.press(screen.getByText("Purchased"));
+  await fireEvent.changeText(screen.getAllByPlaceholderText("Type a model number")[0]!, "ua55");
+  await fireEvent.press(await screen.findByText("UA55DU7700"));
   expect(screen.getByPlaceholderText("Same as UA55DU7700")).toBeOnTheScreen();
   await fireEvent.press(screen.getByLabelText("Clear model"));
   expect(screen.getAllByPlaceholderText("Type a model number")).toHaveLength(2);
@@ -336,4 +336,84 @@ it("offers only the showrooms this person works with (sp_WalkInToday's rows)", a
   // the only showroom of their own is picked for them; the other is not offered
   expect((await screen.findAllByText("EP Pitampura")).length).toBeGreaterThan(0);
   expect(screen.queryByText("EP Model Town")).toBeNull();
+});
+
+describe("176: fast walk-ins", () => {
+  it("browsing needs only the number: no name or PIN asked, both sent as null; no number is refused before the server", async () => {
+    await mount();
+    await screen.findAllByText("EP Model Town");
+    await fireEvent.press(screen.getByText("Just browsing"));
+    expect(screen.queryByPlaceholderText("Customer's name")).toBeNull();
+    expect(screen.queryByPlaceholderText("6 digits")).toBeNull();
+    await fireEvent.press(screen.getByTestId("walkin-save-bottom"));
+    expect(await screen.findByText("Enter a 10-digit mobile number")).toBeOnTheScreen();
+    expect(saveWalkIn).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+    await fireEvent.press(screen.getByTestId("walkin-save-bottom"));
+    await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, ...BROWSING }));
+  });
+
+  it("the PIN shows the showroom's own until typed over; a non-browsing save sends it", async () => {
+    jest.mocked(fetchBranches).mockResolvedValue([{ Id: 4, BranchName: "EP Model Town", Kind: "store", Pincode: "110009" }]);
+    await mount();
+    await screen.findAllByText("EP Model Town");
+    await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+    await fireEvent.press(screen.getByText("Considering"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Customer's name"), "Meera Joshi");
+    expect(screen.getByPlaceholderText("6 digits").props.value).toBe("110009");
+    await save();
+    await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "considering", Pincode: "110009" }));
+  });
+
+  it("a browsing save never sends the showroom's PIN", async () => {
+    jest.mocked(fetchBranches).mockResolvedValue([{ Id: 4, BranchName: "EP Model Town", Kind: "store", Pincode: "110009" }]);
+    await mount();
+    await screen.findAllByText("EP Model Town");
+    await fillBasics("Just browsing");
+    await save();
+    await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, ...BROWSING }));
+  });
+
+  it("picking a model ticks its category", async () => {
+    await mount();
+    await screen.findAllByText("EP Model Town");
+    await fillBasics("Considering");
+    await fireEvent.changeText(screen.getByPlaceholderText("Type a model number"), "ua55");
+    await fireEvent.press(await screen.findByText("UA55DU7700"));
+    expect(screen.getByLabelText("TV, selected")).toBeOnTheScreen();
+    await save();
+    await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "considering", CategoryIds: [7], ProductId: 1, BrandId: 2 }));
+  });
+
+  it("opened from Price & stock with a model: model, brand and category are filled, and leaving untouched does not ask", async () => {
+    const navigation = makeNavigation<"WalkInForm">();
+    await renderWithProviders(<WalkInFormScreen navigation={navigation} route={makeRoute("WalkInForm", { model: modelHit() })} />);
+    await screen.findAllByText("EP Model Town");
+    const calls = navigation.addListener.mock.calls.filter(([name]) => name === "beforeRemove");
+    const e = { preventDefault: jest.fn(), data: { action: { type: "GO_BACK" } } };
+    await act(async () => calls.at(-1)![1](e));
+    expect(e.preventDefault).not.toHaveBeenCalled();
+    await fillBasics("Considering");
+    expect(screen.getByLabelText("TV, selected")).toBeOnTheScreen();
+    expect(screen.getByText("UA55DU7700")).toBeOnTheScreen();
+    await save();
+    await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith({ ...BASE, Outcome: "considering", CategoryIds: [7], ProductId: 1, BrandId: 2 }));
+  });
+
+  it("regression: someone else's hidden open lead alone still shows the returning strip (as the web does)", async () => {
+    jest.mocked(fetchReturning).mockResolvedValue({ ...BACK, Visits: 0, LastVisitAt: null, LastOutcome: null, OpenLeadId: null, OpenLeadHidden: true });
+    await mount();
+    await screen.findAllByText("EP Model Town");
+    await fireEvent.changeText(screen.getByPlaceholderText("10-digit mobile number"), "9825012345");
+    expect(await screen.findByText("Returning customer · has an open lead with someone else")).toBeOnTheScreen();
+  });
+
+  it("a refused reply also toasts, and shows by the bottom Save", async () => {
+    jest.mocked(saveWalkIn).mockResolvedValue(envelope({ Id: 0, LeadId: null, CustomerId: null }, { success: false, message: "Name is required" }));
+    await mount();
+    await screen.findAllByText("EP Model Town");
+    await fillBasics("Considering");
+    await fireEvent.press(screen.getByTestId("walkin-save-bottom"));
+    expect(await screen.findAllByText("Name is required")).toHaveLength(2);
+  });
 });

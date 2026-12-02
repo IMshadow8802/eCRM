@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import type { StackNavigationProp } from "@react-navigation/stack";
-import { Bell, CalendarClock, Clock, DoorOpen, Hand, Headset, ListChecks, Lock, Plus, Search, Store, Target, Timer, Users } from "lucide-react-native";
+import { Bell, CalendarClock, Clock, DoorOpen, Hand, Headset, ListChecks, Lock, Plus, Search, Store, Target, Timer, UserPlus, Users } from "lucide-react-native";
 
 import { fetchMyCallList } from "../../api/callingQueries";
 import { fetchLookups, LOOKUP_KIND } from "../../api/configQueries";
@@ -12,7 +12,8 @@ import { fetchLeads } from "../../api/leadQueries";
 import { fetchNotifications } from "../../api/notificationQueries";
 import { apiErrorMessage } from "../../api/errors";
 import { fetchTickets } from "../../api/ticketQueries";
-import { fetchWalkInToday, saveFootfall } from "../../api/walkInQueries";
+import { fetchWalkInToday, saveFootfall, saveWalkIn } from "../../api/walkInQueries";
+import { newClientKey } from "../../utils/clientKey";
 import { overdueFollowUpsCountQuery, overdueTicketsCountQuery } from "../../navigation/badges";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import { useCreate } from "../../navigation/Shell";
@@ -255,6 +256,23 @@ export default function HomeScreen() {
     },
     onError: (err) => setDoorError(apiErrorMessage(err, "Could not save the door count.")),
   });
+  // 176: "+1 browser" — a browsing walk-in with no details at the home showroom, one tap, no form.
+  const browser = useMutation({
+    mutationFn: () => saveWalkIn({
+      BranchId: homeStore!.BranchId, Mobile: null, Name: null, Pincode: null, CategoryIds: [], ProductId: null, BrandId: null,
+      Budget: null, Outcome: "browsing", SoldProductId: null, BillAmount: null, BillNo: null, ServedBy: null, Note: null,
+      FollowUpAt: null, LeadId: null, ClientKey: newClientKey(),
+    }),
+    onSuccess: (r) => {
+      if (!r.success) {
+        toast.error(r.message || "Could not count the browser.");
+        return;
+      }
+      toast.success("Browser counted");
+      void queryClient.invalidateQueries({ queryKey: ["walkins"] });
+    },
+    onError: (err) => toast.error(apiErrorMessage(err, "Could not count the browser. Check your connection.")),
+  });
 
   // ------------------------------------------------------------ inbox (G27)
   const inbox = useQuery({ queryKey: ["notifications"], queryFn: () => fetchNotifications() });
@@ -347,17 +365,25 @@ export default function HomeScreen() {
         { label: "Revenue", value: rupees(shopTotals?.Revenue) ?? undefined },
       ]}
     >
-      {doorKeeper && homeStore ? (
-        <Button
-          variant="onBrand"
-          size="sm"
-          icon={DoorOpen}
-          title={doorCount != null ? `Door count ${doorCount} · Edit` : "Enter today's door count"}
-          onPress={() => {
-            setDoorError(null);
-            doorSheet.current?.present();
-          }}
-        />
+      {homeStore && (leadsAccess.add || doorKeeper) ? (
+        <View style={styles.buttons}>
+          {leadsAccess.add ? (
+            <Button variant="onBrand" size="sm" icon={UserPlus} title="+1 browser" loading={browser.isPending} disabled={browser.isPending}
+              onPress={() => browser.mutate()} accessibilityLabel="Count one browser with no details" />
+          ) : null}
+          {doorKeeper ? (
+            <Button
+              variant="onBrand"
+              size="sm"
+              icon={DoorOpen}
+              title={doorCount != null ? `Door count ${doorCount} · Edit` : "Enter today's door count"}
+              onPress={() => {
+                setDoorError(null);
+                doorSheet.current?.present();
+              }}
+            />
+          ) : null}
+        </View>
       ) : null}
     </HeroCard>
   ) : null;
@@ -729,4 +755,5 @@ const styles = StyleSheet.create({
   flex2: { flex: 2, minWidth: 0 },
   row: { flexDirection: "row" },
   top: { alignItems: "flex-start" },
+  buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
 });

@@ -880,6 +880,8 @@ export interface Branch {
   IsActive?: boolean;
   /** 162: a showroom is `store`; walk-ins are logged only at one. */
   Kind?: "office" | "store" | "godown";
+  /** 162/174: the office's PIN; the walk-in form's default PIN (176). */
+  Pincode?: string | null;
 }
 
 /** sp_FetchEscalationTargets — the chain of command above a user, nearest first. */
@@ -1073,8 +1075,9 @@ export interface WalkIn {
   BranchId: number;
   BranchName: string | null;
   VisitAt: string;
-  Mobile: string;
-  Name: string;
+  /** 176: null on a browsing walk-in logged with no details ("+1 browser"); Name may be null on any browsing one. */
+  Mobile: string | null;
+  Name: string | null;
   Pincode: string | null;
   ProductName: string | null;
   BrandName: string | null;

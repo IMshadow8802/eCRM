@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 
 import { lookupModel } from "../../api/productQueries";
 import { modelHit, serverError } from "../../test/fixtures";
-import { makeNavigation, makeRoute, renderWithProviders } from "../../test/renderWithProviders";
+import { makeNavigation, makeRoute, renderWithProviders, seedAuth } from "../../test/renderWithProviders";
 import ModelLookupScreen from "./ModelLookupScreen";
 
 jest.mock("../../api/productQueries");
@@ -26,7 +26,7 @@ it("shows price, MRP, incentive, stock here, the nearest stores and the stock da
   await type("ua55");
   expect(await screen.findByText("UA55DU7700")).toBeOnTheScreen();
   expect(lookupModel).toHaveBeenCalledWith("ua55");
-  for (const t of ["₹47,990", "₹64,900", "₹500", "3", "Samsung", "EP Ashok Vihar · 4 · 2.1 km", "Nearest with stock"]) expect(screen.getByText(t)).toBeOnTheScreen();
+  for (const t of ["₹47,990", "₹64,900", "3", "Samsung", "EP Ashok Vihar · 4 · 2.1 km", "Nearest with stock"]) expect(screen.getByText(t)).toBeOnTheScreen();
   expect(screen.getByText(/^Stock as of /)).toBeOnTheScreen();
 });
 
@@ -59,4 +59,40 @@ it("a failed lookup offers a retry", async () => {
   jest.mocked(lookupModel).mockResolvedValue([modelHit()]);
   await fireEvent.press(screen.getByText("Try again"));
   expect(await screen.findByText("UA55DU7700")).toBeOnTheScreen();
+});
+
+describe("176: on a screen the customer can see", () => {
+  it("the commission waits behind 'Show commission'", async () => {
+    jest.mocked(lookupModel).mockResolvedValue([modelHit()]);
+    await mount();
+    await type("ua55");
+    await screen.findByText("UA55DU7700");
+    expect(screen.queryByText(/₹500/)).toBeNull();
+    await fireEvent.press(screen.getByText("Show commission"));
+    expect(screen.getByText("Commission ₹500 per unit")).toBeOnTheScreen();
+  });
+
+  it("no commission, no button", async () => {
+    jest.mocked(lookupModel).mockResolvedValue([modelHit({ Incentive: 0 })]);
+    await mount();
+    await type("ua55");
+    await screen.findByText("UA55DU7700");
+    expect(screen.queryByText("Show commission")).toBeNull();
+  });
+
+  it("'Log walk-in with this model' opens the walk-in form with it; not offered without leads add", async () => {
+    seedAuth({ UserId: 1, access: { modules: { leads: { view: true, add: true, edit: false, delete: false, reach: "Own" } } } });
+    jest.mocked(lookupModel).mockResolvedValue([modelHit()]);
+    const navigation = makeNavigation<"ModelLookup">();
+    const view = await renderWithProviders(<ModelLookupScreen navigation={navigation} route={makeRoute("ModelLookup", undefined)} />);
+    await type("ua55");
+    await fireEvent.press(await screen.findByText("Log walk-in with this model"));
+    expect(navigation.navigate).toHaveBeenCalledWith("WalkInForm", { model: expect.objectContaining({ ProductId: 1 }) });
+    await view.unmount();
+    seedAuth({ UserId: 1, access: { modules: { leads: { view: true, add: false, edit: false, delete: false, reach: "Own" } } } });
+    await mount();
+    await type("ua55");
+    await screen.findByText("UA55DU7700");
+    expect(screen.queryByText("Log walk-in with this model")).toBeNull();
+  });
 });

@@ -42,7 +42,7 @@ export default function WalkInsTodayScreen({ navigation }: Props) {
               key={w.Id}
               noSeparator={i === 0}
               badge={o ? { tone: o.tone, icon: o.icon } : undefined}
-              title={w.Name}
+              title={w.Name ?? (w.Mobile ? "No name given" : "Browser (no details)")}
               right={w.BillAmount != null ? { amount: rupees(w.BillAmount) ?? "" } : at ? { text: clockTime(at) } : undefined}
               meta={[o?.label, w.SoldProductName ?? w.ProductName, w.BranchName, w.ServedBy !== userId ? w.ServedByName : null].filter(Boolean).join(" · ")}
             />

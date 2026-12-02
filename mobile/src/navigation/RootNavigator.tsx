@@ -41,6 +41,7 @@ import { Shell, type FocusedRoute, type ShellNavigator } from "./Shell";
 import type { ComplaintQueue } from "../features/support/ticketHelpers";
 import type { FollowUpView, LeadQueue } from "../features/sales/leadHelpers";
 import type { TaskListFilter } from "../features/tasks/MyWorkScreen";
+import type { ModelHit } from "../types/api";
 
 export type RootStackParamList = {
   Login: undefined;
@@ -87,7 +88,7 @@ export type RootStackParamList = {
   /** 149: the caller's calling list, from Home's tile and calling notifications. */
   Calling: { tab?: "callbacks" } | undefined;
   /** 164: log a walk-in (Create sheet, Home's walk-in card). */
-  WalkInForm: undefined;
+  WalkInForm: { model?: ModelHit } | undefined;   // 176: Price & stock's "Log walk-in with this model"
   /** My walk-ins today, from Home's walk-in card. */
   WalkIns: undefined;
   /** 163: price & stock by model number, from Home's tile. */

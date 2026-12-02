@@ -16,7 +16,7 @@ import useAuthStore from "../../stores/useAuthStore";
 import { metrics, spacing } from "../../theme";
 import type { ModelHit, WalkInOutcome } from "../../types/api";
 import {
-  Band, BandSheet, Checkbox, ChoiceList, Chip, Dialog, EMPTY_WHEN, EmptyState, FieldLabel, FieldRow, HeaderButton, IconButton,
+  Band, BandSheet, Button, Checkbox, ChoiceList, Chip, Dialog, EMPTY_WHEN, EmptyState, FieldLabel, FieldRow, HeaderButton, IconButton,
   InfoNote, Input, ListGroup, ListRow, MobileInput, Screen, Select, Text, WhenField, whenDue, useToast, type WhenValue,
 } from "../../ui";
 import { useAccess } from "../auth/useAccess";
@@ -30,12 +30,18 @@ type Props = StackScreenProps<RootStackParamList, "WalkInForm">;
 const lookup = (Kind: string) => ({ queryKey: ["lookups", Kind], queryFn: () => fetchLookups({ Kind }) });
 
 /**
+ * 176: "What happened" comes right after the number and only that outcome's
+ * fields follow, with Save at the bottom too. Browsing needs only the number
+ * (no name, no PIN; the one-tap "+1 browser" on Home covers no number). The
+ * PIN shows the showroom's own until typed over; a model ticks its category;
+ * Price & stock opens this form with `route.params.model` picked.
+ *
  * Log a walk-in (plan §3): the shop-floor screen. Every rule (store, mobile,
  * PIN, bill, follow-up day, who may be credited) is the server's; its sentence
  * is shown as it comes. Purchased against a returning customer's open lead
  * converts that lead first, then logs the walk-in on it (sql-contract §4.4).
  */
-export default function WalkInFormScreen({ navigation }: Props) {
+export default function WalkInFormScreen({ navigation, route }: Props) {
   const allowed = useAccess("leads").add;
   if (!allowed) {
     return (
@@ -44,10 +50,13 @@ export default function WalkInFormScreen({ navigation }: Props) {
       </Frame>
     );
   }
-  return <WalkInForm navigation={navigation} />;
+  return <WalkInForm navigation={navigation} initialModel={route.params?.model ?? null} />;
 }
 
-function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
+/** A model's category, ticked with it. */
+const withCategory = (cats: number[], m: ModelHit | null) => (m?.CategoryId && !cats.includes(m.CategoryId) ? [...cats, m.CategoryId] : cats);
+
+function WalkInForm({ navigation, initialModel }: { navigation: Props["navigation"]; initialModel: ModelHit | null }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const userId = useAuthStore((s) => s.UserId);
@@ -55,11 +64,16 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
 
   const [mobile, setMobile] = useState("");
   const [name, setName] = useState("");
-  const [pin, setPin] = useState("");
+  // null = not typed: the showroom's PIN shows (176).
+  const [pin, setPin] = useState<string | null>(null);
   const [storePick, setStorePick] = useState<number | null>(null);
   const [servedBy, setServedBy] = useState<number | null>(null);
-  const [cats, setCats] = useState<number[]>([]);
-  const [model, setModel] = useState<ModelHit | null>(null);
+  const [cats, setCats] = useState<number[]>(() => withCategory([], initialModel));
+  const [model, setModelOnly] = useState<ModelHit | null>(initialModel);
+  const setModel = (m: ModelHit | null) => {
+    setModelOnly(m);
+    setCats((c) => withCategory(c, m));
+  };
   const [brandPick, setBrandPick] = useState<number | null | undefined>(undefined);
   const [budget, setBudget] = useState("");
   const [outcome, setOutcome] = useState<WalkInOutcome | null>(null);
@@ -97,6 +111,9 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
   const staff = (users.data ?? []).filter((u) => Number(u.BranchId) === storeId);
   const others = staff.some((u) => u.Id !== userId);
   const brandId = brandPick !== undefined ? brandPick : (model?.BrandId ?? null);
+  const storePin = (stores.find((s) => s.Id === storeId)?.Pincode ?? "").trim();
+  const pinShown = pin ?? storePin;
+  const browsing = outcome === "browsing";
 
   const returning = useQuery({
     queryKey: ["walkins", "returning", mobile, storeId],
@@ -110,7 +127,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
     setSeenBack(back);
     const known = back ? (back.CustomerName ?? (back.OpenLeadHidden ? null : back.OpenLeadName) ?? back.LastName) : null;
     if (known && !name.trim()) setName(known);
-    if (back?.LastPincode && !pin.trim()) setPin(back.LastPincode);
+    if (back?.LastPincode && !pin?.trim()) setPin(back.LastPincode);
   }
   const openLead = back?.OpenLeadId && !back.OpenLeadHidden ? back : null;
   const leadId = openLead && useLead && outcome && outcome !== "browsing" ? openLead.OpenLeadId : null;
@@ -126,9 +143,10 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
       const purchased = outcome === "purchased";
       return saveWalkIn({
         BranchId: storeId,
-        Mobile: mobile,
-        Name: name.trim(),
-        Pincode: pin.trim(),
+        Mobile: mobile || null,
+        Name: name.trim() || null,
+        // Browsing sends only a PIN someone typed (or the returning one), never the showroom's.
+        Pincode: (browsing ? pin?.trim() : pinShown.trim()) || null,
         CategoryIds: cats,
         ProductId: model?.ProductId ?? null,
         BrandId: brandId,
@@ -148,6 +166,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
     onSuccess: (response) => {
       if (!response.success) {
         setError(response.message || "Could not save this walk-in.");
+        toast.error(response.message || "Could not save this walk-in.");
         return;
       }
       void queryClient.invalidateQueries({ queryKey: ["walkins"] });
@@ -168,7 +187,9 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
   });
 
   // Leaving with anything entered (X, hardware or gesture back) asks first; a save leaves freely.
-  const dirty = !!(mobile || name.trim() || pin.trim() || storePick != null || servedBy != null || cats.length || model || brandPick !== undefined
+  // The model Price & stock handed over (and its category) is not "entered".
+  const dirty = !!(mobile || name.trim() || pin?.trim() || storePick != null || servedBy != null
+    || cats.join() !== withCategory([], initialModel).join() || model !== initialModel || brandPick !== undefined
     || budget || outcome || bill || billNo || sold || when.chip || when.time || note.trim() || waOptIn);
   const [leaving, setLeaving] = useState<{ type: string } | null>(null);
   useEffect(
@@ -199,6 +220,11 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
   };
 
   const submit = () => {
+    // The form always needs the number (an anonymous browser is Home's "+1 browser"); the server checks the rest.
+    if (!mobile) {
+      setError("Enter a 10-digit mobile number");
+      return;
+    }
     setError(null);
     save.mutate();
   };
@@ -209,8 +235,6 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
 
   return (
     <Frame onClose={navigation.goBack} onSave={submit} saving={save.isPending}>
-      {error ? <Text variant="label" color="dangerText" accessibilityRole="alert" style={styles.field}>{error}</Text> : null}
-
       <Field>
         <MobileInput label="Mobile" required value={mobile} onChangeText={setMobile} placeholder="10-digit mobile number" />
         <View style={styles.leadRow}>
@@ -218,7 +242,7 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
           <Text variant="meta" style={styles.flex} onPress={() => setWaOptIn((v) => !v)}>OK to message on WhatsApp</Text>
         </View>
       </Field>
-      {back && back.Visits + (back.OpenLeadId ? 1 : 0) + (back.CustomerId ? 1 : 0) + (back.PhoneMark ? 1 : 0) > 0 ? (
+      {back && back.Visits + (back.OpenLeadId || back.OpenLeadHidden ? 1 : 0) + (back.CustomerId ? 1 : 0) + (back.PhoneMark ? 1 : 0) > 0 ? (
         <View style={styles.field} testID="returning-strip">
           <InfoNote icon={Repeat}>
             {[
@@ -240,19 +264,21 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
           ) : null}
         </View>
       ) : null}
-      <Pair
-        left={<Input label="Name" required value={name} onChangeText={setName} placeholder="Customer's name" />}
-        right={<Input label="PIN code" required value={pin} onChangeText={setPin} placeholder="6 digits" keyboardType="number-pad" tabular />}
-      />
       <Field>
-        <Select label="Showroom" required value={storeId} options={storeOptions} onChange={(v) => setStorePick(v as number)} placeholder="Pick a showroom" sheetTitle="Which showroom?" />
+        <FieldLabel label="What happened" required />
+        <ChoiceList
+          value={outcome}
+          onChange={setOutcome}
+          choices={OUTCOMES.map((o) => ({ value: o.value, label: o.label, note: o.note, badge: { tone: o.tone, icon: o.icon } }))}
+        />
       </Field>
-      {others ? (
-        <Field>
-          <Select label="Served by" value={servedBy ?? userId} options={staffOptions} onChange={(v) => setServedBy(v as number)} placeholder="You" sheetTitle="Who served them?" />
-        </Field>
+      {outcome && !browsing ? (
+        <Pair
+          left={<Input label="Name" required value={name} onChangeText={setName} placeholder="Customer's name" />}
+          right={<Input label="PIN code" required value={pinShown} onChangeText={setPin} placeholder="6 digits" keyboardType="number-pad" tabular />}
+        />
       ) : null}
-      {categories.data?.length ? (
+      {outcome && categories.data?.length ? (
         <Field>
           <FieldLabel label="Looking for" />
           <View style={styles.chips}>
@@ -265,21 +291,17 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
           </View>
         </Field>
       ) : null}
-      <Field>
-        <ModelField label="Model" picked={model} onPick={setModel} placeholder="Type a model number" />
-      </Field>
-      <Pair
-        left={<Select label="Brand" value={brandId} options={asOptions(brands.data ?? [])} onChange={(v) => setBrandPick(v as number)} placeholder="Any" sheetTitle="Preferred brand" />}
-        right={<Input label="Budget" prefix="₹" tabular value={budget} onChangeText={setBudget} placeholder="Their budget" keyboardType="number-pad" />}
-      />
-      <Field>
-        <FieldLabel label="What happened" required />
-        <ChoiceList
-          value={outcome}
-          onChange={setOutcome}
-          choices={OUTCOMES.map((o) => ({ value: o.value, label: o.label, note: o.note, badge: { tone: o.tone, icon: o.icon } }))}
+      {outcome && !browsing ? (
+        <Field>
+          <ModelField label="Model" picked={model} onPick={setModel} placeholder="Type a model number" />
+        </Field>
+      ) : null}
+      {outcome === "considering" || outcome === "followup" ? (
+        <Pair
+          left={<Select label="Brand" value={brandId} options={asOptions(brands.data ?? [])} onChange={(v) => setBrandPick(v as number)} placeholder="Any" sheetTitle="Preferred brand" />}
+          right={<Input label="Budget" prefix="₹" tabular value={budget} onChangeText={setBudget} placeholder="Their budget" keyboardType="number-pad" />}
         />
-      </Field>
+      ) : null}
       {outcome === "purchased" ? (
         <>
           <Pair
@@ -297,8 +319,21 @@ function WalkInForm({ navigation }: { navigation: Props["navigation"] }) {
         </Field>
       ) : null}
       <Field>
-        <Input label="Note" value={note} onChangeText={setNote} placeholder="Anything worth knowing" multiline numberOfLines={3} />
+        <Select label="Showroom" required value={storeId} options={storeOptions} onChange={(v) => setStorePick(v as number)} placeholder="Pick a showroom" sheetTitle="Which showroom?" />
       </Field>
+      {others ? (
+        <Field>
+          <Select label="Served by" value={servedBy ?? userId} options={staffOptions} onChange={(v) => setServedBy(v as number)} placeholder="You" sheetTitle="Who served them?" />
+        </Field>
+      ) : null}
+      {outcome ? (
+        <Field>
+          <Input label="Note" value={note} onChangeText={setNote} placeholder="Anything worth knowing" multiline numberOfLines={3} />
+        </Field>
+      ) : null}
+      {/* The error sits by the bottom Save, where the thumb is (it once showed only at the top, scrolled away). */}
+      {error ? <Text variant="label" color="dangerText" accessibilityRole="alert" style={styles.field}>{error}</Text> : null}
+      <Button title={save.isPending ? "Saving…" : "Save walk-in"} onPress={submit} loading={save.isPending} disabled={save.isPending} fullWidth testID="walkin-save-bottom" />
       <Dialog
         visible={leaving != null}
         title="Discard this walk-in?"

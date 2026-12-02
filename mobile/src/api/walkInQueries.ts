@@ -16,9 +16,10 @@ const WALKIN_ENDPOINTS = {
 
 export interface SaveWalkInParams {
   BranchId: number | null;
-  Mobile: string;
-  Name: string;
-  Pincode: string;
+  /** 176: null only on browsing (the "+1 browser"); name and PIN may be null on browsing. */
+  Mobile: string | null;
+  Name: string | null;
+  Pincode: string | null;
   CategoryIds: number[];
   ProductId: number | null;
   BrandId: number | null;
