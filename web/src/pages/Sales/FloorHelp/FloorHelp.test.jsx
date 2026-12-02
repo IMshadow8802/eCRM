@@ -103,6 +103,39 @@ describe("Floor help board", () => {
   });
 });
 
+describe("FloorActions", () => {
+  beforeEach(() => as());
+
+  it("my own ask: only Resolve (withdraw), no acknowledge; someone else's I cannot act on: nothing", async () => {
+    mockFloor({ alerts: [alertRow({ Id: 21, Mine: true, CanAct: false, WaitingOnMe: false, RaisedByName: "Myself" }),
+      alertRow({ Id: 22, Mine: false, CanAct: false, WaitingOnMe: false, RaisedByName: "Stranger" })] });
+    renderWithProviders(<FloorHelp />);
+    const mine = (await screen.findByText("Myself")).closest("tr");
+    expect(within(mine).queryByTestId("ack-alert-21")).toBeNull();
+    expect(within(mine).getByTestId("resolve-alert-21")).toBeInTheDocument();
+    const other = screen.getByText("Stranger").closest("tr");
+    expect(within(other).queryByTestId("resolve-alert-22")).toBeNull();
+  });
+
+  it("a refused acknowledge shows the server's sentence", async () => {
+    mockFloor({ fail: { ack: "Someone is already on it" } });
+    const user = userEvent.setup();
+    renderWithProviders(<FloorHelp />);
+    await user.click(await screen.findByTestId("ack-alert-11"));
+    expect(await screen.findByText("Someone is already on it")).toBeInTheDocument();
+  });
+
+  it("a refused resolve keeps the note open", async () => {
+    mockFloor({ fail: { resolve: "This alert is already resolved" } });
+    const user = userEvent.setup();
+    renderWithProviders(<FloorHelp />);
+    await user.click(await screen.findByTestId("resolve-alert-11"));
+    await user.click(await screen.findByTestId("remarks-submit"));
+    expect(await screen.findByText("This alert is already resolved")).toBeInTheDocument();
+    expect(screen.getByTestId("remarks-modal")).toBeInTheDocument();
+  });
+});
+
 describe("FloorAlertBanner", () => {
   beforeEach(() => as());
 
