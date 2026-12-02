@@ -1,4 +1,4 @@
-import { DeviceEventEmitter, StyleSheet } from "react-native";
+import { BackHandler, DeviceEventEmitter, StyleSheet } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -68,7 +68,21 @@ jest.mock("../features/home/HomeScreen", () => {
   };
   return { __esModule: true, default: Home };
 });
-jest.mock("../features/home/MoreScreen", () => mockStub("More screen"));
+// More opens Tasks and Complaints the way the real screen does (a tab not in the bar).
+jest.mock("../features/home/MoreScreen", () => {
+  const { createElement } = require("react");
+  const { Pressable, Text, View } = require("react-native");
+  const { useNavigation } = require("@react-navigation/native");
+  const More = () => {
+    const nav = useNavigation();
+    return createElement(View, null,
+      createElement(Text, null, "More screen"),
+      ...["Tasks", "Complaints"].map((tab) =>
+        createElement(Pressable, { key: tab, onPress: () => nav.navigate("Tabs", { screen: tab }) },
+          createElement(Text, null, `more ${tab}`))));
+  };
+  return { __esModule: true, default: More };
+});
 jest.mock("../features/tasks/MyWorkScreen", () => mockStub("My Work screen"));
 jest.mock("../features/notifications/NotificationsScreen", () => mockStub("Inbox screen"));
 jest.mock("../features/profile/MeScreen", () => mockStub("Profile screen"));
@@ -328,6 +342,32 @@ describe("the shop floor (walkthrough F17): Walk-ins and Follow-ups are tabs", (
     expect(await screen.findByText("Complaints screen overdue")).toBeOnTheScreen();
     expect(screen.getByRole("tab", { name: "More" })).toBeSelected();
   });
+
+  it.each([["Complaints", "Complaints screen"], ["Tasks", "My Work screen"]])(
+    "Android Back from %s opened from More returns to More, not Today (final pass)",
+    async (tab, label) => {
+      const add = jest.spyOn(BackHandler, "addEventListener");
+      const pressBack = () =>
+        act(async () => {
+          add.mock.calls
+            .filter(([event]) => event === "hardwareBackPress")
+            .map(([, handler]) => handler)
+            .reverse()
+            .some((handler) => (handler as () => boolean | null | undefined)() === true);
+        });
+      atShowroom();
+      signInWith("tasks", "complaints", "leads");
+      await mountApp();
+      await waitFor(() => expect(tabLabels()).toContain("Walk-ins"));
+      await fireEvent.press(screen.getByRole("tab", { name: "More" }));
+      await fireEvent.press(await screen.findByText(`more ${tab}`));
+      expect(await screen.findByText(label)).toBeOnTheScreen();
+      await pressBack();
+      expect(await screen.findByText("More screen")).toBeOnTheScreen();
+      expect(screen.getByRole("tab", { name: "More" })).toBeSelected();
+      add.mockRestore();
+    },
+  );
 
   it("a company with no showrooms in reach keeps today's bar", async () => {
     signInWith("tasks", "complaints", "leads");

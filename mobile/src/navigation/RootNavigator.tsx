@@ -127,6 +127,9 @@ function Tabs() {
   const has = (name: TabName) => tabs.includes(name);
   return (
     <Tab.Navigator
+      // Android Back retraces the tabs visited: Complaints or Tasks opened from More (not in the
+      // shop floor's bar) goes back to More, not to Today (final pass).
+      backBehavior="history"
       // The Shell owns the bar (and the rail), outside the stack, so pushed
       // screens keep it.
       tabBar={() => null}
