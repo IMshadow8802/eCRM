@@ -26,6 +26,7 @@ vi.mock("notistack", async () => {
 });
 
 import Offices from "./Offices";
+import useAuthStore from "../../stores/useAuthStore";
 
 const savedBody = () => postMock.mock.calls.find((c) => c[0] === "/api/branches/saveBranch")?.[1];
 
@@ -34,6 +35,7 @@ beforeEach(() => {
   postMock.mockResolvedValue({ data: { success: true, data: { id: 9 } } });
   refetch.mockReset();
   enqueueSnackbar.mockReset();
+  useAuthStore.setState({ menuRights: [] });
   branches = [
     { Id: 4, BranchName: "West HO", ParentId: null, IsActive: true, Address: "", PeopleCount: 0 },
     { Id: 3, BranchName: "Noida", ParentId: 1, IsActive: false, Address: "", PeopleCount: 1 },
@@ -221,6 +223,54 @@ describe("Offices", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Latitude must be -90 to 90 and longitude -180 to 180")).toBeInTheDocument();
     expect(savedBody()).toBeUndefined();
+  });
+
+  it("175: Ownership shows only where the Stores page is on the menu; sent only when changed", async () => {
+    branches.push({ Id: 11, BranchName: "Rohini", ParentId: 2, IsActive: true, PeopleCount: 3, Kind: "store", Ownership: "company" });
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(<Offices />);
+    await user.click(screen.getByLabelText("Edit Rohini"));
+    expect(screen.queryByLabelText(/^Ownership/)).toBeNull();
+    unmount();
+
+    useAuthStore.setState({ menuRights: [{ route: "/stores", permissions: { canView: true } }] });
+    renderWithProviders(<Offices />);
+    await user.click(screen.getByLabelText("Edit Rohini"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedBody()).toBeDefined());
+    expect(savedBody()).not.toHaveProperty("Ownership");
+    postMock.mockClear();
+    await user.click(screen.getByLabelText("Edit Rohini"));
+    await user.click(screen.getByLabelText(/^Ownership/));
+    await user.click(await screen.findByRole("option", { name: "Franchise" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedBody()).toMatchObject({ Id: 11, Ownership: "franchise" }));
+  });
+
+  it("175: a new franchise office sends Ownership; a franchise one loads as Franchise", async () => {
+    useAuthStore.setState({ menuRights: [{ route: "/stores", permissions: { canView: true } }] });
+    branches.push({ Id: 12, BranchName: "Karnal", ParentId: 2, IsActive: true, PeopleCount: 1, Kind: "store", Ownership: "franchise" });
+    const user = userEvent.setup();
+    renderWithProviders(<Offices />);
+    await user.click(screen.getByLabelText("Edit Karnal"));
+    expect(screen.getByLabelText(/^Ownership/)).toHaveValue("Franchise");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "New office" }));
+    await user.type(screen.getByLabelText(/^Name/), "Panipat");
+    await user.click(screen.getByLabelText(/^Ownership/));
+    await user.click(await screen.findByRole("option", { name: "Franchise" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedBody()).toMatchObject({ Id: 0, BranchName: "Panipat", Ownership: "franchise" }));
+  });
+
+  it("175: /offices?edit=<id> opens that office's form; an unknown id opens nothing", async () => {
+    branches.push({ Id: 11, BranchName: "Rohini", ParentId: 2, IsActive: true, PeopleCount: 3, Kind: "store" });
+    const { unmount } = renderWithProviders(<Offices />, { route: "/offices?edit=11" });
+    expect(await screen.findByText("Edit office")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Rohini");
+    unmount();
+    renderWithProviders(<Offices />, { route: "/offices?edit=999" });
+    expect(screen.queryByText("Edit office")).toBeNull();
   });
 
   it("cancel closes the modal without saving", async () => {

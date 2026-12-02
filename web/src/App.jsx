@@ -54,6 +54,7 @@ const WalkIns = lazy(() => import("./pages/Sales/WalkIns/WalkIns"));
 const FloorHelp = lazy(() => import("./pages/Sales/FloorHelp/FloorHelp")); // 171
 const FootfallReport = lazy(() => import("./pages/Reports/sales/FootfallReport"));
 const FootfallRows = lazy(() => import("./pages/Reports/sales/FootfallRows"));
+const Stores = lazy(() => import("./pages/Stores/Stores.jsx"));   // 175 (extension: storeUtils.js once shared the name on a case-blind disk)
 const MyCommissions = lazy(() => import("./pages/Sales/Partners/MyCommissions"));   // 168
 const DailySummary = lazy(() => import("./pages/Reports/DailySummary"));
 // Team reports + the rebuilt sales reports.
@@ -132,6 +133,7 @@ export const routesConfig = [
   { path: "/sales/floor-help", element: <ProtectedRoute element={<FloorHelp />} /> },
   { path: "/reports/sales/footfall", element: <ProtectedRoute element={<FootfallReport />} /> },
   { path: "/reports/sales/footfall/rows", element: <ProtectedRoute element={<FootfallRows />} /> },
+  { path: "/stores", element: <ProtectedRoute element={<Stores />} /> },
   { path: "/reports/sales/daily-summary", element: <ProtectedRoute element={<DailySummary />} /> },
   // Sales reports rebuild. The old spec-4a pages are gone with no redirect (decision 32).
   { path: "/reports/sales/team", element: <ProtectedRoute element={<SalesReport report="team" />} /> },

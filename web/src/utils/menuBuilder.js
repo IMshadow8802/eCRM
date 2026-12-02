@@ -33,6 +33,7 @@ import {
   PersonSearchOutlined,
   PeopleOutlined,
   RequestQuoteOutlined,
+  StorefrontOutlined,
 } from "@mui/icons-material";
 
 /**
@@ -45,6 +46,7 @@ export function getMenuIcon(menuTitle) {
   const title = String(menuTitle || "").toLowerCase();
   if (title.includes("dashboard")) return DashboardOutlined;
   if (title.includes("my work")) return AssignmentIndOutlined;
+  if (title.includes("store")) return StorefrontOutlined; // 175
   if (title.includes("task")) return TaskAltOutlined;
   if (title.includes("project")) return FolderOpenOutlined;
   if (title.includes("team")) return GroupsOutlined;

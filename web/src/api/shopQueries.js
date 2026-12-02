@@ -8,6 +8,14 @@ export const PRODUCT_ENDPOINTS = names("/api/products", ["lookup", "startImport"
 export const WALKIN_ENDPOINTS = names("/api/walkins", ["save", "fetch", "returning", "saveFootfall", "today"]);
 export const SHOP_REPORT_ENDPOINTS = names("/api/reports", ["footfall", "footfallRows", "dailySummary"]);
 export const ROUTING_ENDPOINTS = names("/api/routing", ["nearest"]);   // 169
+export const STORE_ENDPOINTS = names("/api/stores", ["fetch", "detail"]);  // 175
+
+// 175: tblBranch.Ownership — who runs the office. A tag; access never reads it.
+export const OWNERSHIP = [
+  { value: "company", label: "Company-owned" },
+  { value: "franchise", label: "Franchise" },
+];
+export const ownershipLabel = (v) => (OWNERSHIP.find((o) => o.value === v) ?? OWNERSHIP[0]).label;
 
 // tblBranch.Kind. Access never reads it; it tells a showroom from a region node and a godown.
 export const OFFICE_KINDS = [

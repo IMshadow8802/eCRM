@@ -10,7 +10,11 @@
 // footfall count showrooms; StockCode is this office's column in the stock sheet.
 // The server refuses loops, duplicate names and deactivating an office with
 // people in it; that message is shown in the modal as-is.
-import React, { useState } from "react";
+// 175: Ownership (company-owned / franchise), shown where the Stores page is on
+// the menu and sent only when changed; ?edit=<id> opens that office's form (the
+// Stores page's "Edit store").
+import React, { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -29,7 +33,9 @@ import {
 } from "../../components/ui";
 import { SALES_ENDPOINTS } from "../../api/salesQueries";
 import { saveBranch } from "../../api/masterQueries";
-import { OFFICE_KINDS, PIN_RE } from "../../api/shopQueries";
+import { OFFICE_KINDS, OWNERSHIP, PIN_RE } from "../../api/shopQueries";
+import useAuthStore from "../../stores/useAuthStore";
+import { canAccessPath } from "../../utils/routeAccess";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { toTree, descendantsOf } from "../../utils/officeTree";
 import { rem } from "../../utils/rem";
@@ -69,6 +75,8 @@ const Offices = () => {
   });
   const rows = branchesQuery.data?.branches ?? [];
   const tree = toTree(rows);
+  const showOwnership = canAccessPath(useAuthStore((s) => s.menuRights), "/stores");
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const open = (next) => {
     setForm(next);
@@ -78,7 +86,7 @@ const Offices = () => {
     setServerError("");
   };
   const openAdd = (parentId = null) =>
-    open({ Id: 0, BranchName: "", ParentId: parentId, Address: "", IsActive: true, Kind: "office", Pincode: "", StockCode: "", Latitude: "", Longitude: "", geo0: "," });
+    open({ Id: 0, BranchName: "", ParentId: parentId, Address: "", IsActive: true, Kind: "office", Pincode: "", StockCode: "", Latitude: "", Longitude: "", geo0: ",", Ownership: "company", own0: "company" });
   const openEdit = (r) =>
     open({
       Id: r.Id,
@@ -92,7 +100,18 @@ const Offices = () => {
       Latitude: r.Latitude == null ? "" : String(Number(r.Latitude)),
       Longitude: r.Longitude == null ? "" : String(Number(r.Longitude)),
       geo0: `${r.Latitude == null ? "" : Number(r.Latitude)},${r.Longitude == null ? "" : Number(r.Longitude)}`,
+      Ownership: r.Ownership || "company",
+      own0: r.Ownership || "company",
     });
+
+  // 175: /offices?edit=<id> opens that office's form once the list is in.
+  const editId = searchParams.get("edit");
+  useEffect(() => {
+    if (!editId || !rows.length) return;
+    const r = rows.find((b) => String(b.Id) === editId);
+    if (r) openEdit(r);
+    setSearchParams({}, { replace: true });
+  }, [editId, rows.length]);
 
   // An office cannot move under itself or anything below it. Inactive offices
   // are not offered as a new parent, but the current parent always shows.
@@ -139,6 +158,8 @@ const Offices = () => {
           Latitude: form.Latitude.trim(),
           Longitude: form.Longitude.trim(),
         }),
+        // 175: sent only when changed (absent leaves it).
+        ...(form.Ownership !== form.own0 && { Ownership: form.Ownership }),
       });
       if (res.data?.success) {
         enqueueSnackbar(`Office ${form.Id ? "updated" : "added"}`, { variant: "success" });
@@ -274,6 +295,16 @@ const Offices = () => {
                 hint="Walk-ins and footfall are logged at showrooms. A godown only holds stock."
                 data-testid="office-kind"
               />
+              {showOwnership && (
+                <Combobox
+                  label="Ownership"
+                  value={OWNERSHIP.find((o) => o.value === form.Ownership) ?? OWNERSHIP[0]}
+                  onChange={(opt) => set("Ownership")(opt?.value || "company")}
+                  options={OWNERSHIP}
+                  disableClearable
+                  data-testid="office-ownership"
+                />
+              )}
               <TextInput
                 label="Address"
                 value={form.Address}
