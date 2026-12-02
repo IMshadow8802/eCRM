@@ -1,7 +1,7 @@
 // Staff commission (168) and PIN routing (169) on EPCRM. Sales are this run's own
 // ("T45 <stamp>", random mobile and bill); seeded rows are never edited.
 import { randomUUID } from "node:crypto";
-import { test, expect, USERS, ROHINI, api, mobile, pick, stamp } from "./epcrm.js";
+import { test, expect, USERS, ROHINI, api, mobile, mouseClick, pick, stamp } from "./epcrm.js";
 
 const MODEL = { id: 9, incentive: 200 }; // UA43F5600FUXXL, Incentive ₹200
 const inr = (n) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2 }).format(n);
@@ -91,4 +91,29 @@ test("F5. The PIN suggests the nearest showroom on the customer form (Use sets t
   await sales.getByTestId("lead-send-to-undo").click();
   await expect(sales.getByTestId("lead-send-to")).toHaveCount(0);
   await expect(sales.getByTestId("lead-pin-hint-use")).toHaveText("Send to EP Rohini");
+});
+
+test("F5b. Send to <store> with an owner from another office leaves the lead unassigned at that store; Assign to lists only its people (open-items fix)", async ({ as }) => {
+  const page = await as(USERS.super);
+  await page.goto("sales/leads");
+  await page.getByTestId("new-lead-btn").click();
+  const m = mobile();
+  await page.getByTestId("lead-name").fill(`OF ${stamp()} Send`);
+  await page.getByTestId("lead-mobile").fill(m);
+  await pick(page, "lead-owner", /^Super/, "Super");
+  await page.getByTestId("lead-pincode").fill("110085");
+  await page.getByTestId("lead-pin-hint-use").click();
+  await expect(page.getByTestId("lead-send-to")).toContainText("Goes to EP Rohini · unassigned there");
+  await expect(page.getByTestId("lead-owner-input")).toHaveValue("");
+  await mouseClick(page, page.getByTestId("lead-owner-input"));
+  const offices = await page.locator('[data-testid^="assignee-option-"]').allInnerTexts();
+  expect(offices.length).toBeGreaterThan(0);
+  for (const o of offices) expect(o).toContain("EP Rohini");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("lead-create-submit").click();
+  const find = async () => (await api(USERS.super, "/api/leads/fetchLeads", { SearchTerm: m, PageSize: 5 })).body.data.leads.find((l) => l.MobileNo === m);
+  await expect.poll(find, { timeout: 10000 }).toBeTruthy();
+  const lead = await find();
+  expect(Number(lead.BranchId)).toBe(ROHINI);
+  expect(lead.OwnerId ?? null).toBeNull();
 });
