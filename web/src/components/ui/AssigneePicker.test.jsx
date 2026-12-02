@@ -86,6 +86,15 @@ describe("AssigneePicker", () => {
     expect(screen.queryByText("Zara Other")).toBeNull();
   });
 
+  it("branchId keeps only that office's people (a lead sent to a showroom)", async () => {
+    useAssignableUsers.mockReturnValue({ users: USERS.map((u) => ({ ...u, BranchId: u.Id === 3 ? 25 : 1 })), isLoading: false });
+    wrap({ branchId: 25 });
+    await open();
+    expect(screen.getByText("Zara Other")).toBeInTheDocument();
+    expect(screen.queryByText("Nitin Manager")).toBeNull();
+    expect(screen.queryByText("Vivek Office")).toBeNull();
+  });
+
   it("says nothing found when typing matches nobody", async () => {
     wrap();
     const user = await open();

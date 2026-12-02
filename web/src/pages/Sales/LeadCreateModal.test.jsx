@@ -201,6 +201,65 @@ describe("LeadCreateModal", () => {
       expect(captured).not.toHaveProperty("BranchId");
     }, 20000);
 
+    it("Send to clears an owner from another office (it landed at the owner's office), Assign to then lists that showroom's people, Undo restores", async () => {
+      server.use(http.post("*/api/users/fetchAssignableUsers", async () =>
+        json({ users: [...USERS, { Id: 7, FullName: "Rohini Ravi", BranchId: 25, BranchName: "EP Rohini" }] })));
+      let captured;
+      mockSave((b) => { captured = b; });
+      renderWithProviders(<LeadCreateModal open onClose={vi.fn()} />, { router: false });
+      const user = userEvent.setup();
+      await user.type(screen.getByTestId("lead-name"), "Caller");
+      await user.type(screen.getByTestId("lead-mobile"), "9820012345");
+      await pick(user, "lead-owner", /^Bob/);
+      await user.type(screen.getByTestId("lead-pincode"), "110085");
+      fireEvent.click(await screen.findByTestId("lead-pin-hint-use"));
+      expect(await screen.findByTestId("lead-send-to")).toHaveTextContent("Goes to EP Rohini · unassigned there");
+      expect(screen.getByTestId("lead-owner-input")).toHaveValue("");
+      await user.click(screen.getByTestId("lead-owner-input"));
+      expect(await screen.findByRole("option", { name: /^Rohini Ravi/ })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: /^Bob/ })).toBeNull();
+      await user.keyboard("{Escape}");
+      fireEvent.click(screen.getByTestId("lead-send-to-undo"));
+      expect(screen.getByTestId("lead-owner-input")).toHaveValue("Bob");
+      fireEvent.click(await screen.findByTestId("lead-pin-hint-use"));
+      await user.click(screen.getByTestId("lead-create-submit"));
+      await waitFor(() => expect(captured).toBeTruthy());
+      expect(captured).toMatchObject({ BranchId: 25, OwnerId: null });
+    }, 20000);
+
+    it("Send to keeps an owner who works at that showroom", async () => {
+      server.use(http.post("*/api/users/fetchAssignableUsers", async () =>
+        json({ users: [...USERS, { Id: 7, FullName: "Rohini Ravi", BranchId: 25, BranchName: "EP Rohini" }] })));
+      let captured;
+      mockSave((b) => { captured = b; });
+      renderWithProviders(<LeadCreateModal open onClose={vi.fn()} />, { router: false });
+      const user = userEvent.setup();
+      await user.type(screen.getByTestId("lead-name"), "Caller");
+      await user.type(screen.getByTestId("lead-mobile"), "9820012345");
+      await pick(user, "lead-owner", /^Rohini Ravi/);
+      await user.type(screen.getByTestId("lead-pincode"), "110085");
+      fireEvent.click(await screen.findByTestId("lead-pin-hint-use"));
+      expect(await screen.findByTestId("lead-send-to")).toHaveTextContent("Goes to EP Rohini");
+      await user.click(screen.getByTestId("lead-create-submit"));
+      await waitFor(() => expect(captured).toBeTruthy());
+      expect(captured).toMatchObject({ BranchId: 25, OwnerId: 7 });
+    }, 20000);
+
+    it("a follow-up day with no time gets the floor's time, not midnight (final pass: stored at 00:00)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 11, 2, 14, 10));
+      let captured;
+      mockSave((b) => { captured = b; });
+      renderWithProviders(<LeadCreateModal open onClose={vi.fn()} />, { router: false });
+      const user = userEvent.setup();
+      await user.type(screen.getByTestId("lead-name"), "Caller");
+      await user.type(screen.getByTestId("lead-mobile"), "9820012345");
+      fireEvent.change(screen.getByTestId("lead-followup-date"), { target: { value: "2026-12-05" } });
+      await user.click(screen.getByTestId("lead-create-submit"));
+      await waitFor(() => expect(captured).toBeTruthy());
+      expect(captured.FirstFollowupAt).toBe("2026-12-05T14:30");
+    }, 20000);
+
     it("names a known lead and customer for the typed number, exact matches only", async () => {
       server.use(
         http.post("*/api/leads/fetchLeads", async () => json({ leads: [

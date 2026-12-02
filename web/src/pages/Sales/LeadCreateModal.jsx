@@ -32,11 +32,12 @@ import { SALES_ENDPOINTS } from "../../api/salesQueries";
 import { apiClient } from "../../utils/axiosConfig";
 import { PARTNER_ENDPOINTS } from "../../api/partnerQueries";
 import DueInputs from "./DueInputs";
-import { dueAt, isPastDue } from "./followUpDue";
+import { dueAt, floorDue, isPastDue } from "./followUpDue";
 import { useAccess } from "../../hooks/useAccess";
 import useAuthStore from "../../stores/useAuthStore";
 import PinHint from "../../components/PinHint";
 import { mobileSchema } from "../../utils/mobile";
+import { useAssignableUsers } from "../../hooks/useAssignableUsers";
 
 // Only the columns sp_SaveLead accepts. CompId/BranchId/UserId are injected
 // server-side by leadController.save — never sent from here.
@@ -180,6 +181,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
     control,
     handleSubmit,
     setValue,
+    getValues,
     reset,
     watch,
     formState: { errors },
@@ -198,6 +200,21 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
   const [model, setModel] = useState(null);
   const [logCall, setLogCall] = useState(true);
   const [sendTo, setSendTo] = useState(null);
+  // Same roster query as the Assign to picker (cached once). sp_SaveLead re-homes a lead to its
+  // owner's office, so an owner from elsewhere would pull a sent lead back there: Send to clears
+  // that owner (Undo puts them back) and Assign to lists only that showroom's people.
+  const { users: roster } = useAssignableUsers({ module: "leads", enabled: Boolean(open) && quick });
+  const send = (st) => {
+    const ownerId = getValues("OwnerId");
+    const owner = roster.find((u) => u.Id === ownerId);
+    const away = owner && Number(owner.BranchId) !== Number(st.BranchId);
+    setSendTo({ ...st, prevOwner: away ? ownerId : sendTo?.prevOwner });
+    if (away) setValue("OwnerId", null);
+  };
+  const unsend = () => {
+    if (sendTo?.prevOwner != null && !getValues("OwnerId")) setValue("OwnerId", sendTo.prevOwner);
+    setSendTo(null);
+  };
   const typedMobile = watch("MobileNo") ?? "";
 
   // Custom-field values keyed by FieldId — mirrors LeadDetail's local draft.
@@ -375,7 +392,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
           : {
               StatusId: values.StatusId ?? null,
               OwnerId: values.OwnerId ?? null,
-              FirstFollowupAt: values.FirstFollowupAt ? dueAt(values.FirstFollowupAt, values.FirstFollowupTime) : null,
+              // A bare day on the floor would be due at midnight: it takes the floor's time (followUpDue.floorDue).
+              FirstFollowupAt: values.FirstFollowupAt ? (quick ? floorDue : dueAt)(values.FirstFollowupAt, values.FirstFollowupTime) : null,
             }),
         // Always say who sent it (null clears). Terms only from a partners-view
         // user who can see them — the server ignores them from anyone else.
@@ -564,13 +582,13 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                     data-testid="lead-pincode"
                   />
                   {/* 169: a hint. 177: on a phone enquiry one click sends the lead to that showroom. */}
-                  <PinHint pincode={field.value} testId="lead-pin-hint" onUse={quick ? setSendTo : undefined}
+                  <PinHint pincode={field.value} testId="lead-pin-hint" onUse={quick ? send : undefined}
                     currentId={sendTo?.BranchId} useLabel={(st) => `Send to ${st.BranchName}`} />
                   {quick && sendTo && (
                     <div data-testid="lead-send-to" style={{ display: "flex", alignItems: "center", gap: "calc(6rem / 15)", fontSize: "calc(13rem / 15)", marginTop: "calc(4rem / 15)" }}>
                       <MapPin size={14} aria-hidden />
                       <span>Goes to <strong>{sendTo.BranchName}</strong>{watch("OwnerId") ? "" : " · unassigned there until its manager picks someone"}</span>
-                      <Button variant="text" size="sm" onClick={() => setSendTo(null)} data-testid="lead-send-to-undo">Undo</Button>
+                      <Button variant="text" size="sm" onClick={unsend} data-testid="lead-send-to-undo">Undo</Button>
                     </div>
                   )}
                 </div>
@@ -692,6 +710,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                       enabled={Boolean(open) && !isEdit}
                       label="Assign to"
                       allowUnassigned
+                      branchId={sendTo?.BranchId ?? null}
                       value={field.value ?? null}
                       onChange={(id) => field.onChange(id)}
                       placeholder="Leave blank to assign later"

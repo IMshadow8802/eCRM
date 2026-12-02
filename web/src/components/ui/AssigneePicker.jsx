@@ -21,6 +21,7 @@ const filterOptions = createFilterOptions({
  * title and office only — never phone, email or counts.
  * `value` is a user Id (or null); `onChange(id | null, user | null)`.
  * `allowUnassigned` lets the field be cleared (null = Unassigned).
+ * `branchId` keeps only that office's people (a lead sent to a showroom).
  */
 export default function AssigneePicker({
   module,
@@ -30,6 +31,7 @@ export default function AssigneePicker({
   label = "Assign to",
   allowUnassigned = false,
   enabled = true,
+  branchId = null,
   ...rest
 }) {
   const p = useTheme().tokens;
@@ -37,10 +39,11 @@ export default function AssigneePicker({
   const options = useMemo(
     () =>
       users
+        .filter((u) => branchId == null || Number(u.BranchId) === Number(branchId))
         .map((u) => ({ value: u.Id, label: u.FullName, user: u }))
         // groupBy needs each group contiguous; the server already orders, this only guards it.
         .sort((a, b) => (a.user.GroupRank ?? 3) - (b.user.GroupRank ?? 3)),
-    [users],
+    [users, branchId],
   );
   const selected = options.find((o) => o.value === value) ?? null;
 
