@@ -37,4 +37,15 @@ export const outcomeOf = (v) => OUTCOMES.find((o) => o.value === v);
 export const WALKIN_QUERY_KEYS = [["walk-ins"], ["walkins-today"], ["footfall"], ["footfall-rows"], ["leads"]];
 export const refreshWalkIns = (qc) => WALKIN_QUERY_KEYS.forEach((queryKey) => qc.invalidateQueries({ queryKey }));
 
+const grouped = (n) => Number(n).toLocaleString("en-IN");
+// Why a typed door count cannot be right, or null — the phone's walkInHelpers.doorCountProblem is the same rule.
+// Below the walk-ins already logged is impossible; past ten times the busiest known figure (today's walk-ins, the
+// count being replaced, the same weekday last week, or a floor of 50) is a typo such as 25 → 25,140.
+export function doorCountProblem(n, { walkIns = 0, previous = null, lastWeek = null } = {}) {
+  if (n < walkIns) return `${grouped(walkIns)} walk-ins are already logged today, so the door count cannot be lower. Check the number.`;
+  const limit = 10 * Math.max(walkIns, previous ?? 0, lastWeek ?? 0, 50);
+  if (n > limit) return `${grouped(n)} is far more than this showroom sees (over ${grouped(limit)}). Check the number.`;
+  return null;
+}
+
 export const PIN_RE = /^[1-9]\d{5}$/;

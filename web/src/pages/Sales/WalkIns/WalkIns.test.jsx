@@ -101,7 +101,9 @@ describe("Walk-ins page: showrooms of my own", () => {
 describe("DoorCountModal", () => {
   const STORES = [{ value: 25, label: "Rohini" }, { value: 21, label: "Pitampura" }];
 
-  it("saves a showroom-day count; empty removes it", async () => {
+  const ROHINI = { BranchId: 25, BranchName: "Rohini", WalkIns: 114, DoorCount: 114, DoorEntered: 25, PrevDoorCount: 90, Bills: 0, Revenue: 0 };
+
+  it("saves a showroom-day count", async () => {
     const cap = mockShop();
     const onClose = vi.fn();
     const user = userEvent.setup();
@@ -110,6 +112,69 @@ describe("DoorCountModal", () => {
     await user.click(screen.getByTestId("door-save"));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(cap.saveFootfall).toEqual({ BranchId: 25, Day: TODAY, DoorCount: 120 });
+  });
+
+  it("regression: opens on today's count as typed, so a look-and-Save keeps it", async () => {
+    const cap = mockShop({ today: { totals: null, stores: [ROHINI] } });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<DoorCountModal open stores={STORES} defaultStore={25} onClose={onClose} />);
+    await waitFor(() => expect(screen.getByLabelText(/^Door count/)).toHaveValue("25"));
+    await user.clear(screen.getByLabelText(/^Door count/));
+    await user.type(screen.getByLabelText(/^Door count/), "140");
+    await user.click(screen.getByTestId("door-save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(cap.saveFootfall).toEqual({ BranchId: 25, Day: TODAY, DoorCount: 140 });
+  });
+
+  it("regression: Save with the field emptied asks for a count and removes nothing", async () => {
+    const cap = mockShop({ today: { totals: null, stores: [ROHINI] } });
+    const user = userEvent.setup();
+    renderWithProviders(<DoorCountModal open stores={STORES} defaultStore={25} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByLabelText(/^Door count/)).toHaveValue("25"));
+    await user.clear(screen.getByLabelText(/^Door count/));
+    await user.click(screen.getByTestId("door-save"));
+    expect(await screen.findByTestId("door-error")).toHaveTextContent("Enter the door count");
+    expect(cap.saveFootfall).toBeUndefined();
+  });
+
+  it("removing a count is its own action, behind a confirm", async () => {
+    const cap = mockShop({ today: { totals: null, stores: [ROHINI] } });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<DoorCountModal open stores={STORES} defaultStore={25} onClose={onClose} />);
+    await user.click(await screen.findByTestId("door-remove"));
+    expect(await screen.findByText(/Remove the door count for Rohini/)).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Cancel" }).at(-1));
+    expect(cap.saveFootfall).toBeUndefined();
+    await user.click(screen.getByTestId("door-remove"));
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(cap.saveFootfall).toEqual({ BranchId: 25, Day: TODAY, DoorCount: null });
+  });
+
+  it("no Remove for a showroom with no count today", async () => {
+    mockShop({ today: { totals: null, stores: [{ ...ROHINI, DoorCount: null, DoorEntered: null }] } });
+    renderWithProviders(<DoorCountModal open stores={STORES} defaultStore={25} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("door-save")).toBeInTheDocument());
+    expect(screen.queryByTestId("door-remove")).toBeNull();
+  });
+
+  it("a count below today's walk-ins, or an absurd jump, is refused and not sent", async () => {
+    const cap = mockShop({ today: { totals: null, stores: [ROHINI] } });
+    const user = userEvent.setup();
+    renderWithProviders(<DoorCountModal open stores={STORES} defaultStore={25} onClose={() => {}} />);
+    const field = screen.getByLabelText(/^Door count/);
+    await waitFor(() => expect(field).toHaveValue("25"));
+    await user.clear(field);
+    await user.type(field, "100");
+    await user.click(screen.getByTestId("door-save"));
+    expect(await screen.findByTestId("door-error")).toHaveTextContent("114 walk-ins are already logged today, so the door count cannot be lower. Check the number.");
+    await user.clear(field);
+    await user.type(field, "25140");
+    await user.click(screen.getByTestId("door-save"));
+    await waitFor(() => expect(screen.getByTestId("door-error")).toHaveTextContent("25,140 is far more than this showroom sees (over 1,140). Check the number."));
+    expect(cap.saveFootfall).toBeUndefined();
   });
 
   it("takes the default showroom when it arrives after opening (regression)", async () => {
@@ -134,9 +199,10 @@ describe("DoorCountModal", () => {
     expect(await screen.findByText("Pick a showroom")).toBeInTheDocument();
     await user.click(screen.getByTestId("door-store-input"));
     await user.click(await screen.findByRole("option", { name: "Pitampura" }));
+    await user.type(screen.getByLabelText(/^Door count/), "60");
     await user.click(screen.getByTestId("door-save"));
     expect(await screen.findByTestId("door-error")).toHaveTextContent("Only a showroom manager can enter the door count");
-    expect(cap.saveFootfall).toEqual({ BranchId: 21, Day: TODAY, DoorCount: null });
+    expect(cap.saveFootfall).toEqual({ BranchId: 21, Day: TODAY, DoorCount: 60 });
     await user.clear(screen.getByTestId("door-day"));
     await user.click(screen.getByTestId("door-save"));
     expect(await screen.findByText("Pick the day")).toBeInTheDocument();
