@@ -357,6 +357,23 @@ describe("LeadDetail (spec 1)", () => {
     await waitFor(() => expect(cap.convert).toMatchObject({ LeadId: 9, WonValue: 50000, QuotationId: null }));
   });
 
+  it("177: on the shop floor Won opens the walk-in form as Bought, not a bare value", async () => {
+    const cap = {};
+    mocks(cap);
+    useAuthStore.setState({ menuRights: [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] });
+    renderDetail();
+    await screen.findByTestId("lead-detail");
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("lead-status-select-input"));
+    await user.click(await screen.findByRole("option", { name: "Converted" }));
+    expect(await screen.findByText("Bought — log the sale")).toBeInTheDocument();
+    expect(screen.queryByTestId("won-dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByText("Bought — log the sale")).toBeNull());
+    expect(cap.convert).toBeUndefined();
+    useAuthStore.setState({ menuRights: [] });
+  });
+
   it("shows what a won lead was won for", async () => {
     mocks();
     server.use(http.post("*/api/leads/fetchLeadDetail", async () => json({ ...DETAIL, lead: { ...LEAD, StatusCode: "converted", StatusName: "Won", WonValue: 270000, WonAt: "2026-09-18T10:00:00Z", CustomerName: "Ramesh Patel" } })));
