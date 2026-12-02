@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import renderWithProviders from "../../../test/renderWithProviders";
-import { mockShop, walkInRow } from "../../../test/shopMocks";
+import { BRANCHES, mockShop, modelRow, walkInRow } from "../../../test/shopMocks";
 import useAuthStore from "../../../stores/useAuthStore";
 import WalkInModal, { storesOf, newClientKey, fromLead } from "./WalkInModal";
 
@@ -17,10 +17,13 @@ const RETURNING = {
   OpenLeadOwnerId: 17, OpenLeadOwnerName: "Rohit Sharma", OpenLeadHidden: 0, CustomerId: null, CustomerName: null, PhoneMark: "caution", PhoneMarkNote: "Speaks Punjabi",
 };
 
-const fillBasics = async (user, { mobile = "9810823710", name = "Harjeet Kaur", pin = "110085" } = {}) => {
+// 176: the number, then what happened; name and PIN only show (and are needed) for a non-browsing outcome.
+const fillBasics = async (user, { mobile = "9810823710", outcome = "considering", name = "Harjeet Kaur", pin = "110085" } = {}) => {
   await user.type(screen.getByLabelText(/^Mobile/), mobile);
+  await user.click(screen.getByTestId(`outcome-${outcome}`));
+  if (outcome === "browsing") return;
   if (name) await user.type(screen.getByLabelText(/^Name/), name);
-  await user.type(screen.getByLabelText(/^PIN code/), pin);
+  if (pin) await user.type(screen.getByLabelText(/^PIN code/), pin);
 };
 
 beforeEach(() => {
@@ -57,8 +60,7 @@ describe("WalkInModal", () => {
     const user = userEvent.setup();
     const first = renderWithProviders(<WalkInModal open onClose={onClose} />);
     await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
-    await fillBasics(user);
-    await user.click(screen.getByTestId("outcome-browsing"));
+    await fillBasics(user, { outcome: "browsing" });
     await user.click(screen.getByTestId("walkin-save"));
     expect(await screen.findByTestId("walkin-error")).toBeInTheDocument();
     await user.click(screen.getByTestId("walkin-save"));
@@ -69,8 +71,7 @@ describe("WalkInModal", () => {
     first.unmount();
     renderWithProviders(<WalkInModal open onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
-    await fillBasics(user);
-    await user.click(screen.getByTestId("outcome-browsing"));
+    await fillBasics(user, { outcome: "browsing" });
     await user.click(screen.getByTestId("walkin-save"));
     await waitFor(() => expect(cap.calls.saveWalkIn).toHaveLength(3));
     expect(cap.calls.saveWalkIn[2].ClientKey).toMatch(UUID);
@@ -93,10 +94,12 @@ describe("WalkInModal", () => {
     const cap = mockShop();
     const user = userEvent.setup();
     renderWithProviders(<WalkInModal open onClose={() => {}} />);
-    await fillBasics(user);
-    await user.click(screen.getByTestId("outcome-browsing"));
+    await fillBasics(user, { outcome: "browsing" });
     expect(screen.queryByLabelText(/^Bill amount/)).toBeNull();
+    expect(screen.queryByLabelText(/^Name/)).toBeNull();   // browsing asks for nothing more
     await user.click(screen.getByTestId("outcome-purchased"));
+    await user.type(screen.getByLabelText(/^Name/), "Harjeet Kaur");
+    await user.type(screen.getByLabelText(/^PIN code/), "110085");
     expect(screen.getByLabelText(/^Bill amount/)).toBeInTheDocument();
     await user.click(screen.getByTestId("walkin-save"));
     expect(await screen.findByText("Enter the bill amount")).toBeInTheDocument();
@@ -125,10 +128,14 @@ describe("WalkInModal", () => {
     const cap = mockShop();
     const user = userEvent.setup();
     renderWithProviders(<WalkInModal open onClose={() => {}} />);
-    await fillBasics(user, { mobile: "98108", name: "", pin: "0123" });
+    await user.type(screen.getByLabelText(/^Mobile/), "98108");
+    await user.click(screen.getByTestId("walkin-save"));
+    for (const t of ["Enter a 10-digit mobile number", "Pick what happened"]) expect(await screen.findByText(t)).toBeInTheDocument();
+    await user.click(screen.getByTestId("outcome-considering"));
+    await user.type(screen.getByLabelText(/^PIN code/), "0123");
     await user.type(screen.getByLabelText(/^Budget/), "-5");
     await user.click(screen.getByTestId("walkin-save"));
-    for (const t of ["Enter a 10-digit mobile number", "Name is required", "PIN code must be 6 digits", "Pick what happened", "Budget cannot be negative"]) {
+    for (const t of ["Enter a 10-digit mobile number", "Name is required", "PIN code must be 6 digits", "Budget cannot be negative"]) {
       expect(await screen.findByText(t)).toBeInTheDocument();
     }
     expect(cap.saveWalkIn).toBeUndefined();
@@ -145,11 +152,11 @@ describe("WalkInModal", () => {
     expect(strip).toHaveTextContent("2 earlier visits · last 28-11-2026 17:00 at Rohini (Considering) with Rohit Sharma");
     expect(strip).toHaveTextContent("Open lead: Harjeet Kaur · Open · with Rohit Sharma");
     expect(within(strip).getByText("Call with caution")).toBeInTheDocument();
+    await user.click(screen.getByTestId("outcome-purchased"));
     expect(screen.getByLabelText(/^Name/)).toHaveValue("Harjeet Kaur");
     await user.click(screen.getByTestId("link-lead"));
     expect(screen.getByTestId("link-lead")).toHaveTextContent("Linked to this lead");
     await user.type(screen.getByLabelText(/^PIN code/), "110085");
-    await user.click(screen.getByTestId("outcome-purchased"));
     await user.type(screen.getByLabelText(/^Bill amount/), "41990");
     await user.click(screen.getByTestId("walkin-save"));
     await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ LeadId: 88, Outcome: "purchased" }));
@@ -180,9 +187,8 @@ describe("WalkInModal", () => {
     const user = userEvent.setup();
     renderWithProviders(<WalkInModal open onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
-    await fillBasics(user, { name: "" });
+    await fillBasics(user, { name: "", outcome: "purchased" });
     await user.click(await screen.findByTestId("link-lead"));
-    await user.click(screen.getByTestId("outcome-purchased"));
     await user.type(screen.getByLabelText(/^Bill amount/), "41990");
     await user.click(screen.getByTestId("walkin-save"));
     expect(await screen.findByTestId("walkin-error")).toBeInTheDocument();
@@ -196,9 +202,8 @@ describe("WalkInModal", () => {
     const user = userEvent.setup();
     renderWithProviders(<WalkInModal open onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
-    await fillBasics(user, { name: "" });
+    await fillBasics(user, { name: "", outcome: "purchased" });
     await user.click(await screen.findByTestId("link-lead"));
-    await user.click(screen.getByTestId("outcome-purchased"));
     await user.type(screen.getByLabelText(/^Bill amount/), "100");
     await user.click(screen.getByTestId("walkin-save"));
     expect(await screen.findByTestId("walkin-error")).toHaveTextContent("Lead not found");
@@ -215,6 +220,7 @@ describe("WalkInModal", () => {
     expect(strip).toHaveTextContent("Customer: H. Kaur");
     expect(strip).toHaveTextContent("Someone else at this showroom has an open lead");
     expect(within(strip).getByText("Do not call")).toBeInTheDocument();
+    await user.click(screen.getByTestId("outcome-considering"));
     expect(screen.getByLabelText(/^Name/)).toHaveValue("H. Kaur");
     // absent LastPincode (167 not applied) leaves PIN empty
     expect(screen.getByLabelText(/^PIN code/)).toHaveValue("");
@@ -227,6 +233,7 @@ describe("WalkInModal", () => {
     await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
     await user.type(screen.getByLabelText(/^Mobile/), "9810823710");
     await screen.findByTestId("returning-strip");
+    await user.click(screen.getByTestId("outcome-considering"));
     expect(screen.getByLabelText(/^Name/)).toHaveValue("Gurpreet Singh");
     expect(screen.getByLabelText(/^PIN code/)).toHaveValue("110085");
     await user.clear(screen.getByLabelText(/^PIN code/));
@@ -241,6 +248,7 @@ describe("WalkInModal", () => {
     const user = userEvent.setup();
     renderWithProviders(<WalkInModal open onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await user.click(screen.getByTestId("outcome-considering"));
     await user.type(screen.getByLabelText(/^PIN code/), "110085");
     await user.type(screen.getByLabelText(/^Mobile/), "9810823710");
     await screen.findByTestId("returning-strip");
@@ -265,8 +273,7 @@ describe("WalkInModal", () => {
     const user = userEvent.setup();
     renderWithProviders(<WalkInModal open onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
-    await fillBasics(user);
-    await user.click(screen.getByTestId("outcome-browsing"));
+    await fillBasics(user, { outcome: "browsing" });
     await user.click(screen.getByTestId("walkin-save"));
     expect(await screen.findByTestId("walkin-error")).toHaveTextContent("You cannot log walk-ins for this showroom");
   });
@@ -324,9 +331,77 @@ describe("WalkInModal", () => {
     await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ ServedBy: 17 }));
   });
 
+  it("176: browsing needs only the number: no name or PIN asked for, both sent as null", async () => {
+    const cap = mockShop({ branches: BRANCHES.map((b) => (b.Id === "25" ? { ...b, Pincode: "110085" } : b)) });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user, { outcome: "browsing" });
+    expect(screen.queryByLabelText(/^PIN code/)).toBeNull();
+    expect(screen.queryByTestId("walkin-model-input")).toBeNull();
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Outcome: "browsing", Mobile: "9810823710", Name: null, Pincode: null }));
+  });
+
+  it("176: the PIN shows the showroom's own until typed over, and is sent", async () => {
+    const cap = mockShop({ branches: BRANCHES.map((b) => (b.Id === "25" ? { ...b, Pincode: "110085" } : b)) });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user, { pin: "" });
+    expect(screen.getByLabelText(/^PIN code/)).toHaveValue("110085");
+    expect(screen.getByText("The showroom's PIN; type the customer's if different")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/^PIN code/));
+    await user.type(screen.getByLabelText(/^PIN code/), "110034");
+    expect(screen.queryByText("The showroom's PIN; type the customer's if different")).toBeNull();
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Pincode: "110034" }));
+  });
+
+  it("176: the showroom's PIN is what a non-browsing walk-in sends when nobody types one", async () => {
+    const cap = mockShop({ branches: BRANCHES.map((b) => (b.Id === "25" ? { ...b, Pincode: "110085" } : b)) });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-store-input")).toHaveValue("Rohini"));
+    await fillBasics(user, { pin: "" });
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Pincode: "110085", Name: "Harjeet Kaur" }));
+  });
+
+  it("176: picking a model ticks its category; opening with a model (Price & stock) fills model, brand and category", async () => {
+    const cap = mockShop();
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(<WalkInModal open onClose={() => {}} />);
+    await fillBasics(user);
+    await user.type(screen.getByTestId("walkin-model-input"), "ua55");
+    await user.click(await screen.findByTestId("model-option-7"));
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ CategoryIds: [31], ProductId: 7 }));
+    unmount();
+    renderWithProviders(<WalkInModal open onClose={() => {}} model={modelRow()} />);
+    await user.click(screen.getByTestId("outcome-considering"));
+    expect(screen.getByTestId("walkin-model-input")).toHaveValue('UA55DU7700 — Samsung 55" Crystal 4K');
+    expect(screen.getByTestId("walkin-brand-input")).toHaveValue("Samsung");
+    await user.type(screen.getByLabelText(/^Mobile/), "9810823711");
+    await user.type(screen.getByLabelText(/^Name/), "Asha");
+    await user.type(screen.getByLabelText(/^PIN code/), "110085");
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.calls.saveWalkIn).toHaveLength(2));
+    expect(cap.calls.saveWalkIn[1]).toMatchObject({ CategoryIds: [31], ProductId: 7, BrandId: 90 });
+  });
+
+  it("176: an anonymous browser (+1 browser) edits without a number and reads as such", async () => {
+    const cap = mockShop();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={() => {}} walkIn={walkInRow({ Mobile: null, Name: null, Pincode: null, Outcome: "browsing", LeadId: null, CategoryIdsJson: null })} />);
+    expect(screen.getByText(/Browser \(no details\)/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(cap.saveWalkIn).toMatchObject({ Id: 501, Mobile: null, Name: null, Pincode: null, Outcome: "browsing" }));
+  });
+
   it("storesOf keeps active showrooms only", () => {
     expect(storesOf([{ Id: "1", Kind: "office", BranchName: "HO" }, { Id: "25", Kind: "store", BranchName: "Rohini" }, { Id: "26", Kind: "store", BranchName: "Old", IsActive: false }]))
-      .toEqual([{ value: 25, label: "Rohini", ParentId: undefined }]);
+      .toEqual([{ value: 25, label: "Rohini", ParentId: undefined, Pincode: null }]);
     expect(storesOf()).toEqual([]);
   });
 });
@@ -358,7 +433,7 @@ describe("WalkInModal — Bought from a lead (177)", () => {
   it("fromLead keeps the home showroom when the lead's office is not a store, and drops a bad PIN", () => {
     const stores = [{ value: 25, label: "Rohini" }];
     expect(fromLead({ ...LEAD, BranchId: 1, Pincode: "12", ProductId: null }, stores)).toEqual({
-      Mobile: "9810823710", Name: "Harjeet Kaur", Pincode: "", product: null, Outcome: "purchased", LeadId: 88,
+      Mobile: "9810823710", Name: "Harjeet Kaur", Pincode: null, product: null, Outcome: "purchased", LeadId: 88,
     });
     expect(fromLead({ Id: 5, BranchId: "25" }, stores)).toMatchObject({ Mobile: "", Name: "", BranchId: 25 });
   });

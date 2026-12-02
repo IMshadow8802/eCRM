@@ -14,7 +14,20 @@ vi.mock("../stores/useAuthStore", () => {
 });
 
 let mockCallingView = false;
-vi.mock("../hooks/useAccess", () => ({ useAccess: () => ({ view: mockCallingView }) }));
+let mockLeadsAdd = true;
+vi.mock("../hooks/useAccess", () => ({ useAccess: (m) => ({ view: mockCallingView, add: m === "leads" && mockLeadsAdd }) }));
+
+// 176: the top bar's lookup and the walk-in form it opens, as stubs.
+vi.mock("./ui/ModelLookup", () => ({
+  QuickModelLookup: ({ onLogWalkIn }) => (
+    <div data-testid="quick-model-lookup">
+      {onLogWalkIn && <button type="button" data-testid="stub-log-walkin" onClick={() => onLogWalkIn({ ProductId: 7, Code: "UA55" })}>log</button>}
+    </div>
+  ),
+}));
+vi.mock("../pages/Sales/WalkIns/WalkInModal", () => ({
+  default: ({ model, onClose }) => <div data-testid="stub-walkin-modal">{model.Code}<button type="button" onClick={onClose}>close</button></div>,
+}));
 
 let mockThemeMode = "light";
 vi.mock("../stores/useThemeStore", () => {
@@ -327,6 +340,22 @@ describe("TopNav notification routing", () => {
     useAuthStore.mockImplementation(() => ({ ...base(), menuRights: [{ menuid: 1, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] }));
     renderTopNav();
     expect(screen.getByTestId("quick-model-lookup")).toBeInTheDocument();
+    useAuthStore.mockImplementation(base);
+  });
+
+  it("176: Log walk-in with this model opens the walk-in form with the model, only for someone who can log walk-ins", async () => {
+    const base = useAuthStore.getMockImplementation();
+    setMatchMedia({});
+    useAuthStore.mockImplementation(() => ({ ...base(), menuRights: [{ menuid: 1, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] }));
+    renderTopNav();
+    fireEvent.click(screen.getByTestId("stub-log-walkin"));
+    expect(await screen.findByTestId("stub-walkin-modal")).toHaveTextContent("UA55");
+    fireEvent.click(screen.getByText("close"));
+    expect(screen.queryByTestId("stub-walkin-modal")).toBeNull();
+    mockLeadsAdd = false;
+    renderTopNav();
+    expect(screen.getAllByTestId("quick-model-lookup").at(-1).querySelector("[data-testid=stub-log-walkin]")).toBeNull();
+    mockLeadsAdd = true;
     useAuthStore.mockImplementation(base);
   });
 

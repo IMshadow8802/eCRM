@@ -9,12 +9,15 @@
 // `value` is a model row (ProductId, Code, Name, …) or null; `onChange` gets the
 // same. A row from elsewhere (a walk-in's ProductId/ProductCode/ProductName)
 // only needs ProductId, Code and Name to show.
+// 176: the per-unit commission is the salesperson's, on a screen the customer
+// can see: it is never in the price line, only behind "Show commission".
 import { useEffect, useState } from "react";
 import { useTheme } from "@mui/material/styles";
-import { Search } from "lucide-react";
+import { Footprints, Search } from "lucide-react";
 
 import Combobox from "./Combobox";
 import Popover from "./Popover";
+import Button from "./Button";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { PRODUCT_ENDPOINTS } from "../../api/shopQueries";
 import { formatCurrency, formatDateTime } from "../../utils/format";
@@ -24,28 +27,45 @@ const money = (v) => formatCurrency(v, { empty: "—" }).replace(/\.00$/, "");
 export const modelLabel = (m) => (m ? [m.Code, m.Name].filter(Boolean).join(" — ") : "");
 
 /**
- * Price · MRP · incentive, then stock here and elsewhere, then "as of". The list
+ * Price · MRP (the incentive apart: `commission`, shown only on request), then stock here and elsewhere, then "as of". The list
  * is called "Nearest" only when some office has a distance; without coordinates
  * the order is by region, not distance, so it says "Other showrooms with stock".
  */
 export function modelLines(m) {
-  const price = [`${money(m.Price)}`, m.MRP != null && `MRP ${money(m.MRP)}`, m.Incentive != null && Number(m.Incentive) > 0 && `Incentive ${money(m.Incentive)}`]
-    .filter(Boolean).join(" · ");
+  const price = [`${money(m.Price)}`, m.MRP != null && `MRP ${money(m.MRP)}`].filter(Boolean).join(" · ");
+  const commission = m.Incentive != null && Number(m.Incentive) > 0 ? `Commission ${money(m.Incentive)} per unit` : null;
   const near = (m.nearest ?? []).map((n) => `${n.BranchName} ${n.Qty}${n.DistanceKm != null ? ` (${Number(n.DistanceKm).toFixed(1)} km)` : ""}`);
   const stock = [`Here ${Number(m.HomeQty ?? 0)}`, near.length ? `${(m.nearest ?? []).some((n) => n.DistanceKm != null) ? "Nearest" : "Other showrooms with stock"}: ${near.join(" · ")}` : Number(m.TotalStock ?? 0) === 0 ? "None in stock anywhere" : null]
     .filter(Boolean).join(" · ");
   const asOf = m.StockAsOf ? `Stock as of ${formatDateTime(m.StockAsOf)}` : "No stock sheet uploaded yet";
-  return { price, stock, asOf };
+  return { price, stock, asOf, commission };
+}
+
+/** "Show commission" → the figure, until the next model. Hidden by default: the customer can see the screen. */
+function Commission({ text, testId }) {
+  const p = useTheme().tokens;
+  const [shown, setShown] = useState(false);
+  useEffect(() => setShown(false), [text]);
+  if (!text) return null;
+  return shown
+    ? <span data-testid={`${testId}-commission`} style={{ color: p.text.primary }}>{text}</span>
+    : (
+      <button type="button" onClick={() => setShown(true)} data-testid={`${testId}-show-commission`}
+        style={{ alignSelf: "flex-start", background: "none", border: 0, padding: 0, font: "inherit", fontSize: fs(12), color: p.primary.main, cursor: "pointer", textDecoration: "underline" }}>
+        Show commission
+      </button>
+    );
 }
 
 /** The facts of one model, as a small block (under a field, or in the top bar's popover). */
 export function ModelFacts({ model, "data-testid": testId = "model-facts" }) {
   const p = useTheme().tokens;
   if (!model?.ProductId || model.Price === undefined) return null;
-  const { price, stock, asOf } = modelLines(model);
+  const { price, stock, asOf, commission } = modelLines(model);
   return (
     <div data-testid={testId} style={{ display: "flex", flexDirection: "column", gap: fs(2), fontSize: fs(13), color: p.text.secondary }}>
       <span style={{ color: p.text.primary, fontWeight: 600 }}>{price}</span>
+      <Commission text={commission} testId={testId} />
       <span>{stock}</span>
       <span style={{ fontSize: fs(12), color: p.text.tertiary }}>{asOf}</span>
     </div>
@@ -125,8 +145,11 @@ export default function ModelLookup({
   );
 }
 
-/** The top bar's "Price & stock": pick a model, read its facts in a popover. */
-export function QuickModelLookup() {
+/**
+ * The top bar's "Price & stock": pick a model, read its facts in a popover.
+ * `onLogWalkIn(model)` (176) adds "Log walk-in with this model" there.
+ */
+export function QuickModelLookup({ onLogWalkIn = null }) {
   const [anchor, setAnchor] = useState(null);
   const [picked, setPicked] = useState(null);
   return (
@@ -146,6 +169,11 @@ export function QuickModelLookup() {
           <div style={{ padding: fs(12), maxWidth: fs(360), display: "flex", flexDirection: "column", gap: fs(6) }}>
             <strong style={{ fontSize: fs(14) }}>{modelLabel(picked)}</strong>
             <ModelFacts model={picked} data-testid="quick-model-facts" />
+            {onLogWalkIn && (
+              <Button size="sm" leftIcon={<Footprints size={14} />} onClick={() => { const m = picked; setPicked(null); onLogWalkIn(m); }} data-testid="quick-model-log-walkin">
+                Log walk-in with this model
+              </Button>
+            )}
           </div>
         )}
       </Popover>

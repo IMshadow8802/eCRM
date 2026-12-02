@@ -16,7 +16,7 @@ import HelpGuide from "../../../components/HelpGuide";
 import { HELP_GUIDES } from "../../../data/helpGuides";
 import useAppTable from "../../../components/table/useAppTable";
 import { useApiQuery } from "../../../hooks/useApiQuery";
-import { SHOP_REPORT_ENDPOINTS, outcomeOf } from "../../../api/shopQueries";
+import { SHOP_REPORT_ENDPOINTS, outcomeOf, walkInWho } from "../../../api/shopQueries";
 import { formatDateTime, formatRupees } from "../../../utils/format";
 import OutcomeChip from "../../Sales/WalkIns/OutcomeChip";
 import { FootfallFilters } from "./FootfallReport";
@@ -60,7 +60,7 @@ export default function FootfallRows() {
   const columns = useMemo(() => [
     { accessorKey: "VisitAt", header: "When", Cell: ({ cell }) => formatDateTime(cell.getValue()) },
     { accessorKey: "Name", header: "Customer", Cell: ({ row: { original: w } }) => (
-      <Box><Box sx={{ fontWeight: 600 }}>{w.Name}</Box><Box sx={{ fontSize: fs(12), color: p.text.tertiary }}>{`${w.Mobile} · ${w.Pincode}`}</Box></Box>
+      <Box><Box sx={{ fontWeight: 600 }}>{walkInWho(w).name}</Box><Box sx={{ fontSize: fs(12), color: p.text.tertiary }}>{walkInWho(w).sub}</Box></Box>
     ) },
     { accessorKey: "BranchName", header: "Showroom" },
     { accessorKey: "Outcome", header: "Outcome", Cell: ({ cell }) => <OutcomeChip value={cell.getValue()} /> },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import { useQueryClient } from "@tanstack/react-query";
@@ -32,6 +32,9 @@ import { chrome } from "../styles/tokens";
 import { rem } from "../utils/rem";
 import { canAccessPath } from "../utils/routeAccess";
 import { QuickModelLookup } from "./ui/ModelLookup";
+
+// 176: "Log walk-in with this model" from the top bar's Price & stock. Lazy: only shop-floor staff open it.
+const WalkInModal = lazy(() => import("../pages/Sales/WalkIns/WalkInModal"));
 
 const RECORD_LISTS = { ticket: "/support/tickets", lead: "/sales/leads" };
 const LIST_ONLY_TYPE = /_moved_away$|_bulk_|^stranded_work$/;
@@ -68,6 +71,8 @@ const TopNav = ({ onOpenMobileSidebar }) => {
   const [profileAnchor, setProfileAnchor] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [walkInModel, setWalkInModel] = useState(null);
+  const canLogWalkIn = useAccess("leads").add;
 
   const currentUser = (() => {
     try {
@@ -188,7 +193,12 @@ const TopNav = ({ onOpenMobileSidebar }) => {
 
         <Box sx={{ flex: 1 }} />
 
-        {shopFloor && !isMobile && <QuickModelLookup />}
+        {shopFloor && !isMobile && <QuickModelLookup onLogWalkIn={canLogWalkIn ? setWalkInModel : null} />}
+        {walkInModel && (
+          <Suspense fallback={null}>
+            <WalkInModal open model={walkInModel} onClose={() => setWalkInModel(null)} />
+          </Suspense>
+        )}
 
         <ConnectionStatus />
 

@@ -76,6 +76,44 @@ describe("Walk-ins page", () => {
   });
 });
 
+describe("Walk-ins page: +1 browser (176)", () => {
+  beforeEach(() => as({ view: true, add: true, reach: "Own" }));
+
+  it("counts a no-details browser at the home showroom in one click and refreshes the list", async () => {
+    const cap = mockShop({ walkIns: [walkInRow({ Id: 503, Mobile: null, Name: null, Pincode: null, Outcome: "browsing", LeadId: null })] });
+    const user = userEvent.setup();
+    renderWithProviders(<WalkIns />);
+    const row = (await screen.findByText("Browser (no details)")).closest("tr");
+    expect(within(row).getByText("Just browsing")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("plus-browser-btn")).toBeEnabled());
+    await user.click(screen.getByTestId("plus-browser-btn"));
+    await waitFor(() => expect(cap.saveWalkIn).toEqual({ Id: 0, BranchId: 25, Outcome: "browsing", ClientKey: expect.stringMatching(/^[0-9a-f-]{36}$/) }));
+    expect(await screen.findByText("Browser counted at Rohini")).toBeInTheDocument();
+    await waitFor(() => expect(cap.calls.fetchWalkIns.length).toBeGreaterThan(1));
+  });
+
+  it("shows the server's refusal; no button without leads add or with no showroom to count at", async () => {
+    mockShop({ walkIns: [], fail: { saveWalkIn: { message: "You cannot log walk-ins for this showroom", status: 403 } } });
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(<WalkIns />);
+    await user.click(await screen.findByTestId("plus-browser-btn"));
+    expect(await screen.findByText("You cannot log walk-ins for this showroom")).toBeInTheDocument();
+    unmount();
+    as({ view: true });
+    renderWithProviders(<WalkIns />);
+    await screen.findByText("Walk-ins");
+    expect(screen.queryByTestId("plus-browser-btn")).toBeNull();
+  });
+
+  it("no showroom to count at (not home, several) hides it", async () => {
+    useAuthStore.setState({ user: { UserId: 1, BranchId: 1 } });
+    mockShop({ walkIns: [], today: { totals: null, stores: [{ BranchId: 25 }, { BranchId: 21 }] } });
+    renderWithProviders(<WalkIns />);
+    expect(await screen.findByTestId("log-walkin-btn")).toBeInTheDocument();
+    expect(screen.queryByTestId("plus-browser-btn")).toBeNull();
+  });
+});
+
 describe("Walk-ins page: showrooms of my own", () => {
   beforeEach(() => as({ view: true, add: true, edit: true, reach: "Office" }));
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -20,12 +20,18 @@ describe("ModelLookup", () => {
     await user.type(screen.getByTestId("model-lookup-input"), "ua55");
     const opt = await screen.findByTestId("model-option-7");
     expect(cap.lookup).toEqual({ Q: "ua55", Top: 8 });
-    expect(within(opt).getByText("₹41,990 · MRP ₹52,900 · Incentive ₹500")).toBeInTheDocument();
+    expect(within(opt).getByText("₹41,990 · MRP ₹52,900")).toBeInTheDocument();
+    // 176: the commission never sits in the list a customer can read.
+    expect(within(opt).queryByText(/Incentive|Commission/)).toBeNull();
     expect(within(opt).getByText("Here 3 · Other showrooms with stock: Pitampura 4")).toBeInTheDocument();
     expect(within(opt).getByText("Stock as of 01-12-2026 18:05")).toBeInTheDocument();
     await user.click(opt);
     expect(screen.getByTestId("model-lookup-input")).toHaveValue('UA55DU7700 — Samsung 55" Crystal 4K');
     expect(within(screen.getByTestId("model-lookup-facts")).getByText(/Here 3/)).toBeInTheDocument();
+    // 176: hidden until asked for, then the figure.
+    expect(screen.queryByTestId("model-lookup-facts-commission")).toBeNull();
+    await user.click(screen.getByTestId("model-lookup-facts-show-commission"));
+    expect(screen.getByTestId("model-lookup-facts-commission")).toHaveTextContent("Commission ₹500 per unit");
   });
 
   it("waits for two characters and says so; an unknown model says no match", async () => {
@@ -57,7 +63,8 @@ describe("ModelLookup", () => {
 
   it("writes the lines for a model with nothing anywhere and no sheet yet", () => {
     const m = modelRow({ MRP: null, Incentive: 0, HomeQty: 0, TotalStock: 0, nearest: [], StockAsOf: null });
-    expect(modelLines(m)).toEqual({ price: "₹41,990", stock: "Here 0 · None in stock anywhere", asOf: "No stock sheet uploaded yet" });
+    expect(modelLines(m)).toEqual({ price: "₹41,990", stock: "Here 0 · None in stock anywhere", asOf: "No stock sheet uploaded yet", commission: null });
+    expect(modelLines(modelRow()).commission).toBe("Commission ₹500 per unit");
     expect(modelLines(modelRow({ nearest: [{ BranchName: "Karnal", Qty: 2, DistanceKm: 12.34 }], HomeQty: null })).stock).toBe("Here 0 · Nearest: Karnal 2 (12.3 km)");
     expect(modelLines(modelRow({ nearest: [], TotalStock: 5 })).stock).toBe("Here 3");
     // S2 regression: with no office coordinates the list is not "nearest" (Rohini showed Lajpat Nagar as nearest)
@@ -82,7 +89,20 @@ describe("ModelLookup", () => {
     await user.click(await screen.findByTestId("model-option-7"));
     const facts = await screen.findByTestId("quick-model-facts");
     expect(within(facts).getByText(/Other showrooms with stock: Pitampura 4/)).toBeInTheDocument();
+    expect(screen.queryByTestId("quick-model-log-walkin")).toBeNull();   // no handler, no button
     await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("quick-model-facts")).toBeNull());
+  });
+
+  it("176: Log walk-in with this model hands the picked model over and closes the popover", async () => {
+    mockShop();
+    const onLog = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<QuickModelLookup onLogWalkIn={onLog} />);
+    await user.type(screen.getByTestId("quick-model-input"), "ua55");
+    await user.click(await screen.findByTestId("model-option-7"));
+    await user.click(await screen.findByTestId("quick-model-log-walkin"));
+    expect(onLog).toHaveBeenCalledWith(expect.objectContaining({ ProductId: 7, Code: "UA55DU7700" }));
     await waitFor(() => expect(screen.queryByTestId("quick-model-facts")).toBeNull());
   });
 });

@@ -33,6 +33,12 @@ export const OUTCOMES = [
 ];
 export const outcomeOf = (v) => OUTCOMES.find((o) => o.value === v);
 
+// 176: a browsing walk-in may have no name, PIN or even number (the "+1 browser"). How a row reads in a list.
+export const walkInWho = (w) => ({
+  name: w?.Name || (w?.Mobile ? "No name given" : "Browser (no details)"),
+  sub: [w?.Mobile, w?.Pincode].filter(Boolean).join(" · "),
+});
+
 // Every query a walk-in or door count can change.
 export const WALKIN_QUERY_KEYS = [["walk-ins"], ["walkins-today"], ["footfall"], ["footfall-rows"], ["leads"]];
 export const refreshWalkIns = (qc) => WALKIN_QUERY_KEYS.forEach((queryKey) => qc.invalidateQueries({ queryKey }));

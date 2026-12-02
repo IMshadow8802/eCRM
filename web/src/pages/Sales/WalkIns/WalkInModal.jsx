@@ -4,6 +4,10 @@
 // Purchased; a follow-up date only on Follow-up booked. sp_SaveWalkIn is the
 // only writer: it makes the lead (considering / followup) or the customer and
 // bill (purchased) in the same transaction.
+// 176: "What happened" comes right after the number and only that outcome's
+// fields show; browsing asks for nothing more (name and PIN optional, hidden).
+// The PIN shows the showroom's own until typed over; a model ticks its category.
+// `model` (the top bar's Price & stock) opens the form with that model picked.
 // Returning customer: once the mobile is ten digits, /walkins/returning names
 // their last visit and open lead here; linking that lead stops a second lead.
 // Purchased on a linked lead converts it first (convertLead), then saves.
@@ -29,7 +33,7 @@ import useAuthStore from "../../../stores/useAuthStore";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { QUOTATION_ENDPOINTS } from "../../../api/quotationQueries";
 import { call } from "../../../api/callingQueries";
-import { OUTCOMES, PIN_RE, WALKIN_ENDPOINTS, outcomeOf, refreshWalkIns } from "../../../api/shopQueries";
+import { OUTCOMES, PIN_RE, WALKIN_ENDPOINTS, outcomeOf, refreshWalkIns, walkInWho } from "../../../api/shopQueries";
 import { reportKey } from "../../../styles/tokens";
 import { formatDateTime } from "../../../utils/format";
 
@@ -40,7 +44,7 @@ const numOrNull = (v) => (v === "" || v == null ? null : Number(v));
 /** The showrooms the form may log at: active offices of Kind 'store' (the server re-checks write reach). */
 export const storesOf = (branches = []) => branches
   .filter((b) => b.Kind === "store" && b.IsActive !== false && b.IsActive !== 0)
-  .map((b) => ({ value: Number(b.Id), label: b.BranchName, ParentId: b.ParentId }));
+  .map((b) => ({ value: Number(b.Id), label: b.BranchName, ParentId: b.ParentId, Pincode: b.Pincode ?? null }));
 
 /**
  * The showrooms the caller works with: sp_WalkInToday's per-showroom rows (fn_WalkInOffices,
@@ -56,13 +60,19 @@ export function useMyStores(branches) {
   }, [branches, data]);
 }
 
-function initial(walkIn, homeStore) {
+// A model's category, ticked with it (on top of any already ticked).
+const withCategory = (catIds, m) => (m?.CategoryId && !catIds.includes(Number(m.CategoryId)) ? [...catIds, Number(m.CategoryId)] : catIds);
+
+function initial(walkIn, homeStore, model) {
   const w = walkIn ?? {};
+  if (!walkIn && model?.ProductId) {
+    return { ...initial(null, homeStore), product: model, BrandId: model.BrandId ?? null, CategoryIds: withCategory([], model) };
+  }
   return {
     BranchId: w.BranchId ?? homeStore ?? null,
     Mobile: w.Mobile ?? "",
     Name: w.Name ?? "",
-    Pincode: w.Pincode ?? "",
+    Pincode: w.Pincode ?? null,   // null = not typed: the showroom's PIN shows (176)
     CategoryIds: ids(w.CategoryIdsJson),
     product: w.ProductId ? { ProductId: w.ProductId, Code: w.ProductCode, Name: w.ProductName } : null,
     BrandId: w.BrandId ?? null,
@@ -147,7 +157,7 @@ export function fromLead(lead, stores) {
   return {
     Mobile: lead.MobileNo ?? "",
     Name: lead.Name ?? "",
-    Pincode: PIN_RE.test(lead.Pincode ?? "") ? lead.Pincode : "",
+    Pincode: PIN_RE.test(lead.Pincode ?? "") ? lead.Pincode : null,   // 176: else the showroom's
     product: lead.ProductId ? { ProductId: lead.ProductId, Name: lead.ProductName } : null,
     Outcome: "purchased",
     LeadId: lead.Id,
@@ -155,7 +165,7 @@ export function fromLead(lead, stores) {
   };
 }
 
-export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId = null }) {
+export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId = null, model = null }) {
   const p = useTheme().tokens;
   const qc = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
@@ -173,7 +183,7 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
   const brandOptions = brands.map((b) => ({ value: b.Id, label: b.Value }));
   const { users } = useAssignableUsers({ module: "leads" });
 
-  const [f, setF] = useState(() => initial(walkIn, homeStore));
+  const [f, setF] = useState(() => initial(walkIn, homeStore, model));
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -214,7 +224,7 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
     if (!returning) return;
     const known = returning.CustomerName ?? returning.OpenLeadName ?? returning.LastName;
     const pin = returning.LastPincode;
-    setF((x) => ({ ...x, Name: x.Name || known || "", Pincode: x.Pincode || pin || "" }));
+    setF((x) => ({ ...x, Name: x.Name || known || "", Pincode: x.Pincode || pin || x.Pincode }));
   }, [returning]);
   // A different number or showroom drops a link made for the old one.
   useEffect(() => { if (!editing && !pinned) setF((x) => (x.LeadId ? { ...x, LeadId: null } : x)); }, [f.Mobile, f.BranchId, editing, pinned]);
@@ -228,14 +238,21 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
     staffOptions.push({ value: f.ServedBy, label: walkIn?.ServedByName ?? `#${f.ServedBy}` });
   }
   const toggleCategory = (id) => set("CategoryIds")(f.CategoryIds.includes(id) ? f.CategoryIds.filter((x) => x !== id) : [...f.CategoryIds, id]);
-  const pickModel = (m) => setF((x) => ({ ...x, product: m, BrandId: m?.BrandId ?? x.BrandId }));
+  const pickModel = (m) => setF((x) => ({ ...x, product: m, BrandId: m?.BrandId ?? x.BrandId, CategoryIds: withCategory(x.CategoryIds, m) }));
+  // The PIN field shows the showroom's own until typed over (176); browsing sends only a typed one.
+  const storePin = (allStores.find((s) => s.value === Number(f.BranchId))?.Pincode ?? "").trim();
+  const pin = f.Pincode ?? storePin;
+  const browsing = f.Outcome === "browsing";
+  // An anonymous browser ("+1 browser") stays anonymous on an edit.
+  const numberOptional = browsing && editing && !walkIn.Mobile;
 
   const validate = () => {
     const e = {};
     if (!f.BranchId) e.BranchId = "Pick a showroom";
-    if (f.Mobile.length !== 10) e.Mobile = "Enter a 10-digit mobile number";
-    if (!f.Name.trim()) e.Name = "Name is required";
-    if (!PIN_RE.test(f.Pincode)) e.Pincode = "PIN code must be 6 digits";
+    if (f.Mobile.length !== 10 && !(numberOptional && !f.Mobile)) e.Mobile = "Enter a 10-digit mobile number";
+    // 176: browsing needs only the number; a PIN typed anyway must still be right.
+    if (!browsing && !f.Name.trim()) e.Name = "Name is required";
+    if (browsing ? f.Pincode && !PIN_RE.test(f.Pincode) : !PIN_RE.test(pin)) e.Pincode = "PIN code must be 6 digits";
     if (f.Budget !== "" && !(Number(f.Budget) >= 0)) e.Budget = "Budget cannot be negative";
     if (!f.Outcome) e.Outcome = "Pick what happened";
     if (f.Outcome === "purchased" && !(Number(f.BillAmount) > 0)) e.BillAmount = "Enter the bill amount";
@@ -258,9 +275,9 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
     const body = {
       Id: walkIn?.Id ?? 0,
       BranchId: f.BranchId,
-      Mobile: f.Mobile,
-      Name: f.Name.trim(),
-      Pincode: f.Pincode,
+      Mobile: f.Mobile || null,
+      Name: f.Name.trim() || null,
+      Pincode: browsing ? f.Pincode || null : pin,
       CategoryIds: f.CategoryIds,
       ProductId: f.product?.ProductId ?? null,
       BrandId: f.BrandId,
@@ -300,12 +317,12 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
   return (
     <Modal open={open} onClose={() => !busy && onClose?.()} size="lg" dismissOnBackdrop={false} data-testid="walkin-modal">
       <Modal.Header title={editing ? "Edit walk-in" : pinned ? "Bought — log the sale" : "Log walk-in"}
-        subtitle={editing ? `${walkIn.Name} · ${formatDateTime(walkIn.VisitAt)}` : pinned ? "The bill, the customer and the commission are recorded, and the lead is won" : "Every customer who walks in, bought or not"}
+        subtitle={editing ? `${walkInWho(walkIn).name} · ${formatDateTime(walkIn.VisitAt)}` : pinned ? "The bill, the customer and the commission are recorded, and the lead is won" : "Every customer who walks in, bought or not"}
         icon={<Footprints size={18} />} onClose={() => !busy && onClose?.()} />
       <Modal.Body>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <FormGrid>
-            <MobileInput label="Mobile" required value={f.Mobile} onChange={set("Mobile")} error={errors.Mobile} disabled={pinned} data-testid="walkin-mobile" />
+            <MobileInput label="Mobile" required={!numberOptional} value={f.Mobile} onChange={set("Mobile")} error={errors.Mobile} disabled={pinned} data-testid="walkin-mobile" />
             <Combobox label="Showroom" required options={stores} value={stores.find((s) => s.value === f.BranchId) ?? null}
               onChange={(o) => set("BranchId")(o?.value ?? null)} error={errors.BranchId} disabled={editing} data-testid="walkin-store" />
             {pinned && (
@@ -321,34 +338,39 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
                   onLink={() => set("LeadId")(f.LeadId ? null : returning.OpenLeadId)} />
               </FormGridSpan>
             )}
-            <TextInput label="Name" required value={f.Name} onChange={(e) => set("Name")(e.target.value)} error={errors.Name} data-testid="walkin-name" />
-            <TextInput label="PIN code" required inputMode="numeric" value={f.Pincode} error={errors.Pincode}
-              onChange={(e) => set("Pincode")(e.target.value.replace(/\D/g, "").slice(0, 6))} data-testid="walkin-pin" />
-            <FormGridSpan>
-              {label("Looking for")}
-              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }} data-testid="walkin-categories">
-                {categories.map((c) => {
-                  const on = f.CategoryIds.includes(c.Id);
-                  return <Chip key={c.Id} label={c.Value} variant={on ? "solid" : "outlined"} tone={on ? "primary" : "default"} onClick={() => toggleCategory(c.Id)} data-testid={`cat-${c.Id}`} />;
-                })}
-                {!categories.length && <span style={{ fontSize: fs(13), color: p.text.tertiary }}>No product categories yet (Settings › Lookups).</span>}
-              </Box>
-            </FormGridSpan>
-            <ModelLookup label="Model looked at" value={f.product} onChange={pickModel} data-testid="walkin-model" />
-            <Combobox label="Brand" options={brandOptions} value={brandOptions.find((b) => b.value === f.BrandId) ?? null}
-              onChange={(o) => set("BrandId")(o?.value ?? null)} data-testid="walkin-brand" />
-            <TextInput label="Budget" inputMode="decimal" leftAdornment="₹" value={f.Budget} error={errors.Budget}
-              onChange={(e) => set("Budget")(e.target.value)} data-testid="walkin-budget" />
-            {staff.length > 0 || (f.ServedBy && f.ServedBy !== me) ? (
-              <Combobox label="Served by" options={staffOptions} disableClearable value={staffOptions.find((o) => o.value === f.ServedBy) ?? staffOptions[0]}
-                onChange={(o) => set("ServedBy")(o?.value ?? null)} data-testid="walkin-servedby" />
-            ) : <span />}
             <FormGridSpan>
               {label("What happened *")}
               <OutcomeChoices value={f.Outcome} onChange={set("Outcome")} disabled={locked} />
               {errors.Outcome && <Box role="alert" sx={{ color: p.error.main, fontSize: fs(12), mt: 0.5 }}>{errors.Outcome}</Box>}
               {locked && <Box sx={{ color: p.text.tertiary, fontSize: fs(12), mt: 0.5 }}>This walk-in already made a lead or a bill — void it and log it again to change what happened.</Box>}
             </FormGridSpan>
+            {f.Outcome && !browsing && (
+              <>
+                <TextInput label="Name" required value={f.Name} onChange={(e) => set("Name")(e.target.value)} error={errors.Name} data-testid="walkin-name" />
+                <TextInput label="PIN code" required inputMode="numeric" value={pin} error={errors.Pincode}
+                  hint={f.Pincode == null && storePin ? "The showroom's PIN; type the customer's if different" : undefined}
+                  onChange={(e) => set("Pincode")(e.target.value.replace(/\D/g, "").slice(0, 6))} data-testid="walkin-pin" />
+              </>
+            )}
+            {f.Outcome && (
+              <FormGridSpan>
+                {label("Looking for")}
+                <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }} data-testid="walkin-categories">
+                  {categories.map((c) => {
+                    const on = f.CategoryIds.includes(c.Id);
+                    return <Chip key={c.Id} label={c.Value} variant={on ? "solid" : "outlined"} tone={on ? "primary" : "default"} onClick={() => toggleCategory(c.Id)} data-testid={`cat-${c.Id}`} />;
+                  })}
+                  {!categories.length && <span style={{ fontSize: fs(13), color: p.text.tertiary }}>No product categories yet (Settings › Lookups).</span>}
+                </Box>
+              </FormGridSpan>
+            )}
+            {f.Outcome && !browsing && (
+              <>
+                <ModelLookup label="Model looked at" value={f.product} onChange={pickModel} data-testid="walkin-model" />
+                <Combobox label="Brand" options={brandOptions} value={brandOptions.find((b) => b.value === f.BrandId) ?? null}
+                  onChange={(o) => set("BrandId")(o?.value ?? null)} data-testid="walkin-brand" />
+              </>
+            )}
             {f.Outcome === "purchased" && (
               <>
                 <TextInput label="Bill amount" required inputMode="decimal" leftAdornment="₹" value={f.BillAmount} error={errors.BillAmount}
@@ -359,6 +381,10 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
                 </FormGridSpan>
               </>
             )}
+            {(f.Outcome === "considering" || f.Outcome === "followup") && (
+              <TextInput label="Budget" inputMode="decimal" leftAdornment="₹" value={f.Budget} error={errors.Budget}
+                onChange={(e) => set("Budget")(e.target.value)} data-testid="walkin-budget" />
+            )}
             {needsFollow && (
               <>
                 <DueInputs dateLabel="Follow up on" required date={f.FollowDate} time={f.FollowTime}
@@ -366,12 +392,20 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
                 {errors.FollowDate && <FormGridSpan><Box role="alert" sx={{ color: p.error.main, fontSize: fs(12) }}>{errors.FollowDate}</Box></FormGridSpan>}
               </>
             )}
-            <FormGridSpan>
-              <TextArea label="Note" rows={2} value={f.Note} onChange={(e) => set("Note")(e.target.value)} data-testid="walkin-note" />
-            </FormGridSpan>
-            <FormGridSpan>
-              <Checkbox label="OK to message on WhatsApp" checked={f.WaOptIn} onChange={(e) => set("WaOptIn")(e.target.checked)} data-testid="walkin-wa" />
-            </FormGridSpan>
+            {f.Outcome && (staff.length > 0 || (f.ServedBy && f.ServedBy !== me)) && (
+              <Combobox label="Served by" options={staffOptions} disableClearable value={staffOptions.find((o) => o.value === f.ServedBy) ?? staffOptions[0]}
+                onChange={(o) => set("ServedBy")(o?.value ?? null)} data-testid="walkin-servedby" />
+            )}
+            {f.Outcome && (
+              <FormGridSpan>
+                <TextArea label="Note" rows={2} value={f.Note} onChange={(e) => set("Note")(e.target.value)} data-testid="walkin-note" />
+              </FormGridSpan>
+            )}
+            {f.Outcome && (
+              <FormGridSpan>
+                <Checkbox label="OK to message on WhatsApp" checked={f.WaOptIn} onChange={(e) => set("WaOptIn")(e.target.checked)} data-testid="walkin-wa" />
+              </FormGridSpan>
+            )}
           </FormGrid>
           {error && (
             <Box role="alert" data-testid="walkin-error" sx={{ background: p.error.subtle, border: `1px solid ${p.error.border}`, borderRadius: fs(8), p: `${fs(10)} ${fs(12)}`, fontSize: fs(13) }}>
