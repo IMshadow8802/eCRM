@@ -240,7 +240,8 @@ export default function HomeScreen() {
   // The door count is a showroom manager's: leads edit with Office reach or wider (the server re-checks).
   const doorKeeper = leadsAccess.edit && ["Office", "OfficeTree", "Company"].includes(leadsAccess.reach ?? "");
   const doorSheet = useRef<SheetRef>(null);
-  const doorCount = homeStore?.DoorCount;
+  // What was typed, not the corrected figure (a count below the walk-ins counts as the walk-ins).
+  const doorCount = homeStore ? (homeStore.DoorEntered !== undefined ? homeStore.DoorEntered : homeStore.DoorCount) : undefined;
   // One object per count: a new prefill object would reseed the sheet and wipe what is typed.
   const doorInitial = useMemo(() => (doorCount != null ? { count: String(doorCount) } : undefined), [doorCount]);
   const [doorError, setDoorError] = useState<string | null>(null);
@@ -350,7 +351,7 @@ export default function HomeScreen() {
           variant="onBrand"
           size="sm"
           icon={DoorOpen}
-          title={homeStore.DoorCount != null ? `Door count ${homeStore.DoorCount} · Edit` : "Enter today's door count"}
+          title={doorCount != null ? `Door count ${doorCount} · Edit` : "Enter today's door count"}
           onPress={() => {
             setDoorError(null);
             doorSheet.current?.present();

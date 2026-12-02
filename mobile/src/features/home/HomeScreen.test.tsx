@@ -793,4 +793,12 @@ describe("164 · shop floor", () => {
     await waitFor(() => expect(saveFootfall).toHaveBeenLastCalledWith({ BranchId: 4, DoorCount: 120 }));
     expect(await screen.findByText("Door count saved")).toBeOnTheScreen();
   });
+
+  it("the door-count edit shows the count as typed, not the corrected one (173_c: a count below the walk-ins counts as the walk-ins)", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, DoorCount: 36, DoorEntered: 25 }] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    await fireEvent.press(await screen.findByText("Door count 25 · Edit"));
+    expect(screen.getByDisplayValue("25")).toBeOnTheScreen();
+  });
 });

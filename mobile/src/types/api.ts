@@ -1129,7 +1129,10 @@ export interface WalkInStoreToday {
   BranchId: number;
   BranchName: string;
   WalkIns: number;
+  /** The door count the figures use: the larger of the typed count and the walk-ins (173_c). */
   DoorCount: number | null;
+  /** The door count as typed (173_c; absent before it). The edit control shows this. */
+  DoorEntered?: number | null;
   Bills: number;
   Revenue: number;
 }
