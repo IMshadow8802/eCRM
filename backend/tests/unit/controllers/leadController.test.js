@@ -1046,3 +1046,74 @@ describe("audit trace (F6)", () => {
     expect(logActivity).not.toHaveBeenCalled();
   });
 });
+
+describe("leadController.save — phone enquiry (177)", () => {
+  const ok = (Id = 42) => ({ recordset: [{ ResponseCode: 200, ResponseMess: "Lead saved successfully", Id }] });
+  const body = (extra) => ({ ...EDIT_BODY, Id: 0, OwnerId: null, ...extra });
+
+  it("puts a new lead in the office it was sent to when the caller may write there", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok());
+    const req = baseReq({ scope: { ...rawReq().scope, branchIds: [2, 25], canWriteBranchIds: [2, 25] }, body: body({ BranchId: 25 }) });
+    const res = mockRes();
+    await leadController.save(req, res);
+    expect(calls("sp_SaveLead")[0][1].BranchId).toBe(25);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it("refuses an office outside the caller's lead write reach, before the database", async () => {
+    const res = mockRes();
+    await leadController.save(baseReq({ body: body({ BranchId: 25 }) }), res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json.mock.calls[0][0].message).toBe("You cannot put a lead in that office");
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("ignores a BranchId on edit (the office moves only by transfer)", async () => {
+    mockLeadLookup(visibleLead);
+    database.executeStoredProcedure.mockResolvedValueOnce(ok(9));
+    const res = mockRes();
+    await leadController.save(baseReq({ body: { ...EDIT_BODY, BranchId: 25 } }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(calls("sp_SaveLead")[0][1].BranchId).toBe(2);
+  });
+
+  it("logs the inbound call after a create and says so", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok());
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ ResponseCode: 200, Id: 77 }] });
+    const res = mockRes();
+    await leadController.save(baseReq({ body: body({ InboundCall: true, Remarks: "wants a 55 inch TV" }) }), res);
+    expect(calls("sp_LogCall")[0][1]).toMatchObject({ CompId: 5, UserId: 7, LeadId: 42, TicketId: null, Direction: "in", Notes: "wants a 55 inch TV" });
+    expect(res.json.mock.calls[0][0].message).toBe("Lead saved successfully · call logged");
+  });
+
+  it("keeps the saved lead when the call cannot be logged, and names the assignee", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok());
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 3, FullName: "Vinod" }]] });
+    database.executeStoredProcedure.mockRejectedValueOnce(new Error("down"));
+    const res = mockRes();
+    await leadController.save(baseReq({ body: body({ OwnerId: 3, InboundCall: 1 }) }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].message).toBe("Lead saved and assigned to Vinod · the call could not be logged");
+  });
+
+  it("logs no call on edit, without the flag, or when the save is refused", async () => {
+    mockLeadLookup(visibleLead);
+    database.executeStoredProcedure.mockResolvedValueOnce(ok(9));
+    await leadController.save(baseReq({ body: { ...EDIT_BODY, InboundCall: true } }), mockRes());
+    database.executeStoredProcedure.mockResolvedValueOnce(ok());
+    await leadController.save(baseReq({ body: body() }), mockRes());
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ ResponseCode: 403, ResponseMess: "No", Id: 0 }] });
+    const res = mockRes();
+    await leadController.save(baseReq({ body: body({ InboundCall: true }) }), res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(calls("sp_LogCall")).toHaveLength(0);
+  });
+
+  it("answers false for a refused call row", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok());
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ ResponseCode: 404 }] });
+    const res = mockRes();
+    await leadController.save(baseReq({ body: body({ InboundCall: "true" }) }), res);
+    expect(res.json.mock.calls[0][0].message).toBe("Lead saved successfully · the call could not be logged");
+  });
+});

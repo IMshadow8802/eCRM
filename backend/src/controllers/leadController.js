@@ -79,13 +79,32 @@ async function assignedMessage(CompId, UserId, OwnerId) {
   }
 }
 
+// 177: the inbound call of a phone enquiry. A failure keeps the saved lead and says so.
+async function logInboundCall(CompId, UserId, LeadId, Remarks) {
+  try {
+    const result = await database.executeStoredProcedure("sp_LogCall", {
+      CompId, LeadId, TicketId: null, UserId, Direction: "in", OutcomeId: null,
+      Notes: Remarks ? String(Remarks).slice(0, 1000) : null, Duration: null, NextFollowupDate: null, FollowupRemarks: null,
+    });
+    return result.recordset?.[0]?.ResponseCode === 200;
+  } catch {
+    return false;
+  }
+}
+
 const leadController = {
   async save(req, res) {
     const { CompId, UserId } = actor(req);
+    const Id = positiveInt(req.body.Id) ?? 0;
     // A new lead starts in the caller's live home office (W6), not the one
     // frozen into the token at sign-in. sp_SaveLead ignores it on update.
-    const BranchId = req.access?.primaryBranchId ?? null;
-    const Id = positiveInt(req.body.Id) ?? 0;
+    // 177: "Send to <store>" (the PIN hint) names another office on create —
+    // only one the caller may write leads into.
+    const sendTo = Id === 0 ? positiveInt(req.body.BranchId) : null;
+    if (sendTo && !scopeFor(req, "leads").canWriteBranchIds.includes(sendTo)) {
+      return responseHelper.error(res, "You cannot put a lead in that office", "FORBIDDEN", 403);
+    }
+    const BranchId = sendTo ?? req.access?.primaryBranchId ?? null;
     const fields = pick(req.body, LEAD_FIELDS);
     // Before anything touches the DB. sp_ConvertLead matches a customer on this
     // column, so it has to mean one thing: ten digits (utils/mobile.js).
@@ -136,8 +155,15 @@ const leadController = {
       SetTerms: partnerSent && canTerms && Object.prototype.hasOwnProperty.call(req.body, "CommType") ? 1 : 0,
     };
     const OwnerId = Id === 0 ? positiveInt(fields.OwnerId) : null;
+    // 177: a phone enquiry logs the call that brought it (sp_LogCall, the one tblCall writer), after the lead exists.
+    const inbound = Id === 0 && bit(req.body.InboundCall);
     return runSp(res, "sp_SaveLead", { Id, CompId, BranchId, UserId, ...fields, ...partner }, "Failed to save lead",
-      OwnerId ? () => assignedMessage(CompId, UserId, OwnerId) : undefined);
+      OwnerId || inbound ? async (_result, row) => {
+        const said = (OwnerId && await assignedMessage(CompId, UserId, OwnerId)) || null;
+        if (!inbound) return said;
+        const logged = await logInboundCall(CompId, UserId, row.Id, fields.Remarks);
+        return `${said || row.ResponseMess} · ${logged ? "call logged" : "the call could not be logged"}`;
+      } : undefined);
   },
 
   async fetch(req, res) {
