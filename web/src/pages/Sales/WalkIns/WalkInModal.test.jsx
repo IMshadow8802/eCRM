@@ -430,6 +430,19 @@ describe("WalkInModal — Bought from a lead (177)", () => {
     expect(cap.calls.returning).toBeUndefined();
   });
 
+  it("the lead's model comes from the price list and ticks its category (final pass: TV stayed unticked)", async () => {
+    const cap = mockShop({ lead: LEAD, models: [modelRow({ ProductId: 99, Code: "OTHER", CategoryId: 32 }), modelRow()] });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<WalkInModal open onClose={onClose} fromLeadId={88} />);
+    await waitFor(() => expect(screen.getByTestId("walkin-brand-input")).toHaveValue("Samsung"));
+    expect(cap.lookup).toMatchObject({ Q: LEAD.ProductName });
+    await user.type(screen.getByLabelText(/^Bill amount/), "41990");
+    await user.click(screen.getByTestId("walkin-save"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(cap.saveWalkIn).toMatchObject({ CategoryIds: [31], ProductId: 7, BrandId: 90 });
+  });
+
   it("fromLead keeps the home showroom when the lead's office is not a store, and drops a bad PIN", () => {
     const stores = [{ value: 25, label: "Rohini" }];
     expect(fromLead({ ...LEAD, BranchId: 1, Pincode: "12", ProductId: null }, stores)).toEqual({

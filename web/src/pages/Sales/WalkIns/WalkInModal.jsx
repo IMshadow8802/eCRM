@@ -33,7 +33,7 @@ import useAuthStore from "../../../stores/useAuthStore";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { QUOTATION_ENDPOINTS } from "../../../api/quotationQueries";
 import { call } from "../../../api/callingQueries";
-import { OUTCOMES, PIN_RE, WALKIN_ENDPOINTS, outcomeOf, refreshWalkIns, walkInWho } from "../../../api/shopQueries";
+import { OUTCOMES, PIN_RE, PRODUCT_ENDPOINTS, WALKIN_ENDPOINTS, outcomeOf, refreshWalkIns, walkInWho } from "../../../api/shopQueries";
 import { reportKey } from "../../../styles/tokens";
 import { formatDateTime } from "../../../utils/format";
 
@@ -209,6 +209,15 @@ export default function WalkInModal({ open, onClose, walkIn = null, fromLeadId =
     setFilledFrom(lead.Id);
     setF((x) => ({ ...x, ...fromLead(lead, stores) }));
   }
+  // The lead carries only the model's id and name: the price list fills in code, price, brand and
+  // category, and the category is ticked (final pass: TV stayed unticked). Mirrors the phone.
+  const { data: leadModels } = useApiQuery({
+    queryKey: ["model-lookup", lead?.ProductName ?? "", 8], endpoint: PRODUCT_ENDPOINTS.lookup,
+    params: { Q: lead?.ProductName, Top: 8 }, enabled: Boolean(lead?.ProductId && lead?.ProductName), showErrorMessage: false, retry: false,
+  });
+  const leadHit = lead ? leadModels?.models?.find((m) => Number(m.ProductId) === Number(lead.ProductId)) : null;
+  if (leadHit && f.product && f.product !== leadHit && f.product.ProductId === leadHit.ProductId && f.product.Code == null)
+    setF((x) => ({ ...x, product: leadHit, BrandId: leadHit.BrandId ?? x.BrandId, CategoryIds: withCategory(x.CategoryIds, leadHit) }));
   const pinned = Boolean(fromLeadId);
 
   const lookupReturning = !editing && !pinned && f.Mobile.length === 10 && Boolean(f.BranchId);
