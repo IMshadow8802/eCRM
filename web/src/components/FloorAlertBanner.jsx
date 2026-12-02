@@ -40,7 +40,7 @@ export default function FloorAlertBanner() {
             {a.Note ? ` · ${a.Note}` : ""}
             {` · ${a.AgeMin} min`}
           </Box>
-          <FloorActions alert={a} />
+          <FloorActions alert={a} labelled />
         </Box>
       ))}
     </Box>

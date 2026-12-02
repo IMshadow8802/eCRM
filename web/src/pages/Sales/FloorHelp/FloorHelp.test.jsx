@@ -145,6 +145,20 @@ describe("FloorAlertBanner", () => {
     expect(await screen.findByTestId("floor-banner-11")).toHaveTextContent("Help needed · Rohini · Rohit Sharma · Price approval");
     expect(screen.getByTestId("floor-banner-14")).toHaveTextContent("You are helping");
     expect(screen.queryByTestId("floor-banner-13")).toBeNull();
+    // words, not faint icons, in the banner (seen live: two tiny ghost icons)
+    expect(screen.getByTestId("ack-alert-11")).toHaveTextContent("I'm coming");
+    expect(screen.getByTestId("resolve-alert-11")).toHaveTextContent("Resolve");
+    expect(screen.queryByTestId("ack-alert-14")).toBeNull();
+  });
+
+  it("banner: my own open ask (if it ever lands there) says Withdraw and resolves with a note", async () => {
+    mockFloor({ alerts: [alertRow({ Id: 15, WaitingOnMe: true, Mine: true, CanAct: false })] });
+    renderWithProviders(<FloorAlertBanner />);
+    const btn = await screen.findByTestId("resolve-alert-15");
+    expect(btn).toHaveTextContent("Withdraw");
+    expect(screen.queryByTestId("ack-alert-15")).toBeNull();
+    await userEvent.click(btn);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("renders nothing and fetches nothing without the floor-help menu", async () => {
