@@ -4,12 +4,15 @@ import { Helmet } from "react-helmet-async";
 import { Box } from "@mui/material";
 import { MaterialReactTable } from "material-react-table";
 import { useSearchParams } from "react-router-dom";
-import { Eye, Pencil, Plus } from "lucide-react";
+import { Eye, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 
-import { Button, Chip, IconButton, Tooltip } from "../../components/ui";
+import { Button, Chip, IconButton, Switch, Tooltip } from "../../components/ui";
 import PageHeader from "../../components/ui/PageHeader";
 import useServerTable from "../../hooks/useServerTable";
-import { useAccess } from "../../hooks/useAccess";
+import { useAccess, useIsAdmin } from "../../hooks/useAccess";
+import { useApiMutation } from "../../hooks/useApiMutation";
+import { useConfirmation } from "../../hooks/useConfirmation";
+import ConfirmationDialog from "../../components/ConfirmationDialog";
 import { SUPPORT_ENDPOINTS } from "../../api/supportQueries";
 import { formatDate } from "../../utils/format";
 import CustomerFormModal from "./CustomerFormModal";
@@ -36,6 +39,24 @@ const Customers = () => {
   const [multiOffice, setMultiOffice] = useState(false);
   // Counts are visible complaints only (server); without complaints View they are not drawn.
   const seesComplaints = useAccess("complaints").view;
+  // Recycle bin (170): a deleted customer is IsActive 0. Delete, restore and
+  // delete forever are admin acts (requireAdmin on all three routes).
+  const isAdmin = useIsAdmin();
+  const [showDeleted, setShowDeleted] = useState(false);
+  const confirmation = useConfirmation();
+  const remove = useApiMutation({ endpoint: SUPPORT_ENDPOINTS.customers.deleteCustomer, successMessage: "Customer moved to the recycle bin", invalidateQueries: [["customers"]] });
+  const restore = useApiMutation({ endpoint: SUPPORT_ENDPOINTS.customers.restoreCustomer, successMessage: "Customer restored", invalidateQueries: [["customers"]] });
+  const purge = useApiMutation({ endpoint: SUPPORT_ENDPOINTS.customers.purgeCustomer, successMessage: "Customer deleted forever", invalidateQueries: [["customers"]] });
+  const askDelete = (c) => confirmation.showConfirmation({
+    title: "Delete customer", type: "warning", confirmText: "Delete",
+    message: `${c.Name} moves to the recycle bin ("Show deleted"). An admin can restore it from there.`,
+    onConfirm: () => remove.mutateAsync({ Id: c.Id }),
+  });
+  const askPurge = (c) => confirmation.showConfirmation({
+    title: "Delete forever", type: "danger", confirmText: "Delete forever",
+    message: `${c.Name} will be removed for good. This cannot be undone.`,
+    onConfirm: () => purge.mutateAsync({ Id: c.Id }),
+  });
 
   const columns = useMemo(() => [
     { accessorKey: "Name", header: "Name", enableSorting: true },
@@ -55,15 +76,26 @@ const Customers = () => {
   const { table, data } = useServerTable({
     columns, queryKey: "customers", endpoint: SUPPORT_ENDPOINTS.customers.fetchCustomers, dataKey: "customers",
     initialPageSize: 25, getRowId: (row) => row.Id,
+    extraParams: { IsActive: showDeleted ? 0 : 1 },
     enableRowActions: true,
     displayColumnDefOptions: { "mrt-row-actions": { grow: false, header: "Actions" } },
-    muiTableBodyRowProps: ({ row }) => ({ hover: true, sx: { cursor: "pointer" }, onClick: () => setDetailId(row.original.Id) }),
-    renderRowActions: ({ row }) => (
+    muiTableBodyRowProps: ({ row }) => (showDeleted ? { hover: true }
+      : { hover: true, sx: { cursor: "pointer" }, onClick: () => setDetailId(row.original.Id) }),
+    renderTopToolbarCustomActions: () => (isAdmin
+      ? <Switch size="sm" label="Show deleted" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} data-testid="show-deleted-customers" />
+      : null),
+    renderRowActions: ({ row }) => (showDeleted ? (
+      <Box sx={{ display: "flex", gap: 0.5 }}>
+        <Tooltip title="Restore to the customer list"><IconButton size="sm" variant="ghost" tone="success" aria-label="Restore customer" data-testid={`restore-customer-${row.original.Id}`} onClick={() => restore.mutate({ Id: row.original.Id })}><RotateCcw size={16} /></IconButton></Tooltip>
+        <Tooltip title="Delete forever"><IconButton size="sm" variant="ghost" tone="error" aria-label="Delete customer forever" data-testid={`purge-customer-${row.original.Id}`} onClick={() => askPurge(row.original)}><Trash2 size={16} /></IconButton></Tooltip>
+      </Box>
+    ) : (
       <Box sx={{ display: "flex", gap: 0.5 }} onClick={(e) => e.stopPropagation()}>
         <Tooltip title="View customer & complaints"><IconButton size="sm" variant="ghost" tone="primary" aria-label="View customer" data-testid={`view-customer-${row.original.Id}`} onClick={() => setDetailId(row.original.Id)}><Eye size={16} /></IconButton></Tooltip>
         <Tooltip title="Edit details"><IconButton size="sm" variant="ghost" tone="info" aria-label="Edit customer" data-testid={`edit-customer-${row.original.Id}`} onClick={() => setEditCustomer(row.original)}><Pencil size={16} /></IconButton></Tooltip>
+        {isAdmin && <Tooltip title="Move to the recycle bin"><IconButton size="sm" variant="ghost" tone="error" aria-label="Delete customer" data-testid={`delete-customer-${row.original.Id}`} onClick={() => askDelete(row.original)}><Trash2 size={16} /></IconButton></Tooltip>}
       </Box>
-    ),
+    )),
   });
 
   const officeCount = new Set((data ?? []).map((r) => r.BranchId)).size;
@@ -89,6 +121,12 @@ const Customers = () => {
         open={createOpen || Boolean(editCustomer)}
         customer={editCustomer}
         onClose={() => { setCreateOpen(false); setEditCustomer(null); }}
+      />
+      <ConfirmationDialog
+        open={confirmation.isOpen} onClose={confirmation.hideConfirmation} onConfirm={confirmation.handleConfirm}
+        title={confirmation.confirmationState.title} message={confirmation.confirmationState.message}
+        confirmText={confirmation.confirmationState.confirmText} cancelText={confirmation.confirmationState.cancelText}
+        type={confirmation.confirmationState.type} isLoading={confirmation.isLoading}
       />
       <CustomerDetailModal
         customerId={detailId}

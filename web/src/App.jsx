@@ -32,6 +32,7 @@ const Teams = lazy(() => import("./pages/Master/Teams"));
 const Projects = lazy(() => import("./pages/Master/Projects"));
 const Groups = lazy(() => import("./pages/Master/Groups"));
 const Offices = lazy(() => import("./pages/Master/Offices"));
+const AuditLog = lazy(() => import("./pages/Master/AuditLog"));
 
 // Sales module (leads, calls, follow-ups, products)
 const Partners = lazy(() => import("./pages/Sales/Partners/Partners"));
@@ -101,6 +102,7 @@ export const routesConfig = [
   { path: "/projects/*", element: <ProtectedRoute element={<Projects />} /> },
   { path: "/groups/*", element: <ProtectedRoute element={<Groups />} /> },
   { path: "/offices/*", element: <ProtectedRoute element={<Offices />} /> },
+  { path: "/audit-log", element: <ProtectedRoute element={<AuditLog />} /> }, // F6, admin (menu 170)
   // Sales module — leads, calls, follow-ups, products, reports.
   // The pipeline board is gone (spec 1). Bookmarks land on the list.
   { path: "/sales/pipeline", element: <Navigate to="/sales/leads" replace /> },

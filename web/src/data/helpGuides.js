@@ -781,4 +781,16 @@ export const HELP_GUIDES = {
       },
     ],
   },
+  auditLog: {
+    titleHi: "Audit log कैसे पढ़ें",
+    titleEn: "How to read the Audit log",
+    steps: [
+      { hi: "हर पंक्ति एक काम है: किसने, कब, क्या किया और किस record पर। साइन-इन, साइन-आउट और गलत password से रुका साइन-इन भी यहाँ दिखते हैं।",
+        en: "Each line is one act: who did what, when, to which record. Sign-ins, sign-outs and sign-ins refused for a wrong password show here too." },
+      { hi: "Lead और complaint के बदलाव उनके अपने timeline में हैं; यहाँ उनका सिर्फ़ delete दिखता है, क्योंकि delete के बाद timeline नहीं बचता।",
+        en: "Lead and complaint edits are on each record's own timeline; only their deletion shows here, because a deleted record's timeline goes with it." },
+      { hi: "ऊपर व्यक्ति, काम, record और तारीख से छाँटें; खोज बॉक्स details और नाम में ढूँढता है।",
+        en: "Filter by person, action, record and dates; the search box looks in the details and names." },
+    ],
+  },
 };

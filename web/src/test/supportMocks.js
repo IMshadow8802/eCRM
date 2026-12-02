@@ -154,6 +154,14 @@ export function mockCustomerEndpoints(cap = {}, { customers = [customerRow()], d
       cap.delete = await request.json();
       return json({ Id: cap.delete.Id, ResponseCode: 200, ResponseMess: "Deleted" });
     }),
+    http.post("*/api/customers/restoreCustomer", async ({ request }) => {
+      cap.restore = await request.json();
+      return json({ Id: cap.restore.Id, ResponseCode: 200, ResponseMess: "Customer restored" });
+    }),
+    http.post("*/api/customers/purgeCustomer", async ({ request }) => {
+      cap.purge = await request.json();
+      return json({ Id: cap.purge.Id, ResponseCode: 200, ResponseMess: "Customer deleted forever" });
+    }),
   );
   return cap;
 }
