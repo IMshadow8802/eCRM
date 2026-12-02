@@ -14,6 +14,7 @@ const { positiveInt, pageParams } = require("../utils/controllerKit");
 const { applyMobiles } = require("../utils/mobile");
 const { parseDay } = require("../utils/reportKit");
 const attachmentController = require("./attachmentController");
+const { logActivity, ACTIONS } = require("../utils/activityLogger");
 
 const TEMPLATE_CODES = ["classic", "modern", "minimal"];
 const STATUSES = ["draft", "final", "accepted", "rejected", "superseded", "unused"];
@@ -268,6 +269,7 @@ const quotationController = {
         return responseHelper.error(res, message, "SP_ERROR", spResponse.ResponseCode);
       }
       await attachmentController.cascadeDelete(CompId, "quotation", QuotationId);
+      await logActivity({ entityType: "Quotation", entityId: QuotationId, action: ACTIONS.DELETED, req, description: "Deleted draft quotation" });
       return responseHelper.success(res, message, spResponse);
     } catch (err) {
       console.error("sp_DeleteQuotation error:", err);

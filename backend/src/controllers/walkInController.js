@@ -13,6 +13,7 @@ const { normalizeMobile } = require("../utils/mobile");
 const { dayKey, dateKey } = require("../utils/workCalendar");
 const { pagination } = require("../services/callingService");
 const dailySummary = require("../services/dailySummary");
+const { logActivity, ACTIONS } = require("../utils/activityLogger");
 
 const OUTCOMES = ["purchased", "considering", "followup", "browsing"];
 const MAX_ROWS = 2000;
@@ -60,8 +61,9 @@ module.exports = {
     const Void = bit(b.Void);
     if (Void) {
       if (!Id) return validationError(res, "Pick a walk-in to void");
-      return relay(res, lastRow(await database.executeStoredProcedure("sp_SaveWalkIn", { CompId, UserId, Id, Void: 1 })),
-        (r) => ({ Id: r.Id, LeadId: r.LeadId ?? null, CustomerId: r.CustomerId ?? null }));
+      const row = lastRow(await database.executeStoredProcedure("sp_SaveWalkIn", { CompId, UserId, Id, Void: 1 }));
+      if (spOk(row)) await logActivity({ entityType: "WalkIn", entityId: Id, action: ACTIONS.DELETED, req, description: "Voided walk-in" });
+      return relay(res, row, (r) => ({ Id: r.Id, LeadId: r.LeadId ?? null, CustomerId: r.CustomerId ?? null }));
     }
     const Mobile = normalizeMobile(b.Mobile);
     if (!Mobile) return validationError(res, MOBILE);

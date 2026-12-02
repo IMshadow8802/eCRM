@@ -1,3 +1,7 @@
+jest.mock("../../../src/utils/activityLogger", () => ({
+  ...jest.requireActual("../../../src/utils/activityLogger"),
+  logActivity: jest.fn(),
+}));
 jest.mock("../../../src/config/database", () => ({
   executeStoredProcedure: jest.fn(),
 }));
@@ -1021,5 +1025,24 @@ describe("leadController partner (spec 2026-10-10, merged procs)", () => {
       expect(d.commissions).toEqual([{ Id: 1, Amount: 5 }]);
       expect(d.lead).toMatchObject({ CommType: "pct", CommValue: 10 });
     });
+  });
+});
+
+describe("audit trace (F6)", () => {
+  const { logActivity } = require("../../../src/utils/activityLogger");
+  beforeEach(() => logActivity.mockReset());
+  it("a hard-deleted lead leaves one Deleted row naming it", async () => {
+    mockLeadLookup({ ...visibleLead, Name: "Ravi", MobileNo: "9876543210" });
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ ResponseCode: 200, ResponseMess: "Deleted" }] });
+    await leadController.delete(baseReq({ body: { Id: 9 } }), mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: "Lead", entityId: 9, action: "Deleted", description: "Deleted lead Ravi (9876543210)" }));
+  });
+
+  it("a refused delete logs nothing", async () => {
+    mockLeadLookup(visibleLead);
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ ResponseCode: 409, ResponseMess: "Lead has quotations" }] });
+    await leadController.delete(baseReq({ body: { Id: 9 } }), mockRes());
+    expect(logActivity).not.toHaveBeenCalled();
   });
 });

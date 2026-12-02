@@ -4,6 +4,17 @@ const jwt = require("jsonwebtoken");
 const { comparePassword } = require("../utils/encryption");
 const { buildAccess, publicAccess } = require("../middleware/access");
 const sessionService = require("../services/sessionService");
+const { logActivity, ACTIONS } = require("../utils/activityLogger");
+
+// Audit rows for sign-in (one viewer for everything; tblUserSession stays the
+// sign-in history). A failure is logged only for a KNOWN user (wrong password;
+// sp_ValidateUser returns no UserId for an inactive account) — the name typed
+// for an unknown one is not a person and has no company to file it under.
+const signInUser = (r) => ({ UserId: r.UserId, CompId: r.CompId, BranchId: r.BranchId });
+const failedSignIn = (req, r, why) => logActivity({
+  entityType: "User", entityId: r.UserId, action: ACTIONS.LOGIN_FAILED,
+  description: `Sign-in refused: ${why}`, req, user: signInUser(r),
+});
 
 // SP returns menu rows in PascalCase (MenuId, ParentId, CanAdd, ...).
 // We re-map to the camelCase shape the frontend already expects.
@@ -100,7 +111,10 @@ class AuthController {
       if (spResponse.ResponseCode === 200) {
         const isPasswordValid = await comparePassword(password, spResponse.Password);
 
-        if (!isPasswordValid) return badLogin(res);
+        if (!isPasswordValid) {
+          await failedSignIn(req, spResponse, "wrong password");
+          return badLogin(res);
+        }
 
         const accessResult = await database.executeStoredProcedure("sp_FetchUserAccess", {
           UserId: spResponse.UserId,
@@ -127,6 +141,8 @@ class AuthController {
         const token = jwt.sign(tokenPayload, process.env.JWT_SECRET, {
           expiresIn: process.env.JWT_EXPIRE || "24h",
         });
+        await logActivity({ entityType: "User", entityId: spResponse.UserId, action: ACTIONS.LOGIN,
+          description: "Signed in", req, user: signInUser(spResponse) });
 
         return res.status(200).json({
           success: true,
@@ -300,6 +316,7 @@ class AuthController {
   async logout(req, res) {
     try {
       await sessionService.end(req.user.Sid, "logout", req.user.CompId);
+      await logActivity({ entityType: "User", entityId: req.user.UserId, action: ACTIONS.LOGOUT, description: "Signed out", req });
       return res.status(200).json({
         success: true,
         message: "Logout successful",

@@ -14,6 +14,7 @@ const { actor } = require("../utils/actor");
 const { parseDay } = require("../utils/reportKit");
 const { cleanRows, MAX_CHUNK } = require("../utils/productImport");
 const { pagination } = require("../services/callingService");
+const { logActivity, ACTIONS } = require("../utils/activityLogger");
 
 // Numeric form fields arrive as strings from the web; the SP wants decimals.
 const num = (v) => (v === "" || v == null ? null : Number(v));
@@ -179,7 +180,11 @@ class ProductController {
       const result = await database.executeStoredProcedure("sp_FinishProductImport", {
         CompId, UserId, ImportId, RowsRead: Number.isInteger(n) && n >= 0 ? n : null,
       });
-      return relay(res, firstRow(result));
+      const row = firstRow(result);
+      // One row per import; per-product changes live in tblProductPriceLog.
+      if (spOk(row)) await logActivity({ entityType: "PriceImport", entityId: ImportId, action: ACTIONS.IMPORTED, req,
+        description: `Price list imported${Number.isInteger(n) ? ` (${n} rows read)` : ""}` });
+      return relay(res, row);
     },
     "Failed to finish the import",
     "PRODUCT_IMPORT_FINISH_ERROR",

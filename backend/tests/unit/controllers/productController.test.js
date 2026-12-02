@@ -1,3 +1,7 @@
+jest.mock("../../../src/utils/activityLogger", () => ({
+  ...jest.requireActual("../../../src/utils/activityLogger"),
+  logActivity: jest.fn(),
+}));
 jest.mock("../../../src/config/database", () => ({
   executeStoredProcedure: jest.fn(),
 }));
@@ -300,5 +304,20 @@ describe("productController.priceChanges", () => {
     jest.spyOn(console, "error").mockImplementation(() => {});
     await productController.priceChanges(baseReq({}), res);
     expect(res.status).toHaveBeenCalledWith(500);
+  });
+});
+
+describe("audit trace (F6)", () => {
+  const { logActivity } = require("../../../src/utils/activityLogger");
+  beforeEach(() => logActivity.mockReset());
+  it("a finished import leaves one Imported row; a refused finish none", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 9, ResponseCode: 200, ResponseMess: "Import finished" }]] });
+    await productController.finishImport(baseReq({ ImportId: 9, RowsRead: 40 }), mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: "PriceImport", entityId: 9, action: "Imported", description: "Price list imported (40 rows read)" }));
+    logActivity.mockReset();
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 9, ResponseCode: 404, ResponseMess: "Import not found" }]] });
+    await productController.finishImport(baseReq({ ImportId: 9 }), mockRes());
+    expect(logActivity).not.toHaveBeenCalled();
   });
 });

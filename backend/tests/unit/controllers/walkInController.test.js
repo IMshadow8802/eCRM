@@ -1,3 +1,7 @@
+jest.mock("../../../src/utils/activityLogger", () => ({
+  ...jest.requireActual("../../../src/utils/activityLogger"),
+  logActivity: jest.fn(),
+}));
 jest.mock("../../../src/config/database", () => ({ executeStoredProcedure: jest.fn() }));
 jest.mock("../../../src/services/dailySummary", () => ({ figures: jest.fn(), format: jest.fn() }));
 
@@ -345,5 +349,19 @@ describe("dailySummary", () => {
     const res = mockRes();
     await c.dailySummary(req({ Day: "2026-13-01" }), res);
     expect(res.status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe("audit trace (F6)", () => {
+  const { logActivity } = require("../../../src/utils/activityLogger");
+  beforeEach(() => logActivity.mockReset());
+  it("a void leaves one Deleted row; a refused void none", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[status(200, "Walk-in voided", { Id: 50 })]] });
+    await c.save(req({ Id: 50, Void: 1 }), mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({ entityType: "WalkIn", entityId: 50, action: "Deleted", description: "Voided walk-in" }));
+    logActivity.mockReset();
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[status(403, "Not yours to void", { Id: 50 })]] });
+    await c.save(req({ Id: 50, Void: 1 }), mockRes());
+    expect(logActivity).not.toHaveBeenCalled();
   });
 });

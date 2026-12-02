@@ -9,6 +9,7 @@ const { positiveInt, pageParams, optionalDateTime } = require("../utils/controll
 const { applyMobiles } = require("../utils/mobile");
 const { parseDay } = require("../utils/reportKit");
 const { termsError } = require("../utils/commission");
+const { logActivity, ACTIONS } = require("../utils/activityLogger");
 
 // Mutating SPs log their own activity server-side and return exactly one
 // status row: Id + ResponseCode + ResponseMess. `onOk(result, row)` runs on a
@@ -299,13 +300,17 @@ const leadController = {
   async delete(req, res) {
     const { CompId } = actor(req);
     const { Id } = req.body;
-    if (!(await assertRecordAccess(req, res, "lead", Id, "write"))) return;
+    const lead = await assertRecordAccess(req, res, "lead", Id, "write");
+    if (!lead) return;
     try {
       const result = await database.executeStoredProcedure("sp_DeleteLead", { Id, CompId });
       const spResponse = result.recordset[0];
       const message = spResponse.ResponseMess || spResponse.ResponseMessage;
       if (spResponse.ResponseCode === 200) {
         await attachmentController.cascadeDelete(CompId, "lead", Id);
+        // A hard delete wipes the lead's timeline; this row is the only trace left.
+        await logActivity({ entityType: "Lead", entityId: Number(Id), action: ACTIONS.DELETED, req,
+          description: `Deleted lead ${lead.Name ?? ""}${lead.MobileNo ? ` (${lead.MobileNo})` : ""}`.trim() });
         return responseHelper.success(res, message, spResponse);
       }
       return responseHelper.error(res, message, "SP_ERROR", spResponse.ResponseCode);

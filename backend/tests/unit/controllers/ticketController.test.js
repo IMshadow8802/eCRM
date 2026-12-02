@@ -1,3 +1,7 @@
+jest.mock("../../../src/utils/activityLogger", () => ({
+  ...jest.requireActual("../../../src/utils/activityLogger"),
+  logActivity: jest.fn(),
+}));
 jest.mock("../../../src/config/database", () => ({
   executeStoredProcedure: jest.fn(),
 }));
@@ -973,5 +977,25 @@ describe("ticketController brand desk (172)", () => {
     database.executeStoredProcedure.mockResolvedValueOnce(okRow());
     await ticketController.setBrandRef(baseReq({ body: { TicketId: 1, BrandId: 0, BrandTicketNo: "" } }), mockRes());
     expect(calls()[1][1]).toMatchObject({ BrandId: 0, BrandTicketNo: "", MarkSent: 0 });
+  });
+});
+
+describe("audit trace (F6)", () => {
+  const { logActivity } = require("../../../src/utils/activityLogger");
+  beforeEach(() => logActivity.mockReset());
+  it("a hard-deleted complaint leaves one Deleted row naming it", async () => {
+    mockTicketLookup({ ...editable, TicketNo: "CMP-7", Subject: "No cooling" });
+    database.executeStoredProcedure.mockResolvedValueOnce(okRow());
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[]] });
+    await ticketController.delete(baseReq({ body: { Id: 1 } }), mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: "Complaint", entityId: 1, action: "Deleted", description: "Deleted complaint CMP-7 - No cooling" }));
+  });
+
+  it("a refused delete logs nothing", async () => {
+    mockTicketLookup(editable);
+    database.executeStoredProcedure.mockResolvedValueOnce(spRefusal(404, "Complaint not found"));
+    await ticketController.delete(baseReq({ body: { Id: 1 } }), mockRes());
+    expect(logActivity).not.toHaveBeenCalled();
   });
 });

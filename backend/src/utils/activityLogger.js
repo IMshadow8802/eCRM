@@ -34,6 +34,10 @@ const ACTIONS = {
   LOGOUT: "Logout",
   PERMISSION_CHANGED: "PermissionChanged",
   PASSWORD_RESET: "PasswordReset",
+  LOGIN_FAILED: "LoginFailed", // a known user, wrong password or inactive (no row for an unknown name)
+  RESTORED: "Restored",
+  PURGED: "Purged", // deleted forever
+  IMPORTED: "Imported",
 };
 
 async function logActivity({
@@ -45,8 +49,11 @@ async function logActivity({
   newValue = null,
   description = null,
   req,
+  // The person when there is no session yet (sign-in): { UserId, CompId, BranchId }.
+  user = null,
 }) {
-  if (!req || !req.user) return;
+  const who = user || req?.user;
+  if (!who || !who.UserId || !who.CompId) return;
   if (!entityType || entityId == null || !action) return;
 
   try {
@@ -57,15 +64,15 @@ async function logActivity({
       FieldName: fieldName,
       OldValue: oldValue != null ? String(oldValue) : null,
       NewValue: newValue != null ? String(newValue) : null,
-      Description: description,
-      UserId: req.user.UserId,
-      CompId: req.user.CompId,
-      BranchId: req.user.BranchId,
-      IpAddress: req.ip || null,
-      UserAgent: (req.headers && req.headers["user-agent"]) || null,
+      Description: description != null ? String(description).slice(0, 500) : null,
+      UserId: who.UserId,
+      CompId: who.CompId,
+      BranchId: who.BranchId ?? 0, // the column is NOT NULL; 0 = no office
+      IpAddress: req?.ip || null,
+      UserAgent: req?.headers?.["user-agent"]?.slice(0, 500) || null,
     });
   } catch (err) {
-    console.error("activityLogger failed:", err.message);
+    console.warn("activityLogger failed:", err.message);
   }
 }
 
