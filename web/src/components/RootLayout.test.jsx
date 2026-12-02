@@ -43,6 +43,7 @@ vi.mock("../realtime/SocketProvider", () => ({
 
 vi.mock("./ReauthDialog", () => ({ __esModule: true, default: () => <div data-testid="reauth" /> }));
 vi.mock("./PresenceNoticeDialog", () => ({ __esModule: true, default: () => <div data-testid="notice" /> }));
+vi.mock("./FloorAlertBanner", () => ({ __esModule: true, default: () => <div data-testid="floor-banner-slot" /> }));
 const heartbeat = vi.fn();
 vi.mock("../hooks/useHeartbeat", () => ({ __esModule: true, default: () => heartbeat() }));
 
@@ -98,6 +99,14 @@ describe("RootLayout", () => {
     renderLayout();
     expect(screen.getByTestId("reauth")).toBeInTheDocument();
     expect(screen.getByTestId("notice")).toBeInTheDocument();
+  });
+
+  it("mounts the floor-help banner slot only when authenticated (171)", () => {
+    renderLayout();
+    expect(screen.queryByTestId("floor-banner-slot")).not.toBeInTheDocument();
+    mockIsAuthenticated = true;
+    renderLayout();
+    expect(screen.getByTestId("floor-banner-slot")).toBeInTheDocument();
   });
 
   it("toggles sidebar collapse and persists the choice", () => {
