@@ -46,6 +46,9 @@ const trimmed = (s) => (blank(s) ? null : String(s).trim());
 // Default 1, never null: sp_FetchCustomers declares @IsActive BIT = 1 and 086
 // defines no meaning for NULL. Only an explicit false / 0 / "false" / "0" is 0.
 const activeBit = (v) => (v === false || v === 0 || v === "false" || v === "0" ? 0 : 1);
+// The recycle bin (IsActive 0) is admin-only: everyone else sees a deleted
+// customer exactly like a missing one, in lists and by id.
+const binHidden = (req, row) => row && row.IsActive === false && !req.scope?.isAdmin;
 
 // A customer's owner is whoever created it. RS1 comes back whatever the caller's
 // reach (132); Node applies `scope` (default: the route's) — ticketController
@@ -56,7 +59,7 @@ async function assertCustomerVisible(req, res, customerId, scope = req.scope) {
     CompId, CustomerId: Number(customerId) || 0, UserId,
   });
   const row = r.recordsets?.[0]?.[0] || null;
-  if (row && canSeeRecord({ ...req, scope }, row, "CreatedBy")) return row;
+  if (row && !binHidden(req, row) && canSeeRecord({ ...req, scope }, row, "CreatedBy")) return row;
   responseHelper.error(res, "You do not have access to this customer", "FORBIDDEN", 403);
   return null;
 }
@@ -121,7 +124,7 @@ const customerController = {
         PageSize,
         SearchTerm: trimmed(SearchTerm),
         BranchId: positiveInt(BranchId),
-        IsActive: activeBit(IsActive),
+        IsActive: req.scope?.isAdmin ? activeBit(IsActive) : 1,
         ...scopeParams(req, "customers"),
       });
 
@@ -156,7 +159,7 @@ const customerController = {
       const customer = rs[0]?.[0] || null;
       // Hidden answers exactly like missing (X404): no walking ids to learn
       // which customers exist.
-      if (!customer || !canSeeRecord(req, customer, "CreatedBy")) {
+      if (!customer || binHidden(req, customer) || !canSeeRecord(req, customer, "CreatedBy")) {
         return responseHelper.error(res, "Customer not found", "NOT_FOUND", 404);
       }
       return responseHelper.success(res, "Customer detail fetched successfully", {

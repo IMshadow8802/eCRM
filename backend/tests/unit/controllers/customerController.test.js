@@ -213,10 +213,19 @@ describe("customerController.fetch", () => {
     expect(res.json.mock.calls[0][0].data.pagination).toEqual({ currentPage: 3, pageSize: 1000, totalRecords: 0, totalPages: 1 });
   });
 
-  it("sends IsActive 0 for an explicit false and nulls a junk BranchId / blank search", async () => {
+  const adminScope = { reach: "Company", primaryBranchId: 2, branchIds: null, ownerIds: null, canWriteBranchIds: null, isAdmin: true };
+
+  it("sends IsActive 0 for an admin's explicit false and nulls a junk BranchId / blank search", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[], []] });
-    await customerController.fetch(baseReq({ body: { IsActive: false, BranchId: "abc", SearchTerm: "  " } }), mockRes());
+    await customerController.fetch(baseReq({ scope: adminScope, body: { IsActive: false, BranchId: "abc", SearchTerm: "  " } }), mockRes());
     expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ IsActive: 0, BranchId: null, SearchTerm: null });
+  });
+
+  // REGRESSION (T6 live test): a non-admin posting IsActive 0 read the recycle bin.
+  it("T6 regression: a non-admin always gets live customers, whatever IsActive says", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[], []] });
+    await customerController.fetch(baseReq({ body: { IsActive: 0 } }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ IsActive: 1 });
   });
 
   it("passes the customers scope (office + CreatedBy owner)", async () => {
@@ -290,6 +299,28 @@ describe("customerController.detail", () => {
     expect(hidden.status).toHaveBeenCalledWith(404);
     const strip = ({ timestamp, ...rest }) => rest;
     expect(strip(hidden.json.mock.calls[0][0])).toEqual(strip(missing.json.mock.calls[0][0]));
+  });
+
+  // REGRESSION (T6 live test): a non-admin could open a binned customer by id.
+  it("T6 regression: a deleted customer reads as missing to a non-admin, opens for an admin", async () => {
+    const binned = { recordsets: [[{ Id: 31, BranchId: 2, CreatedBy: 7, IsActive: false }], []] };
+    database.executeStoredProcedure.mockResolvedValueOnce(binned);
+    const res = mockRes();
+    await customerController.detail(baseReq({ body: { CustomerId: 31 } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    database.executeStoredProcedure.mockResolvedValueOnce(binned);
+    const admin = mockRes();
+    const scope = { reach: "Company", primaryBranchId: 2, branchIds: null, ownerIds: null, canWriteBranchIds: null, isAdmin: true };
+    await customerController.detail(baseReq({ scope, body: { CustomerId: 31 } }), admin);
+    expect(admin.json.mock.calls[0][0].data.customer.Id).toBe(31);
+  });
+
+  it("T6 regression: a non-admin cannot edit a deleted customer (403 before the save)", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 31, BranchId: 2, CreatedBy: 7, IsActive: false }]] });
+    const res = mockRes();
+    await customerController.save(baseReq({ body: { Id: 31, Name: "X", Mobile: "9811111111" } }), res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(database.executeStoredProcedure).toHaveBeenCalledTimes(1);
   });
 
   it("400s without a CustomerId before touching the DB", async () => {
