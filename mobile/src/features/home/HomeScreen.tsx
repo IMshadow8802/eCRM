@@ -32,6 +32,7 @@ import { firstOpenStatus, followUpTypeLabel, parseDate, openValue as sumOpenValu
 import { complaintCountQuery, complaintQueueParams, type ComplaintQueue } from "../support/ticketHelpers";
 import { greetingFor, longDate } from "../tasks/greeting";
 import { WALKIN_TODAY_QUERY } from "../walkins/walkInHelpers";
+import { FloorHelpCard } from "../floor/FloorHelpCard";
 import { CommissionCard } from "../commission/CommissionCard";
 import { parseIst } from "../tasks/tatChip";
 import { doneThisWeek, dueBucket, MY_DAY_QUERY, myDoneQuery, myTasksQuery, needsYou, shortSpan } from "../tasks/taskHelpers";
@@ -638,6 +639,7 @@ export default function HomeScreen() {
     ];
     body = (
       <View style={{ gap }}>
+        <FloorHelpCard enabled={showShop} />
         {shopCard}
         <CommissionCard enabled={showShop} size="tablet" />
         {/* T1: hero spans 2 of 3. My team, when there is one, takes the third
@@ -675,6 +677,7 @@ export default function HomeScreen() {
   } else {
     body = (
       <View style={{ gap }}>
+        <FloorHelpCard enabled={showShop} />
         {shopCard}
         <CommissionCard enabled={showShop} />
         {heroCard}

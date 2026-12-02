@@ -29,12 +29,14 @@ jest.mock("../../api/taskQueries");
 jest.mock("../../api/ticketQueries");
 jest.mock("../../api/todayQueries");
 jest.mock("../../api/walkInQueries");
+jest.mock("../../api/floorQueries");
 jest.mock("../../api/commissionQueries", () => ({ fetchMyCommissions: jest.fn(async () => []) }));   // 168
 
 const mockNav = makeNavigation<"Tabs">();
 jest.mock("@react-navigation/native", () => ({
   ...jest.requireActual("@react-navigation/native"),
   useNavigation: () => mockNav,
+  useIsFocused: () => true,
 }));
 
 const mockCreate = { open: jest.fn(), label: "New", can: true };

@@ -8,6 +8,7 @@ import * as calls from "./callQueries";
 import { setApiBaseUrl, setAuthToken } from "./client";
 import * as config from "./configQueries";
 import * as customers from "./customerQueries";
+import * as floor from "./floorQueries";
 import * as kanban from "./kanbanQueries";
 import * as notifications from "./notificationQueries";
 import * as presence from "./presenceQueries";
@@ -138,6 +139,11 @@ const CASES: [string, Case][] = [
   ["transferTicket send back", { call: () => tickets.transferTicket({ TicketId: 7, ToUserId: 4, Remarks: "not mine", SendBack: true }), url: "/api/tickets/transferTicket", body: { TicketId: 7, ToUserId: 4, ToBranchId: null, Remarks: "not mine", SendBack: true } }],
   ["fetchEscalationTargets", { call: () => tickets.fetchEscalationTargets(7), url: "/api/tickets/fetchEscalationTargets", key: "users", body: { TicketId: 7 } }],
   ["deleteTicket", { call: () => tickets.deleteTicket({ Id: 7 }), url: "/api/tickets/deleteTicket", body: { Id: 7 } }],
+  // ------------------------------------------------------------- floor help (171) / brand desk (172)
+  ["fetchFloorAlerts", { call: floor.fetchFloorAlerts, url: "/api/floor/fetch", body: {} }],
+  ["raiseFloorAlert", { call: () => floor.raiseFloorAlert({ Reason: "stock", Note: null }), url: "/api/floor/raise", body: { Reason: "stock", Note: null } }],
+  ["ackFloorAlert", { call: () => floor.ackFloorAlert(3), url: "/api/floor/ack", body: { Id: 3 } }],
+  ["resolveFloorAlert", { call: () => floor.resolveFloorAlert(3, "done"), url: "/api/floor/resolve", body: { Id: 3, Note: "done" } }],
 ];
 
 describe.each(CASES)("%s", (_name, c) => {
@@ -224,6 +230,16 @@ describe("fetchTaskTat", () => {
   it("an empty reply is three empty lists", async () => {
     respond({ success: true, data: null });
     await expect(tat.fetchTaskTat(9)).resolves.toEqual({ clocks: [], holds: [], events: [] });
+  });
+});
+
+describe("fetchTicketBrand (172)", () => {
+  it("posts the ticket id and returns the brand row, or null", async () => {
+    respond({ success: true, data: { brand: ROW } });
+    await expect(tickets.fetchTicketBrand(7)).resolves.toEqual(ROW);
+    expect(lastRequest()).toMatchObject({ url: "/api/tickets/fetchTicketBrand", body: { TicketId: 7 } });
+    respond({ success: true, data: null });
+    await expect(tickets.fetchTicketBrand(7)).resolves.toBeNull();
   });
 });
 

@@ -1144,6 +1144,59 @@ export interface DailySummary {
   createdAt: string | null;
 }
 
+// ---------------------------------------------------------------- floor help (171)
+/** tblFloorAlert.Reason — the only branching key. */
+export type FloorReason = "price" | "stock" | "customer" | "other";
+
+/** sp_FetchFloorAlerts row. Level: 1 manager told · 2 one level up · 3 admins. */
+export interface FloorAlert {
+  Id: number;
+  BranchId: number;
+  BranchName: string | null;
+  RaisedBy: number;
+  RaisedByName: string | null;
+  RaisedAt: string;
+  Reason: FloorReason;
+  Note: string | null;
+  WalkInId: number | null;
+  WalkInName: string | null;
+  L1UserId: number | null;
+  L1Name: string | null;
+  L2UserId: number | null;
+  L2Name: string | null;
+  L2At: string | null;
+  L3At: string | null;
+  AckBy: number | null;
+  AckByName: string | null;
+  AckAt: string | null;
+  ResolvedBy: number | null;
+  ResolvedByName: string | null;
+  ResolvedAt: string | null;
+  ResolveNote: string | null;
+  Level: 1 | 2 | 3;
+  CanAct: boolean;
+  Mine: boolean;
+  WaitingOnMe: boolean;
+  AgeMin: number;
+}
+
+// ---------------------------------------------------------------- brand desk (172)
+/** sp_FetchTicketBrand row (read-only on the phone). */
+export interface TicketBrand {
+  TicketId: number;
+  StatusCode: string | null;
+  ProductName: string | null;
+  ProductCode: string | null;
+  BrandId: number | null;
+  BrandName: string | null;
+  DeskEmail: string | null;
+  SlaHours: number | null;
+  BrandTicketNo: string | null;
+  BrandSentAt: string | null;
+  BrandDueAt: string | null;
+  IsPastBrandSla: boolean;
+}
+
 /** 168: one staff commission row (sp_FetchCommissions, PayeeKind 'staff') — a salesperson's commission per unit on a showroom sale. */
 export interface StaffCommission {
   Id: number;
