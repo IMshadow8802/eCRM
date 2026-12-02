@@ -24,6 +24,23 @@ describe("branchController.saveBranch", () => {
     expect(saves[1][1]).toMatchObject({ Latitude: "", Longitude: "" });
   });
 
+  it("175: passes Ownership only when the form sends it (absent leaves it)", async () => {
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 25, ResponseCode: 200, ResponseMess: "Office saved" }]] });
+    await branchController.saveBranch(req({ Id: 25, BranchName: "Rohini", Ownership: " franchise " }), mockRes());
+    await branchController.saveBranch(req({ Id: 25, BranchName: "Rohini" }), mockRes());
+    const saves = database.executeStoredProcedure.mock.calls;
+    expect(saves[0][1]).toMatchObject({ Ownership: "franchise" });
+    expect(saves[1][1]).not.toHaveProperty("Ownership");
+  });
+
+  it("175: relays the SP's 400 on an unknown ownership", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 25, ResponseCode: 400, ResponseMess: "Ownership must be company or franchise" }]] });
+    const res = mockRes();
+    await branchController.saveBranch(req({ Id: 25, BranchName: "Rohini", Ownership: "leased" }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0].message).toBe("Ownership must be company or franchise");
+  });
+
   it("169: relays the SP's 400 when only one coordinate is given", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 25, ResponseCode: 400, ResponseMess: "Give both latitude and longitude, or neither" }]] });
     const res = mockRes();
