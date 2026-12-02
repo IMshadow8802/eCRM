@@ -13,17 +13,24 @@ import { outcomeOf } from "./walkInHelpers";
 
 type Props = StackScreenProps<RootStackParamList, "WalkIns">;
 
-/** The walk-ins I served today, newest first; pull to refresh. */
+/**
+ * Today's walk-ins the caller can see, newest first; pull to refresh. No
+ * ServedBy filter: the server's reach decides, the same reach Home's
+ * "Walk-ins today" figure counts with — a salesperson sees theirs, a showroom
+ * manager the showroom's (it once asked for ServedBy = me: card 114, list 1).
+ */
 export default function WalkInsTodayScreen({ navigation }: Props) {
   const userId = useAuthStore((s) => s.UserId);
-  const params = { Day: localDay(new Date()), ServedBy: userId };
-  const query = useQuery({ queryKey: ["walkins", "mine", params], queryFn: () => fetchWalkIns(params) });
+  // 500 = the server's page cap; the count below is its total either way.
+  const params = { Day: localDay(new Date()), PageSize: 500 };
+  const query = useQuery({ queryKey: ["walkins", "today-list", params], queryFn: () => fetchWalkIns(params) });
   const rows = query.data?.data?.walkIns ?? [];
+  const total = query.data?.data?.pagination?.totalRecords ?? rows.length;
 
   let body;
   if (query.isError && !query.data) body = <ErrorCard onRetry={() => void query.refetch()} />;
   else if (query.isPending) body = <SkeletonRows rows={5} />;
-  else if (!rows.length) body = <EmptyState icon={Store} title="No walk-ins yet today" message="Every customer you log shows here." />;
+  else if (!rows.length) body = <EmptyState icon={Store} title="No walk-ins yet today" message="Every customer logged today shows here." />;
   else {
     body = (
       <ListGroup testID="walkins-today">
@@ -37,7 +44,7 @@ export default function WalkInsTodayScreen({ navigation }: Props) {
               badge={o ? { tone: o.tone, icon: o.icon } : undefined}
               title={w.Name}
               right={w.BillAmount != null ? { amount: rupees(w.BillAmount) ?? "" } : at ? { text: clockTime(at) } : undefined}
-              meta={[o?.label, w.SoldProductName ?? w.ProductName, w.BranchName].filter(Boolean).join(" · ")}
+              meta={[o?.label, w.SoldProductName ?? w.ProductName, w.BranchName, w.ServedBy !== userId ? w.ServedByName : null].filter(Boolean).join(" · ")}
             />
           );
         })}
@@ -49,7 +56,7 @@ export default function WalkInsTodayScreen({ navigation }: Props) {
     <Screen band>
       <Band
         title="Walk-ins today"
-        count={query.data ? `${rows.length} logged` : undefined}
+        count={query.data ? `${total} logged` : undefined}
         onBack={() => navigation.goBack()}
         actions={<HeaderButton label="Log" icon={Plus} onPress={() => navigation.navigate("WalkInForm")} />}
       />

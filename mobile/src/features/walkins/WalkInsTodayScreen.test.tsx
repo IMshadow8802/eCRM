@@ -19,7 +19,7 @@ const mount = (navigation = makeNavigation<"WalkIns">()) =>
 
 beforeEach(() => seedAuth({ UserId: 42 }));
 
-it("lists my walk-ins today: outcome, product, showroom and the bill", async () => {
+it("lists the walk-ins I can see today: outcome, product, showroom and the bill", async () => {
   jest.mocked(fetchWalkIns).mockResolvedValue(envelope({
     walkIns: [walkIn({ Id: 2, Name: "Ravi", Outcome: "purchased", BillAmount: 47990, SoldProductName: "UA55" }), walkIn({})],
     pagination: pagination(2),
@@ -27,7 +27,7 @@ it("lists my walk-ins today: outcome, product, showroom and the bill", async () 
   const navigation = makeNavigation<"WalkIns">();
   await mount(navigation);
   expect(await screen.findByText("Ravi")).toBeOnTheScreen();
-  expect(fetchWalkIns).toHaveBeenCalledWith({ Day: localDay(0), ServedBy: 42 });
+  expect(fetchWalkIns).toHaveBeenCalledWith({ Day: localDay(0), PageSize: 500 });
   expect(screen.getByText("₹47,990")).toBeOnTheScreen();
   expect(screen.getByText("Purchased · UA55 · EP Model Town")).toBeOnTheScreen();
   expect(screen.getByText("Just browsing · EP Model Town")).toBeOnTheScreen();
@@ -44,4 +44,20 @@ it("says so when there are none, and offers a retry when the load fails", async 
   await fireEvent.press(screen.getByText("Try again"));
   expect(await screen.findByText("No walk-ins yet today")).toBeOnTheScreen();
   await waitFor(() => expect(fetchWalkIns).toHaveBeenCalledTimes(2));
+});
+
+it("regression: a manager sees the store's walk-ins, as the Home card counts them (not only the ones they served)", async () => {
+  jest.mocked(fetchWalkIns).mockResolvedValue(envelope({
+    walkIns: [walkIn({ Id: 3, Name: "Asha", ServedBy: 7, ServedByName: "Rohit" }), walkIn({ Id: 4, Name: "Mine" })],
+    pagination: pagination(114),
+  }));
+  await mount();
+  expect(await screen.findByText("Asha")).toBeOnTheScreen();
+  // No ServedBy filter: the server's reach decides, the same reach the card's figure uses.
+  expect(jest.mocked(fetchWalkIns).mock.calls[0]?.[0]).not.toHaveProperty("ServedBy");
+  // Someone else's walk-in names who served it; mine does not.
+  expect(screen.getByText("Just browsing · EP Model Town · Rohit")).toBeOnTheScreen();
+  expect(screen.getByText("Just browsing · EP Model Town")).toBeOnTheScreen();
+  // The count is the server's total, not the rows on this page.
+  expect(screen.getByText("114 logged")).toBeOnTheScreen();
 });
