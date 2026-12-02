@@ -7,7 +7,7 @@ import { CheckCheck, Footprints, Hand } from "lucide-react-native";
 import { ackFloorAlert, fetchFloorAlerts, raiseFloorAlert, resolveFloorAlert } from "../../api/floorQueries";
 import { apiErrorMessage } from "../../api/errors";
 import useAuthStore from "../../stores/useAuthStore";
-import { spacing } from "../../theme";
+import { colors, metrics, spacing } from "../../theme";
 import type { FloorAlert, FloorReason } from "../../types/api";
 import { Button, Card, ComposeSheet, Text, useToast, type SheetRef } from "../../ui";
 import { FLOOR_POLL_MS, FLOOR_QUERY, REASONS, alertLine, homeAlerts, reasonLabel } from "./floorHelpers";
@@ -75,6 +75,9 @@ export function FloorHelpCard({ enabled }: { enabled: boolean }) {
       {query.data?.data && query.data.data.canRaise !== false ? (
         <Button variant="secondary" icon={Hand} title="Need help" testID="floor-need-help"
           onPress={() => { setError(null); raiseSheet.current?.present(); }} />
+      ) : !query.data ? (
+        // Until the first answer, the button's place is held so Home does not jump down a row (final pass).
+        <View style={styles.placeholder} testID="floor-help-placeholder" />
       ) : null}
 
       <ComposeSheet
@@ -107,4 +110,5 @@ export function FloorHelpCard({ enabled }: { enabled: boolean }) {
 const styles = StyleSheet.create({
   wrap: { gap: spacing[3] },
   row: { flexDirection: "row", gap: spacing[2], flexWrap: "wrap" },
+  placeholder: { height: metrics.buttonHeight.md, borderRadius: metrics.buttonHeight.md / 2, backgroundColor: colors.skeletonSoft },
 });

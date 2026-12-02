@@ -1,7 +1,9 @@
+import { StyleSheet } from "react-native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { ackFloorAlert, fetchFloorAlerts, raiseFloorAlert, resolveFloorAlert } from "../../api/floorQueries";
 import { renderWithProviders, seedAuth } from "../../test/renderWithProviders";
+import { metrics } from "../../theme";
 import type { FloorAlert } from "../../types/api";
 import { FloorHelpCard } from "./FloorHelpCard";
 import { alertLine, homeAlerts } from "./floorHelpers";
@@ -85,6 +87,18 @@ describe("FloorHelpCard", () => {
     expect(fetchFloorAlerts).not.toHaveBeenCalled();
     // nothing fetched yet, so the server has not said who may ask: no button
     expect(screen.queryByTestId("floor-need-help")).toBeNull();
+  });
+
+  it("holds the Need help button's place until the first answer, so Home does not jump (final pass)", async () => {
+    let answer: (v: unknown) => void = () => {};
+    jest.mocked(fetchFloorAlerts).mockReturnValue(new Promise((r) => { answer = r; }) as never);
+    await renderWithProviders(<FloorHelpCard enabled />);
+    const ph = screen.getByTestId("floor-help-placeholder");
+    expect(StyleSheet.flatten(ph.props.style).height).toBe(metrics.buttonHeight.md);
+    expect(screen.queryByTestId("floor-need-help")).toBeNull();
+    await act(async () => { answer({ success: true, data: { alerts: [] } }); });
+    expect(await screen.findByTestId("floor-need-help")).toBeOnTheScreen();
+    expect(screen.queryByTestId("floor-help-placeholder")).toBeNull();
   });
 
   it("head office (canRaise false): no Need help button, alerts still show", async () => {
