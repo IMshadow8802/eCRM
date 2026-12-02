@@ -8,8 +8,8 @@
 --   §4 sp_FetchStores — the Stores page and its detail view. Every number comes
 --      from the existing single definitions: stores in reach = fn_WalkInOffices
 --      (the leads grant, as sp_WalkInToday), footfall / walk-ins / bills /
---      revenue = fn_FootfallDays, open complaints = fn_VisibleTickets rows whose
---      status code is open / onhold. Nothing is recounted here.
+--      revenue = fn_FootfallDays (store-wide), open complaints = tickets at the
+--      office whose status code is open / onhold. Nothing is recounted here.
 --   §5 EPCRM only: top-level menu row "Stores" (/stores, module leads).
 -- Additive and idempotent; safe on every client DB (needs 162 + 169 + 173_c).
 -- ===========================================================================
@@ -163,15 +163,18 @@ GO
 --   Latitude, Longitude, Ownership, Managers, StaffCount,
 --   today: Footfall, WalkIns, DoorCount, CapturedPct, Bills, Revenue,
 --   last 7 days (today included): Footfall7, WalkIns7, Bills7, Revenue7,
---   ConversionPct7, AvgBill7; OpenComplaints.
+--   ConversionPct7, AvgBill7; OpenComplaints (status code open / onhold).
 -- RS2 days: BranchId, Day, Footfall, WalkIns, Bills, Revenue — 7 rows per store,
 --   oldest first, zero-filled.
 -- RS3 team (only with @BranchId): UserId, FullName, Role, IsManager.
 -- Manager = a person based at the store who does not report to someone else
 --   based there (the top of the store's own ReportsTo tree) — no role name is
 --   matched, so a renamed role keeps working.
--- Footfall numbers carry the caller's walk-in visibility exactly as the
---   Walk-ins "Stores today" tiles do (fn_FootfallDays with @UserId).
+-- Controller ruling 2026-12-02: every number is the STORE total for anyone who
+--   can see the store (fn_FootfallDays with @UserId NULL, complaints unscoped),
+--   so a salesperson sees what the manager sees. Only WHICH stores are listed
+--   follows reach. Counts only — no customer row leaves this proc; the drill
+--   pages (footfall report, complaints) keep their own row visibility.
 -- ===========================================================================
 CREATE OR ALTER PROC dbo.sp_FetchStores
     @CompId   INT,
@@ -196,7 +199,7 @@ BEGIN
     IF EXISTS (SELECT 1 FROM #S)
         INSERT INTO #D
         SELECT d.BranchId, d.Day, d.DoorCount, d.WalkIns, d.Footfall, d.CapturedWalkIns, d.Bills, d.Revenue
-        FROM dbo.fn_FootfallDays(@CompId, @From, @ToEx, @UserId) d
+        FROM dbo.fn_FootfallDays(@CompId, @From, @ToEx, NULL) d   -- store-wide (ruling)
         WHERE d.BranchId IN (SELECT BranchId FROM #S);
 
     CREATE TABLE #T (BranchId INT NOT NULL PRIMARY KEY, OpenComplaints INT NOT NULL);
@@ -205,8 +208,7 @@ BEGIN
         SELECT t.BranchId, COUNT(*)
         FROM dbo.tblTicket t
         JOIN dbo.tblLookup s ON s.Id = t.StatusId AND s.Code IN ('open', 'onhold')
-        WHERE t.CompId = @CompId AND t.BranchId IN (SELECT BranchId FROM #S)
-          AND t.Id IN (SELECT TicketId FROM dbo.fn_VisibleTickets(@CompId, @UserId))
+        WHERE t.CompId = @CompId AND t.BranchId IN (SELECT BranchId FROM #S)   -- store-wide (ruling)
         GROUP BY t.BranchId;
 
     -- People based at each store (active, this company); IsManager per the rule above.

@@ -33,11 +33,15 @@ test("Stores: the owner sees every showroom; region tabs, search and the detail 
   await expect(page.getByTestId(`store-${ROHINI}`)).toBeVisible();   // the report's row for the store
 });
 
-test("Stores: a store manager sees only their own store, with today's walk-ins figures", async ({ as }) => {
+test("Stores: a store manager sees only their own store, with today's walk-ins figures; a salesperson sees the same store totals", async ({ as }) => {
   const { body } = await api(USERS.mgr, "/api/stores/fetch");
   expect(body.data.stores.map((s) => s.BranchId)).toEqual([ROHINI]);
   const today = (await api(USERS.mgr, "/api/walkins/today")).body.data.stores.find((s) => s.BranchId === ROHINI);
   expect(body.data.stores[0].Footfall).toBe(today.Footfall);
+  // Ruling 2026-12-02: store totals for anyone who can see the store — the salesperson sees the manager's numbers.
+  const mine = (await api(USERS.sales, "/api/stores/fetch")).body.data.stores;
+  expect(mine.map((s) => s.BranchId)).toEqual([ROHINI]);
+  for (const k of ["Footfall", "WalkIns", "Bills", "Revenue", "Footfall7", "Revenue7", "OpenComplaints"]) expect(mine[0][k]).toBe(body.data.stores[0][k]);
   const other = await api(USERS.mgr, "/api/stores/detail", { BranchId: 26 });
   expect(other.status).toBe(404);
 
