@@ -50,6 +50,7 @@ const Products = lazy(() => import("./pages/Settings/Products"));
 // Shop floor (162–166): price list, walk-ins, footfall, the nightly summary.
 const PriceChanges = lazy(() => import("./pages/Settings/PriceChanges"));
 const WalkIns = lazy(() => import("./pages/Sales/WalkIns/WalkIns"));
+const FloorHelp = lazy(() => import("./pages/Sales/FloorHelp/FloorHelp")); // 171
 const FootfallReport = lazy(() => import("./pages/Reports/sales/FootfallReport"));
 const FootfallRows = lazy(() => import("./pages/Reports/sales/FootfallRows"));
 const DailySummary = lazy(() => import("./pages/Reports/DailySummary"));
@@ -124,6 +125,7 @@ export const routesConfig = [
   // Sub-path of Products, so whoever opens Products opens it (canAccessPath).
   { path: "/settings/products/price-changes", element: <ProtectedRoute element={<PriceChanges />} /> },
   { path: "/sales/walk-ins", element: <ProtectedRoute element={<WalkIns />} /> },
+  { path: "/sales/floor-help", element: <ProtectedRoute element={<FloorHelp />} /> },
   { path: "/reports/sales/footfall", element: <ProtectedRoute element={<FootfallReport />} /> },
   { path: "/reports/sales/footfall/rows", element: <ProtectedRoute element={<FootfallRows />} /> },
   { path: "/reports/sales/daily-summary", element: <ProtectedRoute element={<DailySummary />} /> },

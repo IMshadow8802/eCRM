@@ -322,6 +322,10 @@ describe("SocketProvider", () => {
     queryClient.invalidateQueries.mockClear();
     act(() => socket.handlers[EVENT_INVALIDATE]({ scope: SCOPES.RECORDS, module: "leads" }));
     expect(fired()).toEqual([["leads"], ["lead-detail"], ["followups"], ["dashboard"]]);
+
+    queryClient.invalidateQueries.mockClear();
+    act(() => socket.handlers[EVENT_INVALIDATE]({ scope: SCOPES.RECORDS, module: "floor" }));
+    expect(fired()).toEqual([["floor-alerts"]]);
   });
 
   it("ignores unknown scopes and malformed payloads", () => {

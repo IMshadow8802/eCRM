@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Box, useMediaQuery } from "@mui/material";
 import { useLocation } from "react-router-dom";
 import NetworkStatusBanner from "./NetworkStatusBanner";
+import FloorAlertBanner from "./FloorAlertBanner";
 import TopNav from "./TopNav";
 import Sidebar from "./Sidebar";
 import useAuthStore from "../stores/useAuthStore";
@@ -100,6 +101,7 @@ function RootLayout({ children }) {
             phone. */}
         <NetworkStatusBanner />
         {isAuthenticated && <TopNav onOpenMobileSidebar={openMobile} />}
+        {isAuthenticated && <FloorAlertBanner />}
         <Box
           component="main"
           sx={{
