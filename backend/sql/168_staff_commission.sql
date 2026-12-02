@@ -579,7 +579,7 @@ GO
 -- ===========================================================================
 IF DB_NAME() = N'EPCRM'
     INSERT INTO dbo.tblGroupModule (GroupId, Module, CanView, CanAdd, CanEdit, CanDelete, Reach, AssignReach)
-    SELECT g.Id, 'partners', 1, 1, 1, 0, 'Company', NULL
+    SELECT g.Id, 'partners', 1, 1, 1, 0, NULL, NULL
     FROM dbo.tblUserGroups g
     WHERE g.Id IN (1, 2) AND g.IsActive = 1
       AND NOT EXISTS (SELECT 1 FROM dbo.tblGroupModule m WHERE m.GroupId = g.Id AND m.Module = 'partners');
