@@ -10,15 +10,32 @@ import EmptyState from "../ui/EmptyState";
  * to every table. Per-table overrides still work — callers pass options
  * to useAppTable() and they win via object spread precedence.
  */
+const EMPTY_WIDTH = 480;
+export const EMPTY_ROW_STYLE = {
+  position: "sticky",
+  left: `calc(50% - ${EMPTY_WIDTH / 2}px)`,
+  width: `min(100%, ${EMPTY_WIDTH}px)`,
+  justifySelf: "start",
+};
+
 export const tableDefaults = {
+  // The empty row's cell spans every column, so on a wide table (the complaints
+  // register is ~3500px) a centred message sat far off to the right, out of
+  // sight. Sticky, starting at the cell's left edge: `left` in percent is of the
+  // scroll box, so the message is centred in what is on screen and stays there
+  // while the table scrolls sideways.
   renderEmptyRowsFallback: () =>
-    createElement(EmptyState, {
-      icon: createElement(Inbox, { size: 28 }),
-      title: "Nothing here yet",
-      description:
-        "No records match your filters. Try widening the search or creating one.",
-      size: "md",
-    }),
+    createElement(
+      "div",
+      { "data-testid": "table-empty", style: EMPTY_ROW_STYLE },
+      createElement(EmptyState, {
+        icon: createElement(Inbox, { size: 28 }),
+        title: "Nothing here yet",
+        description:
+          "No records match your filters. Try widening the search or creating one.",
+        size: "md",
+      }),
+    ),
   enableColumnResizing: false,
   // Grid layout with growing columns: every table spans its card, and the
   // spare width is shared out rather than handed to whichever column the
