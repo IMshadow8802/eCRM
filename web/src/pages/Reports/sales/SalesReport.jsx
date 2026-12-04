@@ -30,7 +30,8 @@ const fs = (px) => `calc(${px}rem / 15)`;
 const NO_MANAGER_SECTION = "Not under anyone — set “Reports to” in Users";
 const count = (n, one, many) => `${Number(n || 0).toLocaleString("en-IN")} ${Number(n) === 1 ? one : many}`;
 
-function Legend({ p, items = KEY_LEGEND }) {
+// The ▲ ▼ words only where the report compares with the period before (report.previous).
+function Legend({ p, items = KEY_LEGEND, trend }) {
   const dot = (k) => (
     <span aria-hidden style={{ display: "inline-block", width: fs(7), height: fs(7), borderRadius: "50%", marginRight: fs(5), background: reportKey[k].dot ?? reportKey[k].text }} />
   );
@@ -38,10 +39,12 @@ function Legend({ p, items = KEY_LEGEND }) {
     <Box data-testid="report-legend" sx={{ display: "flex", alignItems: "center", columnGap: fs(16), rowGap: fs(4), flexWrap: "wrap", fontSize: fs(12), color: p.text.secondary }}>
       <b style={{ fontWeight: 600 }}>Colour key</b>
       {items.map(({ k, label }) => <span key={k}>{dot(k)}{label}</span>)}
-      <span>
-        <span style={{ color: reportKey.better, fontWeight: 600 }}>▲</span> better{" "}
-        <span style={{ color: reportKey.worse, fontWeight: 600 }}>▼</span> worse than before
-      </span>
+      {trend && (
+        <span>
+          <span style={{ color: reportKey.better, fontWeight: 600 }}>▲</span> better{" "}
+          <span style={{ color: reportKey.worse, fontWeight: 600 }}>▼</span> worse than before
+        </span>
+      )}
       <span style={{ color: p.text.tertiary }}>0 = none</span>
     </Box>
   );
@@ -124,7 +127,7 @@ export function ReportFilterRow({ report, filters, onChange, onExport, canExport
       </Box>
       {report.periodNote && <Box data-testid="period-note" sx={{ fontSize: fs(12), color: p.text.secondary }}>{report.periodNote}</Box>}
       {/* 183: a report may bring its own colour key (an array of { k, label }). */}
-      {report.legend !== false && <Legend p={p} items={Array.isArray(report.legend) ? report.legend : undefined} />}
+      {report.legend !== false && <Legend p={p} items={Array.isArray(report.legend) ? report.legend : undefined} trend={Boolean(report.previous)} />}
     </>
   );
 }

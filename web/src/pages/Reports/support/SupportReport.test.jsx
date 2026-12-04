@@ -45,6 +45,8 @@ describe("SupportReport", () => {
     expect(screen.getByTestId("filter-priority")).toBeInTheDocument();
     expect(screen.queryByTestId("filter-source")).toBeNull();
     expect(screen.getByTestId("report-legend")).toHaveTextContent("Resolved · on time");
+    // no previous period on a support report: no ▲ better ▼ worse in the key
+    expect(screen.getByTestId("report-legend")).not.toHaveTextContent("worse than before");
     expect(screen.queryByRole("button", { name: /Export/ })).toBeNull();
 
     const neha = await screen.findByRole("link", { name: /Neha Kulkarni/ });
