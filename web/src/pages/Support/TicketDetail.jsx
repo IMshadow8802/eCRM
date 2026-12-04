@@ -8,11 +8,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTheme } from "@mui/material/styles";
+import { useMediaQuery } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
-import { CircleCheck, Flag, Pencil, PhoneCall, RotateCcw, Undo2, Users } from "lucide-react";
+import { CircleCheck, Flag, MoreHorizontal, Pencil, PhoneCall, RotateCcw, Undo2, Users } from "lucide-react";
 
-import { PageHeader, Card, Chip, Button, Tabs, Skeleton, Combobox } from "../../components/ui";
+import { PageHeader, Card, Chip, Button, Tabs, Skeleton, Combobox, IconButton, Menu } from "../../components/ui";
 import Attachments from "../../components/Attachments";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { useApiMutation } from "../../hooks/useApiMutation";
@@ -61,6 +62,8 @@ export default function TicketDetail({ ticketId: ticketIdProp }) {
   const [tab, setTab] = useState("details");
   const [callOpen, setCallOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [moreAnchor, setMoreAnchor] = useState(null);
+  const tight = useMediaQuery("(max-width:1599.98px)");
   const [transferOpen, setTransferOpen] = useState(false);
   const [escalateOpen, setEscalateOpen] = useState(false);
   const [resolvePick, setResolvePick] = useState(null);   // status awaiting a resolution
@@ -212,6 +215,21 @@ export default function TicketDetail({ ticketId: ticketIdProp }) {
     );
   }
 
+  // Below 1600px the secondary actions fold into "More": with all of them as buttons the header
+  // wrapped to a second row at 1280 and left the bar's breadcrumb between the rows. Above it the
+  // root font scales with the viewport, so what fits at 1600 fits at 2560 too.
+  const secondary = [
+    ticket.CanReassign && { id: "reassign", label: "Reassign", icon: <Users size={14} />, onClick: () => setTransferOpen(true) },
+    ticket.SendBackToId != null && ticket.CanReassign && {
+      id: "send-back",
+      label: `Send back to ${ticket.SendBackToName}`,
+      icon: <Undo2 size={14} />,
+      onClick: () => setRemarksPick({ sendBack: true, title: `Send back to ${ticket.SendBackToName}`, subtitle: "Say why it is going back.", submitLabel: "Send back" }),
+    },
+    ticket.CanEdit && { id: "escalate", label: "Escalate", icon: <Flag size={14} />, onClick: () => setEscalateOpen(true) },
+    ticket.CanEdit && { id: "edit", label: "Edit", icon: <Pencil size={14} />, onClick: () => setEditOpen(true) },
+  ].filter(Boolean);
+
   const address = [ticket.CustomerAddress, ticket.CustomerCity].filter(Boolean).join(", ");
 
   return (
@@ -265,25 +283,18 @@ export default function TicketDetail({ ticketId: ticketIdProp }) {
             {Boolean(ticket.CanReopen) && openOpt && (
               <Button variant="primary" leftIcon={<RotateCcw size={14} />} onClick={reopen} data-testid="reopen-ticket-btn">Reopen</Button>
             )}
-            {Boolean(ticket.CanReassign) && (
-              <Button variant="tonal" leftIcon={<Users size={14} />} onClick={() => setTransferOpen(true)} data-testid="reassign-ticket-btn">Reassign</Button>
-            )}
-            {ticket.SendBackToId != null && Boolean(ticket.CanReassign) && (
-              <Button
-                variant="tonal"
-                leftIcon={<Undo2 size={14} />}
-                onClick={() => setRemarksPick({ sendBack: true, title: `Send back to ${ticket.SendBackToName}`, subtitle: "Say why it is going back.", submitLabel: "Send back" })}
-                data-testid="send-back-ticket-btn"
-              >
-                Send back to {ticket.SendBackToName}
-              </Button>
-            )}
-            {Boolean(ticket.CanEdit) && (
-              <Button variant="tonal" leftIcon={<Flag size={14} />} onClick={() => setEscalateOpen(true)} data-testid="escalate-ticket-btn">Escalate</Button>
-            )}
-            {Boolean(ticket.CanEdit) && (
-              <Button variant="tonal" leftIcon={<Pencil size={14} />} onClick={() => setEditOpen(true)} data-testid="edit-ticket-btn">Edit</Button>
-            )}
+            {!tight
+              ? secondary.map((a) => (
+                  <Button key={a.id} variant="tonal" leftIcon={a.icon} onClick={a.onClick} data-testid={`${a.id}-ticket-btn`}>{a.label}</Button>
+                ))
+              : secondary.length > 0 && (
+                  <>
+                    <IconButton variant="tonal" tooltip="More actions" onClick={(e) => setMoreAnchor(e.currentTarget)} data-testid="ticket-more-btn">
+                      <MoreHorizontal />
+                    </IconButton>
+                    <Menu open={Boolean(moreAnchor)} anchorEl={moreAnchor} onClose={() => setMoreAnchor(null)} items={secondary} data-testid="ticket-more-menu" />
+                  </>
+                )}
           </div>
         }
       />
