@@ -103,36 +103,38 @@ export default function Products() {
 
   const columns = useMemo(
     () => [
-      // Widths keep MRP, Incentive and Stock in view at 1440 px without a sideways scroll.
-      { accessorKey: "Name", header: "Name", size: 175 },
-      { accessorKey: "Code", header: "Model no.", size: 125, Cell: ({ cell }) => cell.getValue() || "—" },
-      { accessorKey: "BrandName", header: "Brand", size: 90, Cell: ({ cell }) => cell.getValue() || "—" },
-      { accessorKey: "CategoryName", header: "Category", size: 90, Cell: ({ cell }) => cell.getValue() || "—" },
+      // Widths keep every column in view at 1440 px without a sideways scroll, each header
+      // (uppercase + sort arrows, 13 px root since the +8% text) uncut: 2026-12-04 Category,
+      // Incentive, Stock and Margin % read "CATEGO…" at the old widths.
+      { accessorKey: "Name", header: "Name", size: 145 },
+      { accessorKey: "Code", header: "Model no.", size: 105, Cell: ({ cell }) => cell.getValue() || "—" },
+      { accessorKey: "BrandName", header: "Brand", size: 85, Cell: ({ cell }) => cell.getValue() || "—" },
+      { accessorKey: "CategoryName", header: "Category", size: 108, Cell: ({ cell }) => cell.getValue() || "—" },
       {
         accessorKey: "UnitPrice",
         header: "Unit price",
-        size: 105,
+        size: 113,
         Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }),
       },
-      { accessorKey: "MRP", header: "MRP", size: 105, Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
-      { accessorKey: "Incentive", header: "Incentive", size: 90, Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
-      { accessorKey: "TotalStock", header: "Stock", size: 70, Cell: ({ cell }) => Number(cell.getValue() ?? 0).toLocaleString("en-IN") },
+      { accessorKey: "MRP", header: "MRP", size: 75, Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
+      { accessorKey: "Incentive", header: "Incentive", size: 108, Cell: ({ cell }) => formatCurrency(cell.getValue(), { empty: "—" }) },
+      { accessorKey: "TotalStock", header: "Stock", size: 82, Cell: ({ cell }) => Number(cell.getValue() ?? 0).toLocaleString("en-IN") },
       {
         accessorKey: "MarginPct",
         header: "Margin %",
-        size: 85,
+        size: 102,
         Cell: ({ cell }) => (cell.getValue() == null ? "—" : `${cell.getValue()}%`),
       },
       {
         accessorKey: "TaxPct",
         header: "GST %",
-        size: 70,
+        size: 78,
         Cell: ({ cell }) => (cell.getValue() == null ? "—" : `${cell.getValue()}%`),
       },
       {
         accessorKey: "IsActive",
         header: "Status",
-        size: 80,
+        size: 84,
         Cell: ({ cell }) => (
           <Chip
             label={cell.getValue() ? "Active" : "Inactive"}

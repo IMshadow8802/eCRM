@@ -422,6 +422,14 @@ describe("Products columns", () => {
     expect(total).toBeLessThanOrEqual(1165);
   });
 
+  // Regression (2026-12-04, +8% text): Category, Incentive, Stock and Margin % headers were cut
+  // to "CATEGO…". Each column now fits its uppercase header (~7.3 px a letter at the 13 px root)
+  // plus the sort arrows and padding (38 px).
+  it("gives every column room for its whole header", () => {
+    renderPage();
+    for (const c of lastCfg().columns) expect(c.size, c.header).toBeGreaterThanOrEqual(Math.ceil(c.header.length * 7.3 + 38));
+  });
+
   it("renders the derived cells and their empty fallbacks", () => {
     renderPage();
     expect(cellOf("Code")(cell("TV43"))).toBe("TV43");
