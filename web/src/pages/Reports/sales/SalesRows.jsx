@@ -22,6 +22,7 @@ import { keyInk, reportKey } from "../../../styles/tokens";
 import { formatDate, formatDue } from "../../../utils/format";
 import { FOLLOWUP_TYPES, isActiveCode, statusChipColors } from "../../Sales/leadStatus";
 import { ReportTable } from "../ReportShell";
+import Tooltip from "../../../components/ui/Tooltip";
 import { REPORTS } from "./reports";
 import { ReportFilterRow } from "./SalesReport";
 import {
@@ -94,9 +95,12 @@ const FAMILIES = {
     dateCol("next", "Next follow-up", "NextFollowupDate", { time: true, ink: (r) => (r.IsOverdue ? "late" : null) }), owner("owner", "Assigned to")],
   leads: [LEAD, CREATED, MOBILE, status("Status"), money("value", "Value ₹", "EstValue"), LAST,
     text("why", "Why it is here", (r) => whyParts(r).map((x) => x.text).join(" · "), {
-      cell: (r, p) => whyParts(r).map((x, i) => (
+      // 240: at the embedded 80 px floor "New · 1 follow-up missed" and its footer broke mid-phrase.
+      size: 240,
+      // One span: the table cell is a flex box, which trims the space before each "·" of separate items.
+      cell: (r, p) => <span>{whyParts(r).map((x, i) => (
         <span key={x.text}>{i > 0 && " · "}<span style={{ color: keyInk(p, x.k), fontWeight: 600 }}>{x.text}</span></span>
-      )),
+      ))}</span>,
     })],
 };
 
@@ -172,9 +176,11 @@ export default function SalesRows({ report: slug }) {
   const openCell = (r) => {
     const to = hrefOf(r);
     return to && (
-      <Link to={to} onClick={(e) => e.stopPropagation()} aria-label="Open lead" style={{ color: p.text.tertiary, display: "inline-flex" }}>
-        <ExternalLink size={14} />
-      </Link>
+      <Tooltip title="Open lead">
+        <Link to={to} onClick={(e) => e.stopPropagation()} aria-label="Open lead" style={{ color: p.primary.main, display: "inline-flex", padding: fs(4) }}>
+          <ExternalLink size={16} />
+        </Link>
+      </Tooltip>
     );
   };
 
@@ -187,9 +193,9 @@ export default function SalesRows({ report: slug }) {
   if (family === "leads" && data) {
     const parts = sumsParts(data.sums ?? {});
     foot.lead = count(total, "lead", "leads");
-    foot.why = parts.map((x, i) => (
+    foot.why = <span>{parts.map((x, i) => (
       <span key={x.text}>{i > 0 && " · "}<span style={x.k ? { color: keyInk(p, x.k) } : undefined}>{x.text}</span></span>
-    ));
+    ))}</span>;
     csvFooter = { lead: foot.lead, why: parts.map((x) => x.text).join(" · ") };
   } else if (isWon && data) {
     foot.lead = (
@@ -216,13 +222,15 @@ export default function SalesRows({ report: slug }) {
     csvFooter = { lead: `Total · ${count(total, "deal", "deals")}`, amount: Number(data.amountTotal ?? 0) };
   }
 
+  // House rule: the action cell is the first column, on every table (it was a blank last column).
   const columns = [
+    { header: "Actions", cell: (row) => openCell(row._r), size: 80, grow: false, sortable: false },
     ...specs.map((c) => ({
       key: c.key, header: c.header, align: c.align,
       cell: (row) => (c.key === "lead" ? leadCell(row._r) : c.cell ? c.cell(row._r, p, row[c.key]) : row[c.key] ?? "—"),
+      ...(c.size && { size: c.size }),
       ...(foot[c.key] != null && { footer: foot[c.key] }),
     })),
-    { header: "", cell: (row) => openCell(row._r) },
   ];
 
   const exportCsv = () => {
