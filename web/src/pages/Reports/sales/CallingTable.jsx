@@ -17,6 +17,7 @@ import { CalendarX, ExternalLink, History, Undo2, Users } from "lucide-react";
 
 import { Button, Checkbox, Chip, EmptyState, IconButton, Skeleton } from "../../../components/ui";
 import { useApiQuery } from "../../../hooks/useApiQuery";
+import useUiScale from "../../../hooks/useUiScale";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { CALLING_ENDPOINTS, CALL_RESULT, call, refreshCalling } from "../../../api/callingQueries";
 import { reportKey } from "../../../styles/tokens";
@@ -89,9 +90,10 @@ function specsOf(shape, { p, now, rows, gaps }) {
     value: (r) => r.LeadName ?? null, cell: (r) => <span style={{ fontWeight: 600 }}>{r.LeadName ?? "—"}</span> };
   const mobile = { key: "mobile", header: "Mobile", hint: "The number, shown only to a manager of the list.", value: (r) => r.MobileNo ?? null };
   const list = { key: "list", header: "List", hint: "The calling list the contact is on. Click it to open the list.", value: (r) => r.CallListName ?? null, cell: listCell };
-  const chip = (header, hint) => ({ key: "result", header, hint, value: (r) => rowLabel(r, now),
+  const chip = (header, hint) => ({ key: "result", header, hint, size: 110, value: (r) => rowLabel(r, now),
     cell: (r) => <KeyChip label={rowLabel(r, now)} {...rowKey(r, now)} /> });
-  const callbackAt = { key: "callbackAt", header: "Call back at", hint: "When the call back is booked for; kept or missed once it is known.",
+  // 120: the header (uppercase + sort arrows) is wider than the embedded table's 80 px floor and was cut to "CALL BAC…".
+  const callbackAt = { key: "callbackAt", header: "Call back at", hint: "When the call back is booked for; kept or missed once it is known.", size: 120,
     value: (r) => csvTime(r.CallbackAt),
     cell: (r) => {
       if (!r.CallbackAt) return "—";
@@ -103,7 +105,7 @@ function specsOf(shape, { p, now, rows, gaps }) {
         </Box>
       );
     } };
-  const leadStatus = { key: "leadStatus", header: "Lead status", hint: "The status of the lead this contact became, as it stands today.",
+  const leadStatus = { key: "leadStatus", header: "Lead status", hint: "The status of the lead this contact became, as it stands today.", size: 120,
     value: (r) => r.StatusName ?? null, cell: leadStatusCell };
   const showMobile = rows.some((r) => r.MobileNo);
 
@@ -114,7 +116,7 @@ function specsOf(shape, { p, now, rows, gaps }) {
       { key: "statusNow", header: "Status now", hint: "The lead's status today: green won, red lost, indigo still open.", value: (r) => r.StatusName ?? null,
         cell: (r) => <KeyChip label={r.StatusName || LEAD_LABEL[leadState(r)]} {...rowKey(r, now)} /> },
       ...(showMobile ? [mobile] : []), list,
-      { key: "notes", header: "Notes", hint: "What the caller wrote on the call.", value: (r) => r.Notes ?? null },
+      { key: "notes", header: "Notes", hint: "What the caller wrote on the call.", size: 150, value: (r) => r.Notes ?? null },
     ];
   }
   if (shape === "contact") {
@@ -124,7 +126,7 @@ function specsOf(shape, { p, now, rows, gaps }) {
       chip("Status", "Where the contact stands now: not called yet, call back, lead, closed…"),
       { key: "givenAt", header: "Given at", hint: "When the contact was handed to the person who has it.", value: (r) => csvTime(r.HeldAt ?? r.EventAt),
         cell: (r) => when(r.HeldAt ?? r.EventAt) ?? "—" },
-      { key: "tries", header: "Tries", hint: "How many times this contact has been called.", align: "right", value: (r) => (r.Tries == null ? null : Number(r.Tries)) },
+      { key: "tries", header: "Tries", hint: "How many times this contact has been called.", align: "right", size: 64, value: (r) => (r.Tries == null ? null : Number(r.Tries)) },
       { key: "lastResult", header: "Last result", hint: "What the last call on this contact came to.", value: (r) => CALL_RESULT[r.LastResult] ?? r.LastResult ?? null },
       { key: "lastCalled", header: "Last called", hint: "When this contact was last called.", value: (r) => csvTime(r.LastCalledAt), cell: (r) => when(r.LastCalledAt) ?? "—" },
       callbackAt, leadStatus,
@@ -148,8 +150,8 @@ function specsOf(shape, { p, now, rows, gaps }) {
     contact, ...(showMobile ? [mobile] : []), list,
     { key: "caller", header: "Caller", hint: "Who made the call.", value: (r) => r.PersonName ?? null },
     chip("Result", "What the call came to. On a lead, the colour follows the lead's status today."),
-    { key: "notes", header: "Notes", hint: "What the caller wrote on the call.", value: (r) => r.Notes ?? null },
-    { key: "try", header: "Try no.", hint: "Which call on this contact it was: 1 is the first.", align: "right",
+    { key: "notes", header: "Notes", hint: "What the caller wrote on the call.", size: 150, value: (r) => r.Notes ?? null },
+    { key: "try", header: "Try no.", hint: "Which call on this contact it was: 1 is the first.", align: "right", size: 64,
       value: (r) => (r.AttemptsBefore == null ? null : Number(r.AttemptsBefore) + 1) },
     callbackAt, leadStatus,
   ];
@@ -167,6 +169,7 @@ export default function CallingTable({
   body, shape = shapeOf(body.Metric), canAct = false, initialChip = "all", gaps = null, sortRows = null, enabled = true, testId = "calling-rows-table",
 }) {
   const p = useTheme().tokens;
+  const scale = useUiScale();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const now = dayjs();
@@ -194,8 +197,15 @@ export default function CallingTable({
   const done = () => { setSel(new Set()); refreshReport(qc); };
 
   const specs = specsOf(shape, { p, now, rows: all, gaps });
+  // Sized to what the widest row draws (tick + history + open lead, 34 design px each), never under
+  // the "Actions" header; MRT takes px, so the design px follow the root font size.
+  const icons = Math.max(0, ...rows.map((r) => Number(selectable(r)) + Number(Boolean(canAct && r.ContactId)) + Number(Boolean(Number(r.LeadCanOpen) && r.LeadId))));
   const actions = {
     key: "actions",
+    size: Math.round(Math.max(ticks.length ? 110 : 80, icons * 34 + 24) * scale),
+    grow: false,
+    // never sortable: while loading every cell is blank, so it read as sortable and the arrows cut "Actions" to "ACT…"
+    sortable: false,
     header: ticks.length ? (
       <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: fs(6) }}>
         <Checkbox size="sm" checked={allTicked} onChange={() => setSel(allTicked ? new Set() : new Set(ticks.map((r) => r.RefId)))} aria-label="Tick every contact in hand" data-testid="tick-all" />
@@ -257,7 +267,7 @@ export default function CallingTable({
         </Box>
       )}
       {/* Keyed by its columns: MRT keeps the first column order it saw, so a Mobile column arriving with the rows would land last. */}
-      <ReportTable key={specs.map((c) => c.key).join()} rows={tableRows} columns={columns} rowKey={(row) => `${row._r.Metric}-${row._r.RefId}`} testId={testId} loading={isLoading} rowEdge={edge} />
+      <ReportTable key={specs.map((c) => c.key).join()} rows={tableRows} columns={columns} rowKey={(row) => `${row._r.Metric}-${row._r.RefId}`} testId={testId} loading={isLoading} rowEdge={edge} embedded />
 
       {dialog === "give" && list && (
         <GiveModal open list={list} contactIds={picked.map((r) => r.ContactId)} moveCallbacks={picked.every((r) => r.Detail1 === "callback")}

@@ -138,3 +138,33 @@ describe("LogFollowUpModal", () => {
     expect(onLogged).not.toHaveBeenCalled();
   });
 });
+
+describe("LogFollowUpModal — Bought (177)", () => {
+  const SHOP_FLOOR = [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }];
+  beforeEach(() => {
+    useAuthStore.setState({ isAuthenticated: true, token: null, user: { UserId: 1, BranchId: 25 }, UserId: 1, menuRights: SHOP_FLOOR });
+  });
+  afterEach(() => useAuthStore.setState({ menuRights: [] }));
+
+  it("swaps the log for the walk-in form as Purchased on the follow-up's lead", async () => {
+    mocks();
+    const { mockShop } = await import("../../test/shopMocks");
+    const cap = mockShop({ lead: { Id: 9, Name: "Harjeet", MobileNo: "9810823710", BranchId: 25 } });
+    const onClose = vi.fn();
+    renderWithProviders(<LogFollowUpModal open followUp={FU} onClose={onClose} />, { router: false });
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("followup-bought"));
+    expect(await screen.findByText("Bought — log the sale")).toBeInTheDocument();
+    expect(screen.queryByTestId("log-followup-modal")).toBeNull();
+    await waitFor(() => expect(cap.fetchLeadDetail).toEqual({ LeadId: 9 }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("offers no Bought where the shop floor is off", () => {
+    useAuthStore.setState({ menuRights: [] });
+    mocks();
+    renderWithProviders(<LogFollowUpModal open followUp={FU} onClose={() => {}} />, { router: false });
+    expect(screen.queryByTestId("followup-bought")).toBeNull();
+  });
+});

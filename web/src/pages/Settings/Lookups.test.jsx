@@ -120,6 +120,8 @@ describe("Lookups page", () => {
     // stops being a string hardcoded in two clients.
     ["ticket_status", "Complaint Statuses"],
     ["ticket_channel", "Complaint Channels"],
+    // Shop floor (162): a model's brand.
+    ["brand", "Brands"],
   ])("offers a %s tab that fetches that Kind", async (kind, label) => {
     renderPage();
     await screen.findByText("Website");
@@ -131,6 +133,13 @@ describe("Lookups page", () => {
     await user.click(tab);
 
     await waitFor(() => expect(lastFetchBody).toMatchObject({ Kind: kind }));
+  });
+
+  it("opens on the tab named in ?kind= (the Products page's Brands link), else the first", async () => {
+    seedLookups({ brand: [{ Id: 90, Kind: "brand", Value: "Samsung", SortOrder: 1 }], lead_source: [] });
+    renderWithProviders(<Lookups />, { route: "/settings/lookups?kind=brand" });
+    expect(await screen.findByText("Samsung")).toBeInTheDocument();
+    await waitFor(() => expect(lastFetchBody).toMatchObject({ Kind: "brand" }));
   });
 
   it("creates a resolution via saveLookup with Kind='resolution'", async () => {

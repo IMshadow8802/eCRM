@@ -136,6 +136,8 @@ export default function useServerTable({
     error: query.error,
     refetch: query.refetch,
     totalRecords,
+    // The whole reply, for a page that shows more than the rows (totals, a name).
+    response: query.data,
     pagination,
     globalFilter,
     debouncedFilter,

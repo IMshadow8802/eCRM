@@ -94,57 +94,93 @@ describe("reportController.getDashboard", () => {
   });
 });
 
-describe("reportController ticket reports", () => {
-  // These are scope-governed like every other report, so the request carries
-  // req.scope. Before 080 they read req.user.BranchId instead.
-  const scopedReq = () => baseReq({ scope: { branchIds: [2], ownerIds: [7] } });
+describe("reportController support reports (183)", () => {
+  // The database decides visibility (fn_VisibleTickets inside fn_SupportReportRows):
+  // the controller sends the session person and the narrowing filters, never a list.
+  const supReq = (body = {}) => baseReq({ body, scope: { branchIds: [2], ownerIds: [7] } });
+  const line = (o) => ({ GroupKey: 3, GroupLabel: "Neha", LineKind: "team", TeamSize: 4, IsActive: true, NoManager: false, Ord: 1,
+    Raised: 5, Resolved: "2", Closed: 1, Rejected: 0, Reopened: 1, Escalated: 0, OnTime: 1, Late: 1,
+    ResolveMinsSum: "300", OpenNow: 3, OnHoldNow: 1, OverdueNow: 1, Age0_1: 1, Age1_3: 1, Age3_7: 0, Age7_15: 0, Age15p: 1, ...o });
 
-  it("ticketsByCategory calls sp_TicketsByCategory and returns category rows", async () => {
+  it("support sends CompId / UserId from the session and the parsed args to sp_RptSupport", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[], [], [{ NodeOk: 1 }]] });
+    const req = supReq({ FromDate: "2026-12-01", ToDate: "2026-12-31", GroupBy: "category", CategoryId: "9", BranchId: "x", UserId: 99, CompId: 98 });
+    await reportController.support(req, mockRes());
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_RptSupport", {
+      CompId: 5, UserId: 7, FromDate: "2026-12-01", ToDate: "2026-12-31", GroupBy: "category", NodeId: null,
+      BranchId: null, CategoryId: 9, ProductId: null, PriorityId: null,
+    });
+  });
+
+  it("support returns numeric lines, totals summed in Node, the path and NodeOk", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({
-      recordsets: [[{ CategoryId: 1, CategoryName: "Billing", TicketCount: 3 }]],
+      recordsets: [[line(), line({ GroupKey: null, GroupLabel: "Unassigned complaints", LineKind: "unassigned", Raised: 2 })],
+        [{ Ord: 1, Id: "3", Name: "Neha" }], [{ NodeOk: 0 }]],
     });
     const res = mockRes();
-    await reportController.ticketsByCategory(scopedReq(), res);
-    // req.scope, never req.user.BranchId. Passing the JWT branch let a
-    // Self-scope agent read the whole branch's tickets and showed a
-    // Company-scope user only their own branch — wrong in both directions,
-    // and fail-open for anyone whose tblUser.BranchId is NULL.
-    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_TicketsByCategory", {
-      CompId: 5,
-      UserId: 7,
-      BranchId: null,
-    });
-    expect(res.json.mock.calls[0][0].data.categories).toHaveLength(1);
+    await reportController.support(supReq({ NodeId: 3 }), res);
+    const data = res.json.mock.calls[0][0].data;
+    expect(data.rows[0]).toMatchObject({ GroupLabel: "Neha", LineKind: "team", Resolved: 2, ResolveMinsSum: 300 });
+    expect(data.totals.Raised).toBe(7);
+    expect(data.totals.Resolved).toBe(4);
+    expect(data.path).toEqual([{ Id: 3, Name: "Neha" }]);
+    expect(data.nodeOk).toBe(false);
+    expect(data.range).toEqual({ from: null, to: null });
   });
 
-  it("resolutionSummary returns resolution rows incl. the avg-resolution speed metric", async () => {
+  it("support answers 400 on an unknown GroupBy without touching the database", async () => {
+    const res = mockRes();
+    await reportController.support(supReq({ GroupBy: "register" }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("supportRows passes the drill and register filters and returns rows, paging, sums and the person", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({
-      recordsets: [[{ ResolutionId: 1, ResolutionName: "Fixed", TicketCount: 4, AvgResolutionMins: 95 }]],
+      recordsets: [
+        [{ Metric: "open", TicketId: 11, TicketNo: "C-11", IsOverdue: true, OnTime: null, OverdueMins: 90, CustomerMobile: "9825012345" }],
+        [{ CurrentPage: 1, PageSize: 25, TotalRecords: 1, TotalPages: 1, OpenNow: 1, OverdueNow: 1, ResolvedN: 0, ResolveMinsSum: "0", OnTime: 0, Late: 0 }],
+        [{ Id: 3, Name: "Neha" }],
+      ],
     });
     const res = mockRes();
-    await reportController.resolutionSummary(scopedReq(), res);
-    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_ResolutionSummary", {
-      CompId: 5,
-      UserId: 7,
-      BranchId: null,
-    });
-    const rows = res.json.mock.calls[0][0].data.resolutions;
-    expect(rows).toHaveLength(1);
-    expect(rows[0].AvgResolutionMins).toBe(95);
+    await reportController.supportRows(supReq({
+      GroupBy: "team", Metric: "open", PersonId: 3, Rollup: true, Flag: "overdue", StatusCode: "active",
+      SearchTerm: "  C-1 ", SortBy: "overdue", SortDir: "desc", PageNumber: 2, PageSize: 50,
+    }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_RptSupportRows", expect.objectContaining({
+      CompId: 5, UserId: 7, GroupBy: "team", Metric: "open", PersonId: 3, Rollup: 1, Unassigned: 0,
+      Flag: "overdue", StatusCode: "active", SearchTerm: "C-1", SortBy: "overdue", SortDir: "desc", PageNumber: 2, PageSize: 50,
+    }));
+    const data = res.json.mock.calls[0][0].data;
+    expect(data.rows[0]).toMatchObject({ TicketNo: "C-11", IsOverdue: 1, OverdueMins: 90, CustomerMobile: "9825012345" });
+    expect(data.pagination).toEqual({ currentPage: 1, pageSize: 25, totalRecords: 1, totalPages: 1 });
+    expect(data.sums).toMatchObject({ OpenNow: 1, OverdueNow: 1, ResolveMinsSum: 0 });
+    expect(data.person).toEqual({ Id: 3, Name: "Neha" });
   });
 
-  it("an office filter narrows (BranchId passed), the database decides the rest", async () => {
-    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[]] });
-    await reportController.ticketsByCategory(baseReq({ body: { BranchId: "4" } }), mockRes());
-    await reportController.resolutionSummary(baseReq({ body: { BranchId: 4 } }), mockRes());
-    expect(database.executeStoredProcedure.mock.calls[0][1]).toEqual({ CompId: 5, UserId: 7, BranchId: 4 });
-    expect(database.executeStoredProcedure.mock.calls[1][1]).toEqual({ CompId: 5, UserId: 7, BranchId: 4 });
+  it("supportRows with empty recordsets returns zero paging and no person", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [] });
+    const res = mockRes();
+    await reportController.supportRows(supReq({ Metric: "raised" }), res);
+    const data = res.json.mock.calls[0][0].data;
+    expect(data.rows).toEqual([]);
+    expect(data.pagination).toEqual({ currentPage: 1, pageSize: 25, totalRecords: 0, totalPages: 0 });
+    expect(data.person).toBeNull();
+    expect(database.executeStoredProcedure.mock.calls[0][1].GroupBy).toBe("register");
   });
 
-  it("handles DB error as 500 on a ticket report", async () => {
+  it("supportRows answers 400 without a Metric", async () => {
+    const res = mockRes();
+    await reportController.supportRows(supReq({}), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("handles a database error as 500", async () => {
     database.executeStoredProcedure.mockRejectedValueOnce(new Error("boom"));
     const res = mockRes();
-    await reportController.ticketsByCategory(scopedReq(), res);
+    await reportController.support(supReq(), res);
     expect(res.status).toHaveBeenCalledWith(500);
   });
 });

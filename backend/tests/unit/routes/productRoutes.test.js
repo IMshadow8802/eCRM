@@ -25,6 +25,11 @@ jest.mock("../../../src/controllers/productController", () => ({
   save: jest.fn((req, res) => res.status(201).json({ success: true, hit: "save" })),
   fetch: jest.fn((req, res) => res.status(200).json({ success: true, hit: "fetch" })),
   delete: jest.fn((req, res) => res.status(200).json({ success: true, hit: "delete" })),
+  lookup: jest.fn((req, res) => res.status(200).json({ success: true, hit: "lookup" })),
+  priceChanges: jest.fn((req, res) => res.status(200).json({ success: true, hit: "priceChanges" })),
+  startImport: jest.fn((req, res) => res.status(200).json({ success: true, hit: "startImport" })),
+  importChunk: jest.fn((req, res) => res.status(200).json({ success: true, hit: "importChunk" })),
+  finishImport: jest.fn((req, res) => res.status(200).json({ success: true, hit: "finishImport" })),
 }));
 
 const { mockAccess } = require("../../helpers/mockAccess");
@@ -90,5 +95,32 @@ describe("productRoutes admin gate", () => {
     const r = await request(app).post("/api/products/fetchProducts").send({});
     expect(r.status).toBe(200);
     expect(productController.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("productRoutes — 163 price list + stock", () => {
+  it.each(["lookup", "priceChanges"])("%s is open to a role with no settings grant", async (name) => {
+    asManager();
+    const r = await request(app).post(`/api/products/${name}`).send({});
+    expect(r.status).toBe(200);
+    expect(r.body.hit).toBe(name);
+  });
+
+  it.each([["startImport", {}], ["importChunk", { ImportId: 1, rows: [] }], ["finishImport", { ImportId: 1 }]])(
+    "%s needs settings add and edit (it rewrites existing prices)", async (name, body) => {
+      asManager();
+      expect((await request(app).post(`/api/products/${name}`).send(body)).status).toBe(403);
+      mockAcc = mockAccess({ modules: [["settings", "a"]] });
+      expect((await request(app).post(`/api/products/${name}`).send(body)).status).toBe(403);
+      mockAcc = mockAccess({ modules: [["settings", "e"]] });
+      expect((await request(app).post(`/api/products/${name}`).send(body)).status).toBe(403);
+      mockAcc = mockAccess({ modules: [["settings", "ae"]] });
+      const r = await request(app).post(`/api/products/${name}`).send(body);
+      expect(r.status).toBe(200);
+      expect(r.body.hit).toBe(name);
+    });
+
+  it("there is no export route (owner ruling 4)", async () => {
+    expect((await request(app).post("/api/products/export").send({})).status).toBe(404);
   });
 });

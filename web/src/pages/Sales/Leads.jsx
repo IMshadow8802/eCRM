@@ -84,7 +84,7 @@ const Leads = () => {
     { id: "name", accessorKey: "Name", header: "Name", enableSorting: true, size: 180, grow: 2, muiTableBodyCellProps: wrap },
     { id: "created", accessorKey: "CreatedAt", header: "Created", enableSorting: true, size: 110,
       Cell: ({ row }) => <span title={formatDateTime(row.original.CreatedAt)}>{formatDate(row.original.CreatedAt, { empty: "—" })}</span> },
-    { id: "lastActivity", accessorKey: "LastActivityAt", header: "Last activity", enableSorting: true, size: 120,
+    { id: "lastActivity", accessorKey: "LastActivityAt", header: "Last activity", enableSorting: true, size: 180, // 120 cut the header at 2560 (the list scrolls sideways from 1920 down anyway)
       Cell: ({ row }) => {
         const stale = isStale(row.original);
         return <span data-stale={String(stale)} style={stale ? { color: idleInk, fontWeight: 600 } : undefined}>{formatDate(row.original.LastActivityAt, { empty: "—" })}</span>;

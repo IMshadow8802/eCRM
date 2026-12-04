@@ -878,6 +878,10 @@ export interface Branch {
   Id: number;
   BranchName: string;
   IsActive?: boolean;
+  /** 162: a showroom is `store`; walk-ins are logged only at one. */
+  Kind?: "office" | "store" | "godown";
+  /** 162/174: the office's PIN; the walk-in form's default PIN (176). */
+  Pincode?: string | null;
 }
 
 /** sp_FetchEscalationTargets — the chain of command above a user, nearest first. */
@@ -1038,4 +1042,183 @@ export interface MyCallList {
   callbacks: CallContact[];
   done: CallDone[];
   lists: { CallListId: number; Name: string; Script: string | null }[];
+}
+
+// ------------------------------------------------------ shop floor (162-165)
+
+/** /api/products/lookup: one model (sp_LookupModel RS1) with up to 3 other offices holding it. */
+export interface ModelHit {
+  ProductId: number;
+  Code: string | null;
+  Name: string;
+  Price: number | null;
+  MRP: number | null;
+  Incentive: number | null;
+  BrandId: number | null;
+  BrandName: string | null;
+  CategoryId: number | null;
+  CategoryName: string | null;
+  HomeBranchId: number | null;
+  /** Stock at the caller's home office (0 when none). */
+  HomeQty: number;
+  TotalStock: number;
+  /** The last price-list import; every stock number is "as of" it. Null = never imported. */
+  StockAsOf: string | null;
+  nearest: { ProductId: number; BranchId: number; BranchName: string; Kind: string; Qty: number; DistanceKm: number | null; Rnk: number }[];
+}
+
+export type WalkInOutcome = "purchased" | "considering" | "followup" | "browsing";
+
+/** sp_FetchWalkIns RS1 (the columns the phone reads). */
+export interface WalkIn {
+  Id: number;
+  BranchId: number;
+  BranchName: string | null;
+  VisitAt: string;
+  /** 176: null on a browsing walk-in logged with no details ("+1 browser"); Name may be null on any browsing one. */
+  Mobile: string | null;
+  Name: string | null;
+  Pincode: string | null;
+  ProductName: string | null;
+  BrandName: string | null;
+  Budget: number | null;
+  Outcome: WalkInOutcome;
+  SoldProductName: string | null;
+  BillAmount: number | null;
+  ServedBy: number;
+  ServedByName: string | null;
+  LeadId: number | null;
+  CustomerId: number | null;
+  CanEdit: boolean;
+}
+
+/** sp_WalkInReturning RS1: what this number has done before. */
+export interface WalkInReturning {
+  Mobile: string;
+  Visits: number;
+  LastVisitAt: string | null;
+  LastVisitBranchName: string | null;
+  LastOutcome: WalkInOutcome | null;
+  LastServedByName: string | null;
+  OpenLeadId: number | null;
+  OpenLeadName: string | null;
+  OpenLeadStatus: string | null;
+  OpenLeadOwnerName: string | null;
+  /** An open lead exists here that the caller cannot see. */
+  OpenLeadHidden: boolean;
+  CustomerId: number | null;
+  CustomerName: string | null;
+  PhoneMark: string | null;
+  PhoneMarkNote: string | null;
+  /** 167 §8: the name and PIN of this number's latest walk-in; absent before 167. */
+  LastName?: string | null;
+  LastPincode?: string | null;
+}
+
+/** sp_WalkInToday RS1 — today (Prev* = same weekday last week). */
+export interface WalkInTotals {
+  Day: string;
+  Footfall: number;
+  WalkIns: number;
+  CapturedPct: number | null;
+  Bills: number;
+  Revenue: number;
+  ConversionPct: number | null;
+  Stores: number;
+}
+
+/** sp_WalkInToday RS2 — one store today. */
+export interface WalkInStoreToday {
+  BranchId: number;
+  BranchName: string;
+  WalkIns: number;
+  /** The door count the figures use: the larger of the typed count and the walk-ins (173_c). */
+  DoorCount: number | null;
+  /** The door count as typed (173_c; absent before it). The edit control shows this. */
+  DoorEntered?: number | null;
+  /** The same weekday last week's door count (sp_WalkInToday RS2). */
+  PrevDoorCount?: number | null;
+  Bills: number;
+  Revenue: number;
+}
+
+/** /api/reports/dailySummary. */
+export interface DailySummary {
+  day: string;
+  /** WhatsApp-ready text (`*bold*` headings). */
+  body: string;
+  /** True = the stored nightly text; false = built now for the caller. */
+  stored: boolean;
+  createdAt: string | null;
+}
+
+// ---------------------------------------------------------------- floor help (171)
+/** tblFloorAlert.Reason — the only branching key. */
+export type FloorReason = "price" | "stock" | "customer" | "other";
+
+/** sp_FetchFloorAlerts row. Level: 1 manager told · 2 one level up · 3 admins. */
+export interface FloorAlert {
+  Id: number;
+  BranchId: number;
+  BranchName: string | null;
+  RaisedBy: number;
+  RaisedByName: string | null;
+  RaisedAt: string;
+  Reason: FloorReason;
+  Note: string | null;
+  WalkInId: number | null;
+  WalkInName: string | null;
+  L1UserId: number | null;
+  L1Name: string | null;
+  L2UserId: number | null;
+  L2Name: string | null;
+  L2At: string | null;
+  L3At: string | null;
+  AckBy: number | null;
+  AckByName: string | null;
+  AckAt: string | null;
+  ResolvedBy: number | null;
+  ResolvedByName: string | null;
+  ResolvedAt: string | null;
+  ResolveNote: string | null;
+  Level: 1 | 2 | 3;
+  CanAct: boolean;
+  Mine: boolean;
+  WaitingOnMe: boolean;
+  AgeMin: number;
+}
+
+// ---------------------------------------------------------------- brand desk (172)
+/** sp_FetchTicketBrand row (read-only on the phone). */
+export interface TicketBrand {
+  TicketId: number;
+  StatusCode: string | null;
+  ProductName: string | null;
+  ProductCode: string | null;
+  BrandId: number | null;
+  BrandName: string | null;
+  DeskEmail: string | null;
+  SlaHours: number | null;
+  BrandTicketNo: string | null;
+  BrandSentAt: string | null;
+  BrandDueAt: string | null;
+  IsPastBrandSla: boolean;
+}
+
+/** 168: one staff commission row (sp_FetchCommissions, PayeeKind 'staff') — a salesperson's commission per unit on a showroom sale. */
+export interface StaffCommission {
+  Id: number;
+  UserId: number;
+  PayeeName: string | null;
+  WalkInId: number;
+  VisitAt: string | null;
+  BranchName: string | null;
+  ProductCode: string | null;
+  BaseValue: number | null;
+  CommValue: number;
+  Amount: number;
+  Status: "earned" | "due" | "paid" | "cancelled";
+  Reverted: boolean;
+  EarnedAt: string;
+  PaidAt: string | null;
 }

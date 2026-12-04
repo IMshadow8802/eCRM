@@ -74,7 +74,7 @@ const Users = () => {
       {
         accessorKey: "HourlyRate",
         header: "Hourly Rate",
-        size: 100,
+        size: 120, // the header + sort arrows at the larger text (100 cut it to "HOURLY RA…")
         Cell: ({ cell }) => `₹${cell.getValue() || 0}`,
       },
       {

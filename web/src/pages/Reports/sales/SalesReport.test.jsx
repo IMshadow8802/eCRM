@@ -313,6 +313,14 @@ describe("SalesReport", () => {
     expect(KEY_LEGEND.map((x) => x.k)).toEqual(["new", "call", "visit", "won", "lost", "late", "idle", "stock"]);
   });
 
+  it("a report with no previous period (Open leads) has no better / worse words in its key", async () => {
+    mockReportEndpoints("/api/reports/sales", data());
+    renderReport("open");
+    const legend = screen.getByTestId("report-legend");
+    expect(legend).toHaveTextContent("0 = none");
+    expect(legend).not.toHaveTextContent("better");
+  });
+
   describe("lines (149)", () => {
     const LIST = line({ GroupKey: 5, GroupLabel: "MLSS Delhi", LineKind: "group", New: 78 });
 

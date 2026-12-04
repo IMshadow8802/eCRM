@@ -129,3 +129,17 @@ it("no statuses configured says so", async () => {
   expect(screen.getByText("No statuses are configured. Add them on the web first.")).toBeOnTheScreen();
   expect(screen.getByText("X · now —")).toBeOnTheScreen();
 });
+
+it("177: on the shop floor Won opens the sale instead of asking a bare value", async () => {
+  const onBought = jest.fn();
+  const { onSubmit } = await mount({ onBought });
+  expect(screen.getByText("logs the sale")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole("radio", { name: "Won" }));
+  expect(screen.getByTestId("bought-panel")).toBeOnTheScreen();
+  expect(screen.queryByTestId("won-panel")).toBeNull();
+  const go = screen.getByRole("button", { name: "Bought — log the sale" });
+  expect(go).toBeEnabled();
+  await fireEvent.press(go);
+  expect(onBought).toHaveBeenCalledTimes(1);
+  expect(onSubmit).not.toHaveBeenCalled();
+});

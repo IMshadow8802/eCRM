@@ -74,3 +74,19 @@ describe("calling report guides (159)", () => {
     expect(en("salesCallingCaller")).toMatch(/no calls for 1 h 12 min/);
   });
 });
+
+describe("shop-floor guides (162–166)", () => {
+  const KEYS = ["walkIns", "footfall", "footfallRows", "dailySummary", "priceChanges"];
+  it.each(KEYS)("%s is bilingual in every step, Hindi in Devanagari", (key) => {
+    const g = HELP_GUIDES[key];
+    expect(g.titleEn && /[ऀ-ॿ]/.test(g.titleHi)).toBe(true);
+    for (const step of g.steps) {
+      expect(step.en.length).toBeGreaterThan(10);
+      expect(step.hi).toMatch(/[ऀ-ॿ]/);
+    }
+  });
+
+  it("never promises an export or a download (owner ruling 4)", () => {
+    for (const key of KEYS) expect(JSON.stringify(HELP_GUIDES[key])).not.toMatch(/export|download/i);
+  });
+});

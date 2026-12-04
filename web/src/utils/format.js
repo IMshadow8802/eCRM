@@ -63,3 +63,11 @@ export function formatCurrency(amount, { empty = "" } = {}) {
     currency: "INR",
   }).format(n);
 }
+
+/** Whole rupees, ₹3,93,610 — the shop-floor pages (walk-ins, footfall), where paise are noise. */
+export function formatRupees(amount, { empty = "" } = {}) {
+  if (amount === null || amount === undefined || amount === "") return empty;
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return empty;
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+}

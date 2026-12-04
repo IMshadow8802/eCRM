@@ -279,6 +279,13 @@ describe("Users page", () => {
     expect(UserForm.mock.calls.at(-1)[0].editingUser).toMatchObject({ ReportsTo: null });
   });
 
+  // Regression (2026-12-04, +8% text): "Hourly Rate" was cut to "HOURLY RA…" at 100 px.
+  it("gives the Hourly Rate column room for its header", () => {
+    renderPage();
+    const cols = useServerTable.mock.calls.at(-1)[0].columns;
+    expect(cols.find((c) => c.accessorKey === "HourlyRate").size).toBeGreaterThanOrEqual(Math.ceil("Hourly Rate".length * 7.3 + 38));
+  });
+
   it("renders the derived cells (rate, status, date)", () => {
     renderPage();
     const cols = useServerTable.mock.calls.at(-1)[0].columns;

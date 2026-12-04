@@ -12,6 +12,7 @@ import type {
   FollowUp,
   Lead,
   LoginData,
+  ModelHit,
   MyCallList,
   Pagination,
   Task,
@@ -345,4 +346,11 @@ export const myCallList = (p: Partial<Omit<MyCallList, "head">> & { head?: Parti
   lists: [{ CallListId: 1, Name: "MLSS Delhi", Script: "Namaste ji" }],
   ...p,
   head: { ToCall: 2, Callbacks: 0, CalledToday: 5, Given: 0, OutsideHours: false, Active: true, EmptyReason: null, CallbackCap: 20, ...p.head },
+});
+
+/** 163: one /api/products/lookup model. */
+export const modelHit = (p: Partial<ModelHit> = {}): ModelHit => ({
+  ProductId: 1, Code: "UA55DU7700", Name: "Samsung 55\" Crystal 4K", Price: 47990, MRP: 64900, Incentive: 500,
+  BrandId: 2, BrandName: "Samsung", CategoryId: 7, CategoryName: "TV", HomeBranchId: 4, HomeQty: 3, TotalStock: 20,
+  StockAsOf: "2026-12-01T21:30:00", nearest: [], ...p,
 });

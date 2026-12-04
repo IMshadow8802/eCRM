@@ -14,6 +14,7 @@ import type {
   LoggedByMeRow,
   Pagination,
   Ticket,
+  TicketBrand,
   TicketDetail,
   TicketStatusCode,
 } from "../types/api";
@@ -22,6 +23,7 @@ const TICKET_ENDPOINTS = {
   saveTicket: "/api/tickets/saveTicket",
   fetchTickets: "/api/tickets/fetchTickets",
   fetchTicketDetail: "/api/tickets/fetchTicketDetail",
+  fetchTicketBrand: "/api/tickets/fetchTicketBrand",
   setTicketStatus: "/api/tickets/setTicketStatus",
   transferTicket: "/api/tickets/transferTicket",
   escalateTicket: "/api/tickets/escalateTicket",
@@ -270,3 +272,7 @@ export const fetchLoggedByMe = ({
 export const deleteTicket = (params: {
   Id: number;
 }): Promise<ApiEnvelope<unknown>> => post(TICKET_ENDPOINTS.deleteTicket, params);
+
+/** 172: the complaint's brand desk facts (read-only on the phone; desk work is on the web). */
+export const fetchTicketBrand = (TicketId: number): Promise<TicketBrand | null> =>
+  post<{ brand: TicketBrand }>(TICKET_ENDPOINTS.fetchTicketBrand, { TicketId }).then((r) => r.data?.brand ?? null);

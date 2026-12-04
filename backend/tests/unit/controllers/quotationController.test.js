@@ -1,3 +1,7 @@
+jest.mock("../../../src/utils/activityLogger", () => ({
+  ...jest.requireActual("../../../src/utils/activityLogger"),
+  logActivity: jest.fn(),
+}));
 jest.mock("../../../src/config/database", () => ({
   executeStoredProcedure: jest.fn(),
 }));
@@ -424,5 +428,22 @@ describe("quotationController profile", () => {
     expect(res.status).toHaveBeenCalledWith(404);
     expect(database.executeStoredProcedure).toHaveBeenCalledTimes(1);
     expect(database.executeStoredProcedure).not.toHaveBeenCalledWith("sp_SaveQuoteProfile", expect.anything());
+  });
+});
+
+describe("audit trace (F6)", () => {
+  const { logActivity } = require("../../../src/utils/activityLogger");
+  beforeEach(() => logActivity.mockReset());
+  it("a deleted draft leaves one Deleted row; a refused one none", async () => {
+    mockQuote(draft);
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ Id: 4, ResponseCode: 200, ResponseMess: "Draft deleted" }] });
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[]] });
+    await quotationController.remove(baseReq({ body: { QuotationId: 4 } }), mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({ entityType: "Quotation", entityId: 4, action: "Deleted" }));
+    logActivity.mockReset();
+    mockQuote({ ...draft, Status: "final" });
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ Id: 4, ResponseCode: 409, ResponseMess: "Only a draft can be deleted" }] });
+    await quotationController.remove(baseReq({ body: { QuotationId: 4 } }), mockRes());
+    expect(logActivity).not.toHaveBeenCalled();
   });
 });

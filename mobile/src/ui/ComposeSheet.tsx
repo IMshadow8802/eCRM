@@ -17,6 +17,8 @@ export interface ComposeField {
   multiline?: boolean;
   /** Decimal keypad — hours worked, quantities. */
   numeric?: boolean;
+  /** Select the prefill on focus, so typing replaces an old value instead of appending to it (a door count). */
+  selectOnFocus?: boolean;
   /** Masked, with the show/hide eye (Change password). */
   secure?: boolean;
   /**
@@ -205,6 +207,7 @@ export const ComposeSheet = forwardRef<SheetRef, ComposeSheetProps>(
                 autoCapitalize={field.secure ? "none" : undefined}
                 multiline={field.multiline}
                 keyboardType={field.numeric ? "decimal-pad" : "default"}
+                selectTextOnFocus={field.selectOnFocus}
                 // Only the first field grabs focus — autofocusing a later one
                 // scrolls the sheet past the fields above it.
                 // Only the first field, and only when nothing above it needs a

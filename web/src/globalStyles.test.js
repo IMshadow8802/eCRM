@@ -52,6 +52,22 @@ describe("global stylesheet", () => {
     expect(layerBase).not.toMatch(/pointer: coarse/);
   });
 
+  // 2026-12-04, owner: "font too small on every screen" (1440p monitor). The
+  // root is one clamp; evaluate it at the widths we check by eye.
+  it("root font size: one step up from the compact root, fluid with the window", () => {
+    const m = indexCss.match(/html \{\s*font-size: clamp\(([\d.]+)px, calc\(([\d.]+)px \+ ([\d.]+)vw\), ([\d.]+)px\);/);
+    expect(m).not.toBeNull();
+    const [lo, a, b, hi] = m.slice(1).map(Number);
+    const at = (w) => Math.min(hi, Math.max(lo, a + (b * w) / 100));
+    expect(at(1280)).toBe(13); // was 12: a 1280 laptop gets the step too
+    expect(at(1440)).toBe(13);
+    expect(at(1920)).toBeCloseTo(14.04, 2); // was 13
+    expect(at(2560)).toBeCloseTo(17.28, 2); // was 16
+    expect(at(3840)).toBe(22.7);
+    // Phones stay where they were.
+    expect(indexCss).toMatch(/@media \(max-width: 767\.98px\) \{\s*html \{ font-size: 13px; \}/);
+  });
+
   it("leaves desktop density alone", () => {
     // The guard is the media query: no unconditional 16px override.
     const base = indexCss.replace(/@media[^{]*\{(?:[^{}]|\{[^}]*\})*\}/g, "");

@@ -5,7 +5,7 @@ import { fetchAttachments } from "../../api/attachmentQueries";
 import { fetchCalls } from "../../api/callQueries";
 import { fetchCustomerDetail } from "../../api/customerQueries";
 import { fetchLookups, LOOKUP_KIND } from "../../api/configQueries";
-import { deleteTicket, fetchEscalationTargets, fetchTicketDetail, setTicketStatus, transferTicket } from "../../api/ticketQueries";
+import { deleteTicket, fetchEscalationTargets, fetchTicketBrand, fetchTicketDetail, setTicketStatus, transferTicket } from "../../api/ticketQueries";
 import { fetchAssignableUsers } from "../../api/userQueries";
 import type { BarAction } from "../../ui";
 import type { Call, Lookup, Ticket, TicketActivityEntry, TicketDetail } from "../../types/api";
@@ -74,6 +74,7 @@ beforeEach(() => {
   seedAuth({ UserId: 42, access: { modules: { complaints: FULL, customers: FULL } } });
   jest.mocked(fetchAttachments).mockResolvedValue([]);
   jest.mocked(fetchTicketDetail).mockResolvedValue(detail());
+  jest.mocked(fetchTicketBrand).mockResolvedValue(null);
   jest.mocked(fetchLookups).mockImplementation(async ({ Kind }) => LOOKUPS[Kind] ?? []);
   jest.mocked(fetchAssignableUsers).mockResolvedValue([]);
   jest.mocked(fetchCalls).mockResolvedValue([]);
@@ -557,5 +558,27 @@ describe("149 · number marks", () => {
     expect(screen.getByText("Call with caution — Evenings only")).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("button", { name: "Call 9825012345" }));
     expect(open).toHaveBeenCalledWith("tel:9825012345");
+  });
+});
+
+describe("brand desk facts (172)", () => {
+  it("shows the brand, when it was sent, the brand's number and a past promise", async () => {
+    jest.mocked(fetchTicketBrand).mockResolvedValue({
+      TicketId: 7, StatusCode: "open", ProductName: "AC", ProductCode: "AR18", BrandId: 90, BrandName: "Samsung",
+      DeskEmail: "care@s.test", SlaHours: 48, BrandTicketNo: "SS-77", BrandSentAt: "2026-11-01T10:00:00",
+      BrandDueAt: "2026-11-03T10:00:00", IsPastBrandSla: true,
+    });
+    await mount();
+    await loaded();
+    expect(await screen.findByText("Samsung")).toBeOnTheScreen();
+    expect(screen.getByText("SS-77")).toBeOnTheScreen();
+    expect(screen.getByText(/^Past · was due/)).toBeOnTheScreen();
+    expect(fetchTicketBrand).toHaveBeenCalledWith(7);
+  });
+
+  it("no brand: no brand lines (other companies)", async () => {
+    await mount();
+    await loaded();
+    expect(screen.queryByText("Sent to brand")).toBeNull();
   });
 });

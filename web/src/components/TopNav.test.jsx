@@ -14,7 +14,20 @@ vi.mock("../stores/useAuthStore", () => {
 });
 
 let mockCallingView = false;
-vi.mock("../hooks/useAccess", () => ({ useAccess: () => ({ view: mockCallingView }) }));
+let mockLeadsAdd = true;
+vi.mock("../hooks/useAccess", () => ({ useAccess: (m) => ({ view: mockCallingView, add: m === "leads" && mockLeadsAdd }) }));
+
+// 176: the top bar's lookup and the walk-in form it opens, as stubs.
+vi.mock("./ui/ModelLookup", () => ({
+  QuickModelLookup: ({ onLogWalkIn }) => (
+    <div data-testid="quick-model-lookup">
+      {onLogWalkIn && <button type="button" data-testid="stub-log-walkin" onClick={() => onLogWalkIn({ ProductId: 7, Code: "UA55" })}>log</button>}
+    </div>
+  ),
+}));
+vi.mock("../pages/Sales/WalkIns/WalkInModal", () => ({
+  default: ({ model, onClose }) => <div data-testid="stub-walkin-modal">{model.Code}<button type="button" onClick={onClose}>close</button></div>,
+}));
 
 let mockThemeMode = "light";
 vi.mock("../stores/useThemeStore", () => {
@@ -311,6 +324,41 @@ describe("TopNav notification routing", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it("the nightly summary notice opens that day's summary", () => {
+    renderTopNav();
+    capturedOnOpenEntity({ EntityType: "summary", Type: "daily_summary", EntityId: 3, CreatedAt: "2026-12-01T21:30:00" });
+    expect(mockNavigate).toHaveBeenLastCalledWith("/reports/sales/daily-summary?day=2026-12-01");
+    capturedOnOpenEntity({ EntityType: "summary", EntityId: 3 });
+    expect(mockNavigate).toHaveBeenLastCalledWith("/reports/sales/daily-summary");
+  });
+
+  it("shows the price & stock lookup only where the Walk-ins menu row is granted", () => {
+    const base = useAuthStore.getMockImplementation();
+    setMatchMedia({});
+    renderTopNav();
+    expect(screen.queryByTestId("quick-model-lookup")).toBeNull();
+    useAuthStore.mockImplementation(() => ({ ...base(), menuRights: [{ menuid: 1, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] }));
+    renderTopNav();
+    expect(screen.getByTestId("quick-model-lookup")).toBeInTheDocument();
+    useAuthStore.mockImplementation(base);
+  });
+
+  it("176: Log walk-in with this model opens the walk-in form with the model, only for someone who can log walk-ins", async () => {
+    const base = useAuthStore.getMockImplementation();
+    setMatchMedia({});
+    useAuthStore.mockImplementation(() => ({ ...base(), menuRights: [{ menuid: 1, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] }));
+    renderTopNav();
+    fireEvent.click(screen.getByTestId("stub-log-walkin"));
+    expect(await screen.findByTestId("stub-walkin-modal")).toHaveTextContent("UA55");
+    fireEvent.click(screen.getByText("close"));
+    expect(screen.queryByTestId("stub-walkin-modal")).toBeNull();
+    mockLeadsAdd = false;
+    renderTopNav();
+    expect(screen.getAllByTestId("quick-model-lookup").at(-1).querySelector("[data-testid=stub-log-walkin]")).toBeNull();
+    mockLeadsAdd = true;
+    useAuthStore.mockImplementation(base);
+  });
+
   it("a not-signed-in alert opens the team tab of Today", () => {
     renderTopNav();
     capturedOnOpenEntity({ EntityType: "user", Type: "presence_not_signed_in", EntityId: 5 });
@@ -333,6 +381,7 @@ describe("TopNav notification routing", () => {
         logout: vi.fn(),
         companyName: "PRD Infotech",
         menuRights: [
+          { menuid: 2, parentid: 0, description: "Dashboard", route: "/dashboard" },
           { menuid: 30, parentid: 0, description: "Team Reports", route: "/reports/team" },
           { menuid: 31, parentid: 30, description: "Task deadlines", route: "/reports/tat" },
           { menuid: 1, parentid: 0, description: "Today", route: "/today" },
@@ -355,6 +404,22 @@ describe("TopNav notification routing", () => {
       renderTopNav(vi.fn(), "/today");
       expect(screen.getByTestId("breadcrumb")).toHaveTextContent(/^Dashboard$/);
       expect(screen.getByTestId("page-title")).toHaveTextContent("Today");
+    });
+
+    it("178: a role without the Dashboard gets no Dashboard crumb (it would open No access)", () => {
+      useAuthStore.mockImplementation(() => ({
+        user: { Id: 1, FullName: "Rohit", JobTitle: "Salesperson" },
+        logout: vi.fn(),
+        companyName: "Electronic Paradise",
+        menuRights: [
+          { menuid: 14, parentid: 0, description: "Sales", route: "/sales" },
+          { menuid: 1066, parentid: 14, description: "Walk-ins", route: "/sales/walk-ins" },
+        ],
+      }));
+      renderTopNav(vi.fn(), "/sales/walk-ins");
+      expect(screen.queryByRole("link", { name: "Dashboard" })).not.toBeInTheDocument();
+      expect(screen.getByTestId("breadcrumb")).toHaveTextContent(/^Sales$/);
+      expect(screen.getByTestId("page-title")).toHaveTextContent("Walk-ins");
     });
 
     it("the Dashboard itself has no breadcrumb", () => {

@@ -39,6 +39,8 @@ jest.mock("../../../src/controllers/ticketController", () => ({
   escalate: hit("escalate"),
   escalationTargets: hit("escalationTargets"),
   loggedByMe: hit("loggedByMe"),
+  brand: hit("brand"),
+  setBrandRef: hit("setBrandRef"),
   delete: hit("delete"),
 }));
 
@@ -72,6 +74,8 @@ describe("ticketRoutes", () => {
       "/escalateTicket",
       "/fetchEscalationTargets",
       "/fetchLoggedByMe",
+      "/fetchTicketBrand",
+      "/setBrandRef",
       "/deleteTicket",
     ]);
   });
@@ -91,6 +95,8 @@ describe("ticketRoutes", () => {
     ["/api/tickets/fetchEscalationTargets", { ForUserId: 18 }, "escalationTargets"],
     ["/api/tickets/fetchEscalationTargets", { TicketId: 1 }, "escalationTargets"],
     ["/api/tickets/fetchLoggedByMe", { SearchTerm: "TKT" }, "loggedByMe"],
+    ["/api/tickets/fetchTicketBrand", { TicketId: 1 }, "brand"],
+    ["/api/tickets/setBrandRef", { TicketId: 1, MarkSent: true }, "setBrandRef"],
     ["/api/tickets/deleteTicket", { Id: 1 }, "delete"],
   ])("routes %s to the %s handler", async (path, body, handler) => {
     const r = await request(app).post(path).send(body);
@@ -110,6 +116,7 @@ describe("ticketRoutes", () => {
       "/api/tickets/resolveTicket", "/api/tickets/closeTicket", "/api/tickets/rejectTicket",
       "/api/tickets/reopenTicket", "/api/tickets/transferTicket", "/api/tickets/bulkTransferTickets",
       "/api/tickets/escalateTicket", "/api/tickets/deleteTicket",
+      "/api/tickets/fetchTicketBrand", "/api/tickets/setBrandRef",
     ]) {
       expect((await request(app).post(path).send({})).status).toBe(400);
     }

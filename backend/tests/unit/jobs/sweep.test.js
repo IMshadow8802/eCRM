@@ -143,6 +143,35 @@ describe("runOnce", () => {
     expect(console.error).toHaveBeenCalledWith("[sweep] company 1 user 7 not-signed-in failed:", "deadlock");
   });
 
+  // 165 nightly summary: runs per company at/after SummaryAtMin; its failure is that step's alone.
+  it("runs the summary step once SummaryAtMin has passed, and emits to the notified admins", async () => {
+    stub({ companies: [{ CompId: 1, SummaryAtMin: 1290 }], cands: [] });
+    const base = database.executeStoredProcedure.getMockImplementation();
+    database.executeStoredProcedure.mockImplementation(async (name, p) => (name === "sp_SaveDailySummary"
+      ? { recordsets: [[{ Id: 5, ResponseCode: 200, ResponseMess: "Summary saved", Created: true, Notified: 1 }], [{ UserId: 9, NotificationId: 1 }]] }
+      : base(name, p)));
+    await sweep.runOnce(ist("21:31"));
+    expect(calls("sp_SaveDailySummary")).toHaveLength(1);
+    expect(emitToUser).toHaveBeenCalledWith(9, "notifications");
+    jest.clearAllMocks();
+    stub({ companies: [{ CompId: 1, SummaryAtMin: 1290 }], cands: [] });
+    await sweep.runOnce(ist("21:00"));
+    expect(calls("sp_DailySummaryFigures")).toHaveLength(0);
+  });
+
+  it("a summary failure does not skip the calling step or the next company", async () => {
+    stub({ companies: [{ CompId: 1, SummaryAtMin: 0 }, { CompId: 2, SummaryAtMin: null }], cands: [] });
+    const base = database.executeStoredProcedure.getMockImplementation();
+    database.executeStoredProcedure.mockImplementation(async (name, p) => {
+      if (name === "sp_DailySummaryFigures") throw new Error("figures down");
+      return base(name, p);
+    });
+    await sweep.runOnce(ist("10:00"));
+    expect(calls("sp_CallSweep").map((c) => c.CompId)).toEqual([1, 2]);
+    expect(calls("sp_PresenceSweep").map((c) => c.CompId)).toEqual([1, 2]);
+    expect(console.error).toHaveBeenCalledWith("[sweep] company 1 dailySummary failed:", "figures down");
+  });
+
   it("tatStep is an exported no-op", async () => {
     await expect(sweep.tatStep(1, new Date())).resolves.toBeUndefined();
   });
@@ -250,5 +279,31 @@ describe("callStep (149)", () => {
     expect(calls("sp_CallSweep")).toEqual([{ CompId: 1 }, { CompId: 2 }]);
     expect(emitToUser).toHaveBeenCalledWith(5, "notifications");
     expect(console.error).toHaveBeenCalledWith("[sweep] company 1 calling failed:", "deadlock");
+  });
+});
+
+describe("floor step (171)", () => {
+  const floorStub = (byComp = {}) => database.executeStoredProcedure.mockImplementation(async (name, p) => {
+    if (name === "sp_FetchLiveCompanies") return { recordsets: [[{ CompId: 1 }, { CompId: 2 }]] };
+    if (name === "sp_FetchPresenceCandidates") return { recordsets: [[]] };
+    if (name === "sp_FloorAlertSweep") {
+      if (byComp[p.CompId] instanceof Error) throw byComp[p.CompId];
+      return { recordsets: [byComp[p.CompId] ?? []] };
+    }
+    return { recordsets: [[]] };
+  });
+  it("runs sp_FloorAlertSweep once per live company and emits to each returned user once", async () => {
+    floorStub({ 1: [{ UserId: 8, AlertId: 1 }, { UserId: 8, AlertId: 2 }, { UserId: 3, AlertId: 2 }] });
+    await sweep.runOnce(ist("10:00"));
+    expect(calls("sp_FloorAlertSweep")).toEqual([{ CompId: 1 }, { CompId: 2 }]);
+    const floor = emitToUser.mock.calls.filter((c) => c[1] === "records");
+    expect(floor).toEqual([[8, "records", { module: "floor" }], [3, "records", { module: "floor" }]]);
+    expect(emitToUser).toHaveBeenCalledWith(8, "notifications");
+  });
+  it("a failing floor step for company 1 is logged and company 2 still runs", async () => {
+    floorStub({ 1: new Error("lock"), 2: [{ UserId: 5, AlertId: 9 }] });
+    await sweep.runOnce(ist("10:00"));
+    expect(console.error).toHaveBeenCalledWith("[sweep] company 1 floor failed:", "lock");
+    expect(emitToUser).toHaveBeenCalledWith(5, "records", { module: "floor" });
   });
 });

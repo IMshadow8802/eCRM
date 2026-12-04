@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, ShoppingBag } from "lucide-react";
 
 import { Modal, Button, Combobox, TextArea, NumberInput } from "../../components/ui";
 import FormGrid from "../../components/ui/FormGrid";
@@ -10,11 +10,17 @@ import { formatDue } from "../../utils/format";
 import { dueAt, isPastDue } from "./followUpDue";
 import DueInputs from "./DueInputs";
 import { FOLLOWUP_TYPES, DIRECTIONS } from "./leadStatus";
+import WalkInModal from "./WalkIns/WalkInModal";
+import useAuthStore from "../../stores/useAuthStore";
+import { canAccessPath } from "../../utils/routeAccess";
 
 /**
  * Completes an open follow-up: what happened (outcome), what was said
  * (remarks — required; the table's CHECK enforces it too), and optionally the
  * next one. A call also records direction and minutes.
+ * 177: on the shop floor (Walk-ins reachable) "Bought" swaps this for the walk-in
+ * form as Purchased on the lead: the convert closes this follow-up, and the bill,
+ * customer and commission are recorded in the same flow.
  */
 export default function LogFollowUpModal({ open, onClose, followUp, onLogged }) {
   const [outcome, setOutcome] = useState(null);
@@ -25,6 +31,8 @@ export default function LogFollowUpModal({ open, onClose, followUp, onLogged }) 
   const [nextDate, setNextDate] = useState("");
   const [nextTime, setNextTime] = useState("");
 
+  const [bought, setBought] = useState(false);
+  const shopFloor = canAccessPath(useAuthStore((st) => st.menuRights), "/sales/walk-ins");
   const isCall = followUp?.Type === "call";
   const { lookups: outcomes } = useLookups("call_outcome", { enabled: open, showErrorMessage: false });
   const outcomeOptions = outcomes.map((o) => ({ value: o.Id, label: o.Value }));
@@ -32,7 +40,7 @@ export default function LogFollowUpModal({ open, onClose, followUp, onLogged }) 
   useEffect(() => {
     if (!open) return;
     setOutcome(null); setRemarks(""); setDirection(DIRECTIONS[0]); setDuration("");
-    setNextType(FOLLOWUP_TYPES[0]); setNextDate(""); setNextTime("");
+    setNextType(FOLLOWUP_TYPES[0]); setNextDate(""); setNextTime(""); setBought(false);
   }, [open, followUp?.Id]);
 
   const mutation = useApiMutation({
@@ -64,6 +72,8 @@ export default function LogFollowUpModal({ open, onClose, followUp, onLogged }) 
   const due = formatDue(followUp?.DueAt);
   const typeLabel = FOLLOWUP_TYPES.find((t) => t.value === followUp?.Type)?.label ?? "Follow-up";
 
+  if (bought) return <WalkInModal open fromLeadId={followUp?.LeadId} onClose={() => { setBought(false); onClose?.(); }} />;
+
   return (
     <Modal open={open} onClose={onClose} size="lg" data-testid="log-followup-modal">
       <Modal.Header title={`Log ${typeLabel}${due ? ` · due ${due}` : ""}`} icon={<CheckCircle2 size={18} />} onClose={onClose} />
@@ -91,6 +101,12 @@ export default function LogFollowUpModal({ open, onClose, followUp, onLogged }) 
         </FormGrid>
       </Modal.Body>
       <Modal.Footer>
+        {shopFloor && followUp?.LeadId && (
+          <Button variant="tonal" leftIcon={<ShoppingBag size={14} />} onClick={() => setBought(true)} disabled={mutation.isPending} data-testid="followup-bought">
+            Bought — log the sale
+          </Button>
+        )}
+        <div style={{ flex: 1 }} />
         <Button variant="ghost" onClick={onClose} disabled={mutation.isPending}>Cancel</Button>
         <Button variant="primary" onClick={submit} disabled={!ready} loading={mutation.isPending} data-testid="followup-submit">
           Log follow-up

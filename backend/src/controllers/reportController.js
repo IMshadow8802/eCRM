@@ -5,6 +5,7 @@ const { parseReportArgs, TAT_METRICS } = require("../utils/reportKit");
 const { success, error } = require("../utils/responseHelper");
 const { dayKey, toSqlIst } = require("../utils/workCalendar");
 const { parseSalesArgs, previousRange, rangeDays, sumRows, extremes, MAX_ROWS, PREVIOUS_MAX_DAYS } = require("../utils/salesReport");
+const { parseSupportArgs, sumSupportRows } = require("../utils/supportReport");
 const { visibleUserIds } = require("./workSettingsController");
 
 class ReportController {
@@ -37,60 +38,6 @@ class ReportController {
         success: false,
         message: "Failed to fetch dashboard data",
         code: "DASHBOARD_ERROR",
-        responseCode: 500,
-        timestamp: new Date().toISOString(),
-      });
-    }
-  }
-
-  // --- Ticket reports (Spec 2) ---
-
-  async ticketsByCategory(req, res) {
-    try {
-      // BranchId is an optional filter that narrows; visibility is the complaints
-      // definition in the database (132), never req.user.BranchId.
-      const { CompId, UserId } = actor(req);
-      const result = await database.executeStoredProcedure("sp_TicketsByCategory", {
-        CompId, UserId, BranchId: positiveInt(req.body.BranchId),
-      });
-      return res.status(200).json({
-        success: true,
-        message: "Tickets by category fetched successfully",
-        responseCode: 200,
-        data: { categories: result.recordsets[0] },
-        timestamp: new Date().toISOString(),
-      });
-    } catch (err) {
-      console.error("Tickets by category error:", err);
-      return res.status(500).json({
-        success: false,
-        message: "Failed to fetch tickets by category",
-        code: "TICKETS_BY_CATEGORY_ERROR",
-        responseCode: 500,
-        timestamp: new Date().toISOString(),
-      });
-    }
-  }
-
-  async resolutionSummary(req, res) {
-    try {
-      const { CompId, UserId } = actor(req);
-      const result = await database.executeStoredProcedure("sp_ResolutionSummary", {
-        CompId, UserId, BranchId: positiveInt(req.body.BranchId),
-      });
-      return res.status(200).json({
-        success: true,
-        message: "Resolution summary fetched successfully",
-        responseCode: 200,
-        data: { resolutions: result.recordsets[0] },
-        timestamp: new Date().toISOString(),
-      });
-    } catch (err) {
-      console.error("Resolution summary error:", err);
-      return res.status(500).json({
-        success: false,
-        message: "Failed to fetch resolution summary",
-        code: "RESOLUTION_SUMMARY_ERROR",
         responseCode: 500,
         timestamp: new Date().toISOString(),
       });
@@ -256,6 +203,65 @@ controller.salesRows = asyncRoute(
       path: toPath(rs[2]),
       range: { from: args.FromDate, to: args.ToDate },
       previous: prev ? { total: num(p.Total ?? 0), amountTotal: num(p.AmountTotal ?? 0), range: prev } : null,
+    });
+  },
+  "Failed to fetch report",
+  "REPORT_ERROR",
+);
+
+// --- Support reports (sql/183): summary lines and the complaints register ---
+// The support_reports module opens the route; what counts is the complaints
+// definition in the database (fn_VisibleTickets inside fn_SupportReportRows),
+// fed only the session person. A cell equals its register total by construction.
+const SUPPORT_LINE_KEEP = ["GroupKey", "GroupLabel", "LineKind"];
+const SUPPORT_ROW_KEEP = ["Metric", "EventAt", "TicketNo", "Subject", "CreatedAt", "BranchName", "CustomerName",
+  "CustomerMobile", "ContactPerson", "ProductName", "ModelNo", "BrandName", "CategoryName", "PriorityName",
+  "ChannelName", "StatusName", "StatusCode", "AssigneeName", "DueAt", "ResolvedAt", "ClosedAt", "ResolutionName",
+  "EscalatedToName", "EscalatedAt", "BrandTicketNo", "AgeBucket"];
+
+controller.support = asyncRoute(
+  async (req, res) => {
+    const parsed = parseSupportArgs(req.body);
+    if (parsed.error) return error(res, parsed.error, "VALIDATION_ERROR", 400);
+    const { CompId, UserId } = actor(req);
+    const result = await database.executeStoredProcedure("sp_RptSupport", { CompId, ...parsed.args, UserId });
+    const rs = result?.recordsets ?? [];
+    const rows = (rs[0] ?? []).map((r) => numRow(r, SUPPORT_LINE_KEEP));
+    return success(res, "Report fetched successfully", {
+      rows,
+      totals: sumSupportRows(rows),
+      path: toPath(rs[1]),
+      nodeOk: rs[2]?.[0] ? !!rs[2][0].NodeOk : true,
+      range: { from: parsed.args.FromDate, to: parsed.args.ToDate },
+      asOf: toSqlIst(new Date()),
+    });
+  },
+  "Failed to fetch report",
+  "REPORT_ERROR",
+);
+
+controller.supportRows = asyncRoute(
+  async (req, res) => {
+    const parsed = parseSupportArgs(req.body, { rows: true });
+    if (parsed.error) return error(res, parsed.error, "VALIDATION_ERROR", 400);
+    const args = parsed.args;
+    const { CompId, UserId } = actor(req);
+    const result = await database.executeStoredProcedure("sp_RptSupportRows", { CompId, ...args, UserId });
+    const rs = result?.recordsets ?? [];
+    const rows = (rs[0] ?? []).map((r) => numRow(r, SUPPORT_ROW_KEEP));
+    const { CurrentPage, PageSize, TotalRecords = 0, TotalPages = 0, ...sums } = rs[1]?.[0] ?? {};
+    const who = rs[2]?.[0];
+    return success(res, "Report fetched successfully", {
+      rows,
+      pagination: {
+        currentPage: num(CurrentPage) ?? args.PageNumber,
+        pageSize: num(PageSize) ?? args.PageSize,
+        totalRecords: num(TotalRecords),
+        totalPages: num(TotalPages),
+      },
+      sums: numRow(sums),
+      person: who ? { Id: num(who.Id), Name: who.Name } : null,
+      range: { from: args.FromDate, to: args.ToDate },
     });
   },
   "Failed to fetch report",

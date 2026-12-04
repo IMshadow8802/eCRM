@@ -5,6 +5,11 @@ jest.mock("../../../src/utils/encryption", () => ({
   comparePassword: jest.fn(),
 }));
 jest.mock("../../../src/services/sessionService", () => ({ start: jest.fn(), end: jest.fn() }));
+jest.mock("../../../src/utils/activityLogger", () => ({
+  ...jest.requireActual("../../../src/utils/activityLogger"),
+  logActivity: jest.fn(),
+}));
+const { logActivity } = require("../../../src/utils/activityLogger");
 jest.mock("jsonwebtoken", () => ({
   sign: jest.fn(() => "fake.jwt.token"),
 }));
@@ -34,6 +39,7 @@ beforeEach(() => {
   sessionService.start.mockReset().mockResolvedValue({ sessionId: "sid-1", expiresAt: new Date("2026-10-07T14:30:00Z"), showNotice: false });
   sessionService.end.mockReset().mockResolvedValue({ Ended: 1 });
   jwt.sign.mockClear();
+  logActivity.mockReset();
 });
 
 describe("authController.login response shape", () => {
@@ -544,5 +550,40 @@ describe("authController.logout", () => {
     await authController.logout({ user: { UserId: 5, CompId: 1, Sid: "sid-1" } }, res);
     expect(res.status).toHaveBeenCalledWith(500);
     expect(res.json.mock.calls[0][0].code).toBe("LOGOUT_ERROR");
+  });
+});
+
+describe("authController audit rows (F6)", () => {
+  it("a sign-in logs Login as that user", async () => {
+    database.executeStoredProcedure
+      .mockResolvedValueOnce({ recordsets: [[{ ResponseCode: 200, ResponseMess: "ok", UserId: 5, Password: "h", CompId: 1, BranchId: 2 }], []] })
+      .mockResolvedValueOnce(ACCESS_RS);
+    comparePassword.mockResolvedValueOnce(true);
+    const req = { body: { username: "a", password: "pw" } };
+    await authController.login(req, mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: "User", entityId: 5, action: "Login", req, user: { UserId: 5, CompId: 1, BranchId: 2 } }));
+  });
+
+  it("a wrong password for a known user logs LoginFailed with that user's id", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ ResponseCode: 200, UserId: 5, CompId: 1, BranchId: 2, Password: "h" }], []] });
+    comparePassword.mockResolvedValueOnce(false);
+    const res = mockRes();
+    await authController.login({ body: { username: "a", password: "bad" } }, res);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      entityId: 5, action: "LoginFailed", description: "Sign-in refused: wrong password", user: { UserId: 5, CompId: 1, BranchId: 2 } }));
+  });
+
+  it("an unknown username logs nothing (no person, no company)", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ ResponseCode: 404, ResponseMess: "Username does not exist" }], []] });
+    await authController.login({ body: { username: "ghost", password: "x" } }, mockRes());
+    expect(logActivity).not.toHaveBeenCalled();
+  });
+
+  it("a sign-out logs Logout", async () => {
+    const req = { user: { UserId: 5, CompId: 1, Sid: "sid-1" } };
+    await authController.logout(req, mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({ entityId: 5, action: "Logout", req }));
   });
 });

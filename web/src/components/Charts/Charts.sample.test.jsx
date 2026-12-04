@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { ThemeProvider } from "@mui/material/styles";
 
 import { buildTheme } from "../../theme";
-import AreaTrend from "./AreaTrend";
+import AreaTrend, { deltaPct } from "./AreaTrend";
 import Donut from "./Donut";
 import Funnel from "./Funnel";
 import RadialLoad from "./RadialLoad";
@@ -84,6 +84,22 @@ describe("charts never invent numbers", () => {
     expect(screen.getAllByText("5").length).toBeGreaterThan(0);
     expect(screen.getAllByText("3").length).toBeGreaterThan(0);
     expect(screen.queryByText("Sample data")).not.toBeInTheDocument();
+  });
+
+  it("AreaTrend shows no growth % against a zero base (regression: 0 → 211 read ↗21100%)", () => {
+    expect(deltaPct([{ leads: 0 }, { leads: 211 }], "leads")).toBeNull();
+    expect(deltaPct([{ leads: 4 }, { leads: 5 }], "leads")).toBe(25);
+    expect(deltaPct([{ leads: 4 }], "leads")).toBe(0);
+    wrap(
+      <AreaTrend
+        data={[
+          { name: "Mon", leads: 0, converted: 0 },
+          { name: "Tue", leads: 211, converted: 0 },
+        ]}
+      />,
+    );
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("211").length).toBeGreaterThan(0);
   });
 
   it("AreaTrend handles a single row and a downward delta", () => {

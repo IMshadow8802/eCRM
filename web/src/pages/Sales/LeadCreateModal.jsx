@@ -3,7 +3,9 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { enqueueSnackbar } from "notistack";
-import { Pencil, UserPlus } from "lucide-react";
+import { ChevronDown, ChevronUp, MapPin, Pencil, UserPlus, UserRound } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useTheme } from "@mui/material/styles";
 import dayjs from "dayjs";
 
 import {
@@ -15,7 +17,11 @@ import {
   Combobox,
   MobileInput,
   AssigneePicker,
+  Checkbox,
 } from "../../components/ui";
+import ModelLookup from "../../components/ui/ModelLookup";
+import { SUPPORT_ENDPOINTS } from "../../api/supportQueries";
+import { canAccessPath } from "../../utils/routeAccess";
 import FormGrid from "../../components/ui/FormGrid";
 import DynamicField from "../../components/DynamicField";
 import Attachments from "../../components/Attachments";
@@ -26,10 +32,12 @@ import { SALES_ENDPOINTS } from "../../api/salesQueries";
 import { apiClient } from "../../utils/axiosConfig";
 import { PARTNER_ENDPOINTS } from "../../api/partnerQueries";
 import DueInputs from "./DueInputs";
-import { dueAt, isPastDue } from "./followUpDue";
+import { dueAt, floorDue, isPastDue } from "./followUpDue";
 import { useAccess } from "../../hooks/useAccess";
 import useAuthStore from "../../stores/useAuthStore";
+import PinHint from "../../components/PinHint";
 import { mobileSchema } from "../../utils/mobile";
+import { useAssignableUsers } from "../../hooks/useAssignableUsers";
 
 // Only the columns sp_SaveLead accepts. CompId/BranchId/UserId are injected
 // server-side by leadController.save — never sent from here.
@@ -125,6 +133,41 @@ const leadToForm = (lead) => ({
 });
 
 /**
+ * 177: who this number already is, as the caller types it — the leads list and
+ * the customers list (each reach-scoped by the server) searched on the number,
+ * exact matches only. An open lead links to itself so a second record is not made.
+ */
+function useKnownNumber(mobile) {
+  const opts = { showErrorMessage: false, retry: false, staleTime: 30 * 1000 };
+  const { data: leadsData } = useApiQuery({ queryKey: ["known-number", "leads", mobile], endpoint: SALES_ENDPOINTS.leads.fetchLeads, params: { SearchTerm: mobile, PageSize: 5 }, ...opts });
+  const { data: custData } = useApiQuery({ queryKey: ["known-number", "customers", mobile], endpoint: SUPPORT_ENDPOINTS.customers.fetchCustomers, params: { SearchTerm: mobile, PageSize: 5 }, ...opts });
+  const same = (...nums) => nums.some((n) => String(n ?? "").replace(/\D/g, "").slice(-10) === mobile);
+  return {
+    leads: (leadsData?.leads ?? []).filter((l) => same(l.MobileNo, l.AltMobile)),
+    customers: (custData?.customers ?? []).filter((c) => same(c.Mobile, c.AltMobile)),
+  };
+}
+
+/** Mounted only for a full 10-digit number on the open phone-enquiry form, so nothing is fetched otherwise. */
+function KnownNumber({ mobile, onOpen }) {
+  const p = useTheme().tokens;
+  const { leads, customers } = useKnownNumber(mobile);
+  if (!leads.length && !customers.length) return null;
+  return (
+    <div data-testid="lead-known" style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: "calc(4rem / 15)", fontSize: "calc(13rem / 15)", padding: "calc(10rem / 15) calc(12rem / 15)", borderRadius: "calc(8rem / 15)", border: `1px solid ${p.info.border}`, background: p.info.subtle }}>
+      <strong style={{ display: "flex", alignItems: "center", gap: "calc(6rem / 15)" }}><UserRound size={15} />This number is already known</strong>
+      {leads.map((l) => (
+        <span key={`l${l.Id}`}>
+          {`Lead: ${l.Name}${l.StatusName ? ` · ${l.StatusName}` : ""}${l.OwnerName ? ` · with ${l.OwnerName}` : ""}${l.BranchName ? ` · ${l.BranchName}` : ""} — `}
+          <Link to={`/sales/leads/${l.Id}`} onClick={onOpen} data-testid={`lead-known-open-${l.Id}`}>open it</Link>
+        </span>
+      ))}
+      {customers.map((c) => <span key={`c${c.Id}`}>{`Customer: ${c.Name}${c.BranchName ? ` · ${c.BranchName}` : ""}`}</span>)}
+    </div>
+  );
+}
+
+/**
  * Creates or edits a lead via the config-engine sp_SaveLead (@Id=0 insert,
  * @Id>0 update). Pass a `lead` row to edit it. Core lead fields go through
  * RHF + Zod; per-company custom fields (Entity='lead') render via DynamicField
@@ -138,6 +181,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
     control,
     handleSubmit,
     setValue,
+    getValues,
     reset,
     watch,
     formState: { errors },
@@ -145,6 +189,33 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
 
   const partnerId = watch("PartnerId");
   const commType = watch("CommType");
+
+  // 177: the phone-enquiry form — shop floor only (Walk-ins reachable), create only.
+  // Source starts on Phone, the model search replaces the product list, the rare
+  // fields wait under More, the call is logged on save, and the PIN hint can send
+  // the lead to that showroom (one click; nothing is routed by itself).
+  const shopFloor = canAccessPath(useAuthStore((st) => st.menuRights), "/sales/walk-ins");
+  const quick = shopFloor && !isEdit;
+  const [more, setMore] = useState(false);
+  const [model, setModel] = useState(null);
+  const [logCall, setLogCall] = useState(true);
+  const [sendTo, setSendTo] = useState(null);
+  // Same roster query as the Assign to picker (cached once). sp_SaveLead re-homes a lead to its
+  // owner's office, so an owner from elsewhere would pull a sent lead back there: Send to clears
+  // that owner (Undo puts them back) and Assign to lists only that showroom's people.
+  const { users: roster } = useAssignableUsers({ module: "leads", enabled: Boolean(open) && quick });
+  const send = (st) => {
+    const ownerId = getValues("OwnerId");
+    const owner = roster.find((u) => u.Id === ownerId);
+    const away = owner && Number(owner.BranchId) !== Number(st.BranchId);
+    setSendTo({ ...st, prevOwner: away ? ownerId : sendTo?.prevOwner });
+    if (away) setValue("OwnerId", null);
+  };
+  const unsend = () => {
+    if (sendTo?.prevOwner != null && !getValues("OwnerId")) setValue("OwnerId", sendTo.prevOwner);
+    setSendTo(null);
+  };
+  const typedMobile = watch("MobileNo") ?? "";
 
   // Custom-field values keyed by FieldId — mirrors LeadDetail's local draft.
   const [custom, setCustom] = useState({});
@@ -178,7 +249,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
     queryKey: ["products", "active"],
     endpoint: SALES_ENDPOINTS.products.fetchProducts,
     params: { PageSize: 200, IsActive: true },
-    enabled: Boolean(open),
+    enabled: Boolean(open) && !quick,
     showErrorMessage: false,
   });
   const products = productsData?.products ?? [];
@@ -217,7 +288,15 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
     if (!open) return;
     reset(lead?.Id ? leadToForm(lead) : EMPTY);
     setTermsKnown(!lead?.Id || lead.CommType !== undefined);
+    setMore(false); setModel(null); setLogCall(true); setSendTo(null);
   }, [open, lead?.Id, reset]);
+
+  // 177: a phone enquiry starts on the Phone source (Code 'phone', never a label).
+  useEffect(() => {
+    if (!open || !quick) return;
+    const phone = sources.find((x) => x.Code === "phone");
+    if (phone) setValue("SourceId", phone.Id);
+  }, [open, quick, sources, setValue]);
 
   // New leads start in the first 'open' status unless the user picks another.
   useEffect(() => {
@@ -313,7 +392,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
           : {
               StatusId: values.StatusId ?? null,
               OwnerId: values.OwnerId ?? null,
-              FirstFollowupAt: values.FirstFollowupAt ? dueAt(values.FirstFollowupAt, values.FirstFollowupTime) : null,
+              // A bare day on the floor would be due at midnight: it takes the floor's time (followUpDue.floorDue).
+              FirstFollowupAt: values.FirstFollowupAt ? (quick ? floorDue : dueAt)(values.FirstFollowupAt, values.FirstFollowupTime) : null,
             }),
         // Always say who sent it (null clears). Terms only from a partners-view
         // user who can see them — the server ignores them from anyone else.
@@ -327,6 +407,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
         // Edit touches base fields only — null CustomJSON makes sp_SaveLead
         // skip the custom-value merge, so stored custom fields survive.
         CustomJSON: isEdit ? null : JSON.stringify(customJson),
+        ...(quick ? { InboundCall: logCall, ...(sendTo ? { BranchId: sendTo.BranchId } : {}) } : {}),
       });
       if (!isEdit) enqueueSnackbar(saved?.message || "Lead saved", { variant: "success" });
       const newId = saved?.Id;
@@ -395,6 +476,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
+            {quick && open && /^\d{10}$/.test(typedMobile) && <KnownNumber mobile={typedMobile} onOpen={handleClose} />}
+            {(!quick || more) && (
             <Controller
               control={control}
               name="AltMobile"
@@ -409,6 +492,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
+            )}
+            {(!quick || more) && (
             <Controller
               control={control}
               name="Email"
@@ -423,6 +508,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
+            )}
+            {(!quick || more) && (
             <Controller
               control={control}
               name="Company"
@@ -436,6 +523,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
+            )}
+            {(!quick || more) && (
             <Controller
               control={control}
               name="Address"
@@ -449,6 +538,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
+            )}
+            {(!quick || more) && (
             <Controller
               control={control}
               name="City"
@@ -462,6 +553,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
+            )}
+            {(!quick || more) && (
             <Controller
               control={control}
               name="State"
@@ -475,17 +568,30 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
+            )}
             <Controller
               control={control}
               name="Pincode"
               render={({ field }) => (
-                <TextInput
-                  label="Pincode"
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  data-testid="lead-pincode"
-                />
+                <div style={quick ? { gridColumn: "1 / -1" } : undefined}>
+                  <TextInput
+                    label="Pincode"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    data-testid="lead-pincode"
+                  />
+                  {/* 169: a hint. 177: on a phone enquiry one click sends the lead to that showroom. */}
+                  <PinHint pincode={field.value} testId="lead-pin-hint" onUse={quick ? send : undefined}
+                    currentId={sendTo?.BranchId} useLabel={(st) => `Send to ${st.BranchName}`} />
+                  {quick && sendTo && (
+                    <div data-testid="lead-send-to" style={{ display: "flex", alignItems: "center", gap: "calc(6rem / 15)", fontSize: "calc(13rem / 15)", marginTop: "calc(4rem / 15)" }}>
+                      <MapPin size={14} aria-hidden />
+                      <span>Goes to <strong>{sendTo.BranchName}</strong>{watch("OwnerId") ? "" : " · unassigned there until its manager picks someone"}</span>
+                      <Button variant="text" size="sm" onClick={unsend} data-testid="lead-send-to-undo">Undo</Button>
+                    </div>
+                  )}
+                </div>
               )}
             />
             <Controller
@@ -502,6 +608,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
+            {(!quick || more) && (
             <Controller
               control={control}
               name="PartnerId"
@@ -516,7 +623,8 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                 />
               )}
             />
-            {canTerms && partnerId && termsKnown && (
+            )}
+            {canTerms && partnerId && termsKnown && (!quick || more) && (
               <>
                 <Controller
                   control={control}
@@ -552,7 +660,10 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
             <Controller
               control={control}
               name="ProductId"
-              render={({ field }) => (
+              render={({ field }) => quick ? (
+                <ModelLookup label="Model" value={model} showFacts={false} data-testid="lead-model"
+                  onChange={(m) => { setModel(m); field.onChange(m?.ProductId ?? null); }} />
+              ) : (
                 <Combobox
                   label="Product"
                   options={productOpts}
@@ -599,6 +710,7 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
                       enabled={Boolean(open) && !isEdit}
                       label="Assign to"
                       allowUnassigned
+                      branchId={sendTo?.BranchId ?? null}
                       value={field.value ?? null}
                       onChange={(id) => field.onChange(id)}
                       placeholder="Leave blank to assign later"
@@ -619,6 +731,15 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
             )}
           </FormGrid>
 
+          {quick && (
+            <div>
+              <Button variant="text" size="sm" onClick={() => setMore((m) => !m)} data-testid="lead-more"
+                leftIcon={more ? <ChevronUp size={14} /> : <ChevronDown size={14} />}>
+                {more ? "Fewer details" : "More details (alternate mobile, email, company, address, partner)"}
+              </Button>
+            </div>
+          )}
+
           <Controller
             control={control}
             name="Remarks"
@@ -633,6 +754,9 @@ export default function LeadCreateModal({ open, onClose, onSaved, lead = null })
               />
             )}
           />
+          {quick && (
+            <Checkbox label="Log this call (incoming) on the lead" checked={logCall} onChange={(e) => setLogCall(e.target.checked)} data-testid="lead-log-call" />
+          )}
 
           {!isEdit && fieldDefs.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: "calc(12rem / 15)" }}>

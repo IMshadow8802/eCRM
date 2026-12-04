@@ -70,10 +70,13 @@ export const SCOPE_INVALIDATIONS = {
   [SCOPES.ACCESS]: () => [],
   // My leads / complaints changed: refetch the lists and any open detail. A
   // detail that left me then answers 403/404 and its page shows recordGone.
+  // module "floor" (171): a "Need help" alert I was told about changed.
   [SCOPES.RECORDS]: ({ module }) =>
-    module === "leads"
-      ? [["leads"], ["lead-detail"], ["followups"], ["dashboard"]]
-      : [["tickets"], ["ticket-detail"], ["logged-by-me"], ["dashboard"]],
+    module === "floor"
+      ? [["floor-alerts"]]
+      : module === "leads"
+        ? [["leads"], ["lead-detail"], ["followups"], ["dashboard"]]
+        : [["tickets"], ["ticket-detail"], ["logged-by-me"], ["dashboard"]],
 };
 
 function joinWorkspace(socket, workspaceId) {

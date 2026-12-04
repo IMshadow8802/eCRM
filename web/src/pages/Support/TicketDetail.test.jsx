@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
@@ -558,6 +558,49 @@ describe("TicketDetail (spec 2)", () => {
       await user.click(screen.getByText("reassigned"));
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/support/tickets"));
       expect(screen.queryByText("This record is no longer with you")).toBeNull();
+    });
+  });
+
+  // Regression 2026-12-04: at 1280 seven header actions wrapped to a second row and the bar's
+  // breadcrumb sat between the rows. Below 1600px the secondary ones fold into "More".
+  describe("narrow desktop header", () => {
+    const withTicket = (over) => ticketDetail({ ticket: { ...ticketDetail().ticket, ...over } });
+    const narrow = (q) => ({ matches: q.includes("max-width:1599.98px"), media: q, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("keeps status, Log call and Resolve as buttons and puts the rest, icon + label, in a More menu that works", async () => {
+      vi.stubGlobal("matchMedia", narrow);
+      const cap = mockTicketEndpoints({}, { detail: withTicket({ SendBackToId: 16, SendBackToName: "Nitin" }) });
+      renderDetail();
+      await screen.findByTestId("ticket-detail");
+      const user = userEvent.setup();
+      for (const id of ["ticket-status-select", "log-call-btn", "resolve-ticket-btn"]) expect(screen.getByTestId(id)).toBeInTheDocument();
+      for (const id of ["reassign-ticket-btn", "send-back-ticket-btn", "escalate-ticket-btn", "edit-ticket-btn"]) expect(screen.queryByTestId(id)).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "More actions" }));
+      const labels = { reassign: "Reassign", "send-back": "Send back to Nitin", escalate: "Escalate", edit: "Edit" };
+      for (const [id, label] of Object.entries(labels)) {
+        const item = screen.getByTestId(`ticket-more-menu-${id}`);
+        expect(item).toHaveTextContent(label);
+        expect(item.querySelector("svg")).not.toBeNull();
+      }
+      await user.click(screen.getByTestId("ticket-more-menu-send-back"));
+      expect(screen.getByTestId("remarks-modal")).toHaveTextContent("Send back to Nitin");
+      await user.click(screen.getByText("remarks-submit"));
+      await waitFor(() => expect(cap.transfer).toEqual({ TicketId: 7, SendBack: true, Remarks: "Customer called back" }));
+
+      await user.click(screen.getByRole("button", { name: "More actions" }));
+      await user.click(screen.getByTestId("ticket-more-menu-edit"));
+      expect(screen.getByTestId("ticket-form-modal")).toBeInTheDocument();
+    });
+
+    it("shows no More button when the caller has no secondary action", async () => {
+      vi.stubGlobal("matchMedia", narrow);
+      mockTicketEndpoints({}, { detail: withTicket({ CanEdit: 0, CanReassign: 0 }) });
+      renderDetail();
+      await screen.findByTestId("ticket-detail");
+      expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+      expect(screen.getByTestId("log-call-btn")).toBeInTheDocument();
     });
   });
 });

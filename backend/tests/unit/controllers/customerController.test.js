@@ -1,6 +1,11 @@
 jest.mock("../../../src/config/database", () => ({
   executeStoredProcedure: jest.fn(),
 }));
+jest.mock("../../../src/utils/activityLogger", () => ({
+  ...jest.requireActual("../../../src/utils/activityLogger"),
+  logActivity: jest.fn(),
+}));
+const { logActivity } = require("../../../src/utils/activityLogger");
 
 const database = require("../../../src/config/database");
 const customerController = require("../../../src/controllers/customerController");
@@ -41,6 +46,7 @@ const okRow = (extra = {}) => ({
 
 beforeEach(() => {
   database.executeStoredProcedure.mockReset();
+  logActivity.mockReset();
 });
 
 const FULL = {
@@ -207,10 +213,19 @@ describe("customerController.fetch", () => {
     expect(res.json.mock.calls[0][0].data.pagination).toEqual({ currentPage: 3, pageSize: 1000, totalRecords: 0, totalPages: 1 });
   });
 
-  it("sends IsActive 0 for an explicit false and nulls a junk BranchId / blank search", async () => {
+  const adminScope = { reach: "Company", primaryBranchId: 2, branchIds: null, ownerIds: null, canWriteBranchIds: null, isAdmin: true };
+
+  it("sends IsActive 0 for an admin's explicit false and nulls a junk BranchId / blank search", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[], []] });
-    await customerController.fetch(baseReq({ body: { IsActive: false, BranchId: "abc", SearchTerm: "  " } }), mockRes());
+    await customerController.fetch(baseReq({ scope: adminScope, body: { IsActive: false, BranchId: "abc", SearchTerm: "  " } }), mockRes());
     expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ IsActive: 0, BranchId: null, SearchTerm: null });
+  });
+
+  // REGRESSION (T6 live test): a non-admin posting IsActive 0 read the recycle bin.
+  it("T6 regression: a non-admin always gets live customers, whatever IsActive says", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[], []] });
+    await customerController.fetch(baseReq({ body: { IsActive: 0 } }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ IsActive: 1 });
   });
 
   it("passes the customers scope (office + CreatedBy owner)", async () => {
@@ -286,6 +301,28 @@ describe("customerController.detail", () => {
     expect(strip(hidden.json.mock.calls[0][0])).toEqual(strip(missing.json.mock.calls[0][0]));
   });
 
+  // REGRESSION (T6 live test): a non-admin could open a binned customer by id.
+  it("T6 regression: a deleted customer reads as missing to a non-admin, opens for an admin", async () => {
+    const binned = { recordsets: [[{ Id: 31, BranchId: 2, CreatedBy: 7, IsActive: false }], []] };
+    database.executeStoredProcedure.mockResolvedValueOnce(binned);
+    const res = mockRes();
+    await customerController.detail(baseReq({ body: { CustomerId: 31 } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    database.executeStoredProcedure.mockResolvedValueOnce(binned);
+    const admin = mockRes();
+    const scope = { reach: "Company", primaryBranchId: 2, branchIds: null, ownerIds: null, canWriteBranchIds: null, isAdmin: true };
+    await customerController.detail(baseReq({ scope, body: { CustomerId: 31 } }), admin);
+    expect(admin.json.mock.calls[0][0].data.customer.Id).toBe(31);
+  });
+
+  it("T6 regression: a non-admin cannot edit a deleted customer (403 before the save)", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ Id: 31, BranchId: 2, CreatedBy: 7, IsActive: false }]] });
+    const res = mockRes();
+    await customerController.save(baseReq({ body: { Id: 31, Name: "X", Mobile: "9811111111" } }), res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(database.executeStoredProcedure).toHaveBeenCalledTimes(1);
+  });
+
   it("400s without a CustomerId before touching the DB", async () => {
     const res = mockRes();
     await customerController.detail(baseReq({ body: { CustomerId: "x" } }), res);
@@ -318,14 +355,16 @@ describe("customerController.detail", () => {
 });
 
 describe("customerController.delete", () => {
-  it("calls sp_DeleteCustomer with Id then CompId", async () => {
+  it("calls sp_DeleteCustomer with Id, CompId and the deleter, and logs it", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce({
       recordset: [{ Id: 31, ResponseCode: 200, ResponseMess: "Customer deleted successfully" }],
     });
     const res = mockRes();
-    await customerController.delete(baseReq({ body: { Id: 31 } }), res);
-    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_DeleteCustomer", { Id: 31, CompId: 5 });
+    const req = baseReq({ body: { Id: 31 } });
+    await customerController.delete(req, res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_DeleteCustomer", { Id: 31, CompId: 5, UserId: 7 });
     expect(res.status).toHaveBeenCalledWith(200);
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({ entityType: "Customer", entityId: 31, action: "Deleted", req }));
   });
 
   // Spec §3: soft delete, 409 while any ticket references the customer.
@@ -337,6 +376,7 @@ describe("customerController.delete", () => {
     await customerController.delete(baseReq({ body: { Id: 31 } }), res);
     expect(res.status).toHaveBeenCalledWith(409);
     expect(res.json.mock.calls[0][0].message).toMatch(/cannot be deleted/);
+    expect(logActivity).not.toHaveBeenCalled();
   });
 
   it("400s without an Id", async () => {
@@ -359,6 +399,82 @@ describe("customerController.delete", () => {
     database.executeStoredProcedure.mockRejectedValueOnce(new Error("boom"));
     const res = mockRes();
     await customerController.delete(baseReq({ body: { Id: 31 } }), res);
+    expect(res.status).toHaveBeenCalledWith(500);
+  });
+});
+
+describe("customer audit rows on save", () => {
+  it("a create logs Created with the new id", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(okRow({ Id: 44 }));
+    await customerController.save(baseReq({ body: FULL }), mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: "Customer", entityId: 44, action: "Created", description: "Added customer Sharma Traders" }));
+  });
+
+  it("an edit logs Updated", async () => {
+    mockExisting();
+    database.executeStoredProcedure.mockResolvedValueOnce(okRow());
+    await customerController.save(baseReq({ body: { ...FULL, Id: 31 } }), mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({ entityId: 31, action: "Updated" }));
+  });
+
+  it("a refused save logs nothing", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ ResponseCode: 409, ResponseMess: "Mobile taken" }] });
+    const res = mockRes();
+    await customerController.save(baseReq({ body: FULL }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(logActivity).not.toHaveBeenCalled();
+  });
+});
+
+describe("customer recycle bin (170)", () => {
+  const ok = (extra = {}) => ({ recordset: [{ Id: 31, ResponseCode: 200, ResponseMess: "Done", ...extra }] });
+
+  it("restore calls sp_RestoreCustomer with the restorer and logs Restored", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok());
+    const res = mockRes();
+    await customerController.restore(baseReq({ body: { Id: "31" } }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_RestoreCustomer", { Id: 31, CompId: 5, UserId: 7 });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({ entityId: 31, action: "Restored" }));
+  });
+
+  it("restore relays the 409 when the mobile is taken again, and logs nothing", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ Id: 31, ResponseCode: 409, ResponseMess: "Another customer in this office now has this mobile number" }] });
+    const res = mockRes();
+    await customerController.restore(baseReq({ body: { Id: 31 } }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(logActivity).not.toHaveBeenCalled();
+  });
+
+  it("purge calls sp_PurgeCustomer and logs Purged with the name", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok({ Name: "Sharma Traders" }));
+    const res = mockRes();
+    await customerController.purge(baseReq({ body: { Id: 31 } }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_PurgeCustomer", { Id: 31, CompId: 5 });
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      action: "Purged", description: "Deleted customer Sharma Traders forever" }));
+  });
+
+  it("purge relays the 409 while records point at the customer", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordset: [{ Id: 31, ResponseCode: 409, ResponseMess: "Complaints, leads, quotations or walk-ins still point at this customer" }] });
+    const res = mockRes();
+    await customerController.purge(baseReq({ body: { Id: 31 } }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(logActivity).not.toHaveBeenCalled();
+  });
+
+  it.each(["restore", "purge"])("%s 400s without an Id", async (fn) => {
+    const res = mockRes();
+    await customerController[fn](baseReq({ body: { Id: "x" } }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("purge 500s on a DB error", async () => {
+    database.executeStoredProcedure.mockRejectedValueOnce(new Error("boom"));
+    const res = mockRes();
+    await customerController.purge(baseReq({ body: { Id: 31 } }), res);
     expect(res.status).toHaveBeenCalledWith(500);
   });
 });

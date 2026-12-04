@@ -7,7 +7,7 @@ const c = require("../../../src/controllers/workSettingsController");
 const { visibleUserIds } = c;
 const { mockRes } = require("../../helpers/mockRes");
 const { mockAccess } = require("../../helpers/mockAccess");
-const { DEFAULT_DAYS } = require("../../../src/utils/workCalendar");
+const { DEFAULT_DAYS, at } = require("../../../src/utils/workCalendar");
 
 const ok = (extra = {}) => ({ recordsets: [[{ ResponseCode: 200, ResponseMess: "ok", Id: 4, ...extra }]] });
 const fail = (code, msg) => ({ recordsets: [[{ ResponseCode: code, ResponseMess: msg }]] });
@@ -61,6 +61,46 @@ describe("saveCompanySetting", () => {
     await c.saveCompanySetting(req({ ...good, ...bad }), res);
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json.mock.calls[0][0].message).toBe(msg);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+  it("165: SummaryAtMin absent goes as null (leave), -1 (off) and 1290 pass through", async () => {
+    database.executeStoredProcedure.mockResolvedValue(ok());
+    await c.saveCompanySetting(req(good), mockRes());
+    await c.saveCompanySetting(req({ ...good, SummaryAtMin: -1 }), mockRes());
+    await c.saveCompanySetting(req({ ...good, SummaryAtMin: "1290" }), mockRes());
+    expect(calls("sp_SaveCompanySetting").map((p) => p.SummaryAtMin)).toEqual([null, -1, 1290]);
+  });
+  it("167: a body with only SummaryAtMin keeps every other setting (read from sp_FetchWorkSettings)", async () => {
+    database.executeStoredProcedure
+      .mockResolvedValueOnce({ recordsets: [[{ LateGraceMin: 5, SessionBufferMin: 45, WarnPct: 70, NotifyNotSignedIn: false, GoLiveDate: "2026-10-10" }]] })
+      .mockResolvedValueOnce(ok());
+    const res = mockRes();
+    await c.saveCompanySetting(req({ SummaryAtMin: 1290 }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(calls("sp_SaveCompanySetting")[0]).toMatchObject({
+      LateGraceMin: 5, SessionBufferMin: 45, WarnPct: 70, NotifyNotSignedIn: 0, GoLiveDate: at("2026-10-10", 0), SummaryAtMin: 1290,
+      CommissionDueOn: null, CallStartMin: null, CallEndMin: null, CallbackCap: null,
+    });
+  });
+  it("167: with no settings row (empty RS1) a SummaryAtMin-only body uses the insert defaults", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[]] }).mockResolvedValueOnce(ok());
+    const res = mockRes();
+    await c.saveCompanySetting(req({ SummaryAtMin: 1290 }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(calls("sp_SaveCompanySetting")[0]).toMatchObject({
+      LateGraceMin: 10, SessionBufferMin: 120, WarnPct: 80, NotifyNotSignedIn: 1, GoLiveDate: null, SummaryAtMin: 1290,
+    });
+  });
+  it("167: a full body does not read the current settings", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok());
+    await c.saveCompanySetting(req(good), mockRes());
+    expect(calls("sp_FetchWorkSettings")).toHaveLength(0);
+  });
+  it.each([[1440], [-2], ["9pm"], [10.5]])("165: SummaryAtMin %j is 400 before the DB", async (v) => {
+    const res = mockRes();
+    await c.saveCompanySetting(req({ ...good, SummaryAtMin: v }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0].message).toBe("Summary time must be within the day");
     expect(database.executeStoredProcedure).not.toHaveBeenCalled();
   });
   it("saves and clears the settings cache", async () => {

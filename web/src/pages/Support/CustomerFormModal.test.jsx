@@ -168,6 +168,46 @@ describe("CustomerFormModal", () => {
       expect(cap.save.BranchId).toBe(2);
     });
 
+    it("169: a PIN suggests the nearest showroom and Use picks it as the office (shop floor on)", async () => {
+      wideAccess(); branches(TWO);
+      useAuthStore.setState({ menuRights: [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] });
+      server.use(http.post("*/api/routing/nearest", () => json({ stores: [{ BranchId: 2, BranchName: "SOUTH EXTENSION", MatchLen: 6, DistanceKm: 0 }] })));
+      const cap = mockCustomerEndpoints();
+      renderModal();
+      const user = userEvent.setup();
+      expect(await screen.findByTestId("customer-BranchId-input")).toHaveValue("HEAD OFFICE");
+      await user.type(screen.getByTestId("customer-Pincode"), "110049");
+      expect(await screen.findByTestId("customer-pin-hint")).toHaveTextContent("SOUTH EXTENSION (same PIN)");
+      await user.click(screen.getByTestId("customer-pin-hint-use"));
+      await waitFor(() => expect(screen.getByTestId("customer-BranchId-input")).toHaveValue("SOUTH EXTENSION"));
+      expect(screen.queryByTestId("customer-pin-hint-use")).toBeNull();
+      await user.type(screen.getByTestId("customer-Name"), "Delta");
+      await user.type(screen.getByTestId("customer-Email"), "d@example.com");
+      await user.click(screen.getByTestId("customer-form-submit"));
+      await waitFor(() => expect(cap.save).toBeTruthy());
+      expect(cap.save).toMatchObject({ BranchId: 2, Pincode: "110049" });
+      useAuthStore.setState({ menuRights: [] });
+    });
+
+    it("regression: offices with string ids (bigint from the API) still show the home office, and Use picks the showroom", async () => {
+      wideAccess(); branches([{ Id: "1", BranchName: "HEAD OFFICE" }, { Id: "2", BranchName: "SOUTH EXTENSION" }]);
+      useAuthStore.setState({ user: { UserId: 17, BranchId: "1" }, menuRights: [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] });
+      server.use(http.post("*/api/routing/nearest", () => json({ stores: [{ BranchId: "2", BranchName: "SOUTH EXTENSION", MatchLen: 6, DistanceKm: 0 }] })));
+      const cap = mockCustomerEndpoints();
+      renderModal();
+      const user = userEvent.setup();
+      expect(await screen.findByTestId("customer-BranchId-input")).toHaveValue("HEAD OFFICE");
+      await user.type(screen.getByTestId("customer-Pincode"), "110049");
+      await user.click(await screen.findByTestId("customer-pin-hint-use"));
+      await waitFor(() => expect(screen.getByTestId("customer-BranchId-input")).toHaveValue("SOUTH EXTENSION"));
+      await user.type(screen.getByTestId("customer-Name"), "Epsilon");
+      await user.type(screen.getByTestId("customer-Email"), "e@example.com");
+      await user.click(screen.getByTestId("customer-form-submit"));
+      await waitFor(() => expect(cap.save).toBeTruthy());
+      expect(cap.save.BranchId).toBe(2);
+      useAuthStore.setState({ menuRights: [] });
+    });
+
     it("is hidden with one office, and for an Own reach", async () => {
       wideAccess();
       let served = 0;

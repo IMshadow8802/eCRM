@@ -61,8 +61,11 @@ export function makeNavigation<R extends keyof RootStackParamList>() {
     goBack: jest.fn(),
     replace: jest.fn(),
     push: jest.fn(),
+    dispatch: jest.fn(),
+    /** Listeners by event name; `navigation.addListener.mock` keeps the calls too. */
+    addListener: jest.fn((_event: string, _cb: (e: unknown) => void) => () => {}),
   };
-  // ponytail: only these four are real; a screen calling another method gets
+  // ponytail: only these are real; a screen calling another method gets
   // undefined — add it here when one does.
   return mocks as unknown as Nav<R> & typeof mocks;
 }

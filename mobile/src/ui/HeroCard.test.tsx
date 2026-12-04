@@ -79,6 +79,14 @@ describe("HeroCard (E .hero)", () => {
     expect(screen.getByText("3")).toBeOnTheScreen();
   });
 
+  it("a long figure stays on one line and shrinks to its column (device: '₹10,900' ran into Sales '47', revenue wrapped)", async () => {
+    await render(<StatGrid stats={[{ label: "Earned", value: "₹10,90,900" }, { label: "Sales", value: 47 }]} />);
+    const v = screen.getByText("₹10,90,900");
+    expect(v.props.numberOfLines).toBe(1);
+    expect(v.props.adjustsFontSizeToFit).toBe(true);
+    expect(flat(screen.getByText("Earned").parent)).toMatchObject({ minWidth: 0 });
+  });
+
   it("FigureBox: two figures on primary-pressed with a divider; SplitBar used + overrun", async () => {
     await render(
       <>
@@ -115,6 +123,16 @@ describe("ModuleTile (E .tile)", () => {
     await render(<ModuleTile module="leads" title="Leads" value={undefined} unit="yours" onPress={jest.fn()} size="tablet" />);
     expect(flat(screen.getByTestId("tile-skeleton"))).toMatchObject({ width: 28, height: 32, backgroundColor: colors.skeleton });
     expect(flat(screen.getByRole("button")).height).toBe(128);
+  });
+});
+
+describe("ModuleTile without a figure", () => {
+  it("[M5] value null: no number, no unit, no skeleton; the label is the title", async () => {
+    await render(<ModuleTile module="catalog" title="Price & stock" subtitle="Type a model number" value={null} unit="showrooms" onPress={jest.fn()} />);
+    expect(screen.getByRole("button", { name: "Price & stock" })).toBeOnTheScreen();
+    expect(screen.queryByText("showrooms")).toBeNull();
+    expect(screen.queryByTestId("tile-skeleton")).toBeNull();
+    expect(screen.getByText("Open")).toBeOnTheScreen();
   });
 });
 

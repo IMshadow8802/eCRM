@@ -31,12 +31,17 @@ import NotificationsScreen from "../features/notifications/NotificationsScreen";
 import MeScreen from "../features/profile/MeScreen";
 import TaskDetailScreen from "../features/tasks/TaskDetailScreen";
 import SearchScreen from "../features/search/SearchScreen";
+import WalkInFormScreen from "../features/walkins/WalkInFormScreen";
+import WalkInsTodayScreen from "../features/walkins/WalkInsTodayScreen";
+import ModelLookupScreen from "../features/catalog/ModelLookupScreen";
+import SummaryScreen from "../features/notifications/SummaryScreen";
 import useAuthStore from "../stores/useAuthStore";
-import { NAV_ITEMS, useTabs, type TabName } from "./tabs";
+import { NAV_ITEMS, screensFor, useCan, type TabName } from "./tabs";
 import { Shell, type FocusedRoute, type ShellNavigator } from "./Shell";
 import type { ComplaintQueue } from "../features/support/ticketHelpers";
 import type { FollowUpView, LeadQueue } from "../features/sales/leadHelpers";
 import type { TaskListFilter } from "../features/tasks/MyWorkScreen";
+import type { ModelHit } from "../types/api";
 
 export type RootStackParamList = {
   Login: undefined;
@@ -82,10 +87,20 @@ export type RootStackParamList = {
   Search: undefined;
   /** 149: the caller's calling list, from Home's tile and calling notifications. */
   Calling: { tab?: "callbacks" } | undefined;
+  /** 164: log a walk-in (Create sheet, Home's walk-in card). */
+  WalkInForm: { model?: ModelHit; leadId?: number } | undefined;   // 176: Price & stock's "Log walk-in with this model"; 177: Bought on a lead
+  /** Today's walk-ins, from Home's walk-in card: a tab on the shop floor, else pushed. */
+  WalkIns: undefined;
+  /** 163: price & stock by model number, from Home's tile. */
+  ModelLookup: undefined;
+  /** 165: the nightly summary text, from its notification. `day` = "yyyy-MM-dd". */
+  Summary: { day: string };
 };
 
 export type TabParamList = {
   Home: undefined;
+  /** A tab on the shop floor (tabsFor); else the stack route below answers. */
+  WalkIns: undefined;
   Tasks: { filter?: TaskListFilter; term?: string } | undefined;
   Complaints: RootStackParamList["Complaints"];
   Leads: RootStackParamList["Leads"];
@@ -102,11 +117,19 @@ function PushedFollowUps(props: StackScreenProps<RootStackParamList, "FollowUps"
   return <FollowUpsScreen {...props} pushed />;
 }
 
+/** Walk-ins opened from Home off the shop floor: same screen, with a back button. */
+function PushedWalkIns(props: StackScreenProps<RootStackParamList, "WalkIns">) {
+  return <WalkInsTodayScreen {...props} pushed />;
+}
+
 function Tabs() {
-  const tabs = useTabs();
+  const tabs = screensFor(useCan());
   const has = (name: TabName) => tabs.includes(name);
   return (
     <Tab.Navigator
+      // Android Back retraces the tabs visited: Complaints or Tasks opened from More (not in the
+      // shop floor's bar) goes back to More, not to Today (final pass).
+      backBehavior="history"
       // The Shell owns the bar (and the rail), outside the stack, so pushed
       // screens keep it.
       tabBar={() => null}
@@ -116,8 +139,11 @@ function Tabs() {
         headerShown: false,
       }}
     >
-      {/* Which tabs mount is useTabs()'s call; the order here is its order. */}
+      {/* Which tabs mount is screensFor()'s call; the order here is its order. */}
       <Tab.Screen name="Home" component={HomeScreen} options={{ title: NAV_ITEMS.Home.label }} />
+      {has("WalkIns") ? (
+        <Tab.Screen name="WalkIns" component={WalkInsTodayScreen} options={{ title: NAV_ITEMS.WalkIns.label }} />
+      ) : null}
       {has("Tasks") ? <Tab.Screen name="Tasks" component={MyWorkScreen} options={{ title: "Tasks" }} /> : null}
       {has("Complaints") ? (
         <Tab.Screen name="Complaints" component={ComplaintsScreen} options={{ title: "Complaints" }} />
@@ -189,6 +215,10 @@ export default function RootNavigator() {
           <Stack.Screen name="Me" component={MeScreen} />
           <Stack.Screen name="Search" component={SearchScreen} />
           <Stack.Screen name="Calling" component={CallingScreen} />
+          <Stack.Screen name="WalkInForm" component={WalkInFormScreen} />
+          <Stack.Screen name="WalkIns" component={PushedWalkIns} />
+          <Stack.Screen name="ModelLookup" component={ModelLookupScreen} />
+          <Stack.Screen name="Summary" component={SummaryScreen} />
         </>
       ) : (
         <Stack.Screen name="Login" component={LoginScreen} />

@@ -1,3 +1,7 @@
+jest.mock("../../../src/utils/activityLogger", () => ({
+  ...jest.requireActual("../../../src/utils/activityLogger"),
+  logActivity: jest.fn(),
+}));
 jest.mock("../../../src/config/database", () => ({
   executeStoredProcedure: jest.fn(),
 }));
@@ -897,5 +901,101 @@ describe("ticketController — DueAtOverride", () => {
 describe("ticketController pipeline removal", () => {
   it("no longer exposes moveStage", () => {
     expect(ticketController.moveStage).toBeUndefined();
+  });
+});
+
+describe("ticketController brand desk (172)", () => {
+  it("brand returns the procedure's row for the session person", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[{ TicketId: 4, BrandName: "Samsung" }]] });
+    const res = mockRes();
+    await ticketController.brand(baseReq({ body: { TicketId: "4", UserId: 99 } }), res);
+    expect(calls()[0]).toEqual(["sp_FetchTicketBrand", { CompId: 5, UserId: 7, TicketId: 4 }]);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].data).toEqual({ brand: { TicketId: 4, BrandName: "Samsung" } });
+  });
+
+  it("brand: not visible is 404, no id is 400, a DB failure is 500", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[]] });
+    const res = mockRes();
+    await ticketController.brand(baseReq({ body: { TicketId: 4 } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+
+    const res2 = mockRes();
+    await ticketController.brand(baseReq({ body: {} }), res2);
+    expect(res2.status).toHaveBeenCalledWith(400);
+
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    database.executeStoredProcedure.mockRejectedValueOnce(new Error("boom"));
+    const res3 = mockRes();
+    await ticketController.brand(baseReq({ body: { TicketId: 4 } }), res3);
+    expect(res3.status).toHaveBeenCalledWith(500);
+    console.error.mockRestore();
+  });
+
+  it("setBrandRef: record gate (write) first, then the one writer with exactly its params", async () => {
+    mockTicketLookup(editable);
+    database.executeStoredProcedure.mockResolvedValueOnce(okRow({ Id: 1, ResponseMess: "Marked sent to the brand" }));
+    const res = mockRes();
+    await ticketController.setBrandRef(baseReq({ body: { TicketId: 1, MarkSent: true, BrandTicketNo: " SS-1 " } }), res);
+    expect(calls()[0][0]).toBe("sp_FetchTicketDetail");
+    expect(calls()[1]).toEqual(["sp_SetTicketBrandRef", { CompId: 5, UserId: 7, TicketId: 1, BrandId: null, BrandTicketNo: "SS-1", MarkSent: 1 }]);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it("setBrandRef without write access is 403 and never reaches the writer", async () => {
+    mockTicketLookup(readOnly);
+    const res = mockRes();
+    await ticketController.setBrandRef(baseReq({ body: { TicketId: 1, MarkSent: 1 } }), res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(called("sp_SetTicketBrandRef")).toBe(false);
+  });
+
+  it("setBrandRef relays the procedure's 409 (already sent)", async () => {
+    mockTicketLookup(editable);
+    database.executeStoredProcedure.mockResolvedValueOnce(spRefusal(409, "Already marked sent on 2 Dec 2026, 4:00 PM"));
+    const res = mockRes();
+    await ticketController.setBrandRef(baseReq({ body: { TicketId: 1, MarkSent: 1 } }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+  });
+
+  it.each([
+    [{}, "TicketId is required"],
+    [{ TicketId: 1 }, "Nothing to change"],
+    [{ TicketId: 1, BrandId: -2 }, "Pick a brand from the list"],
+    [{ TicketId: 1, BrandId: "x" }, "Pick a brand from the list"],
+    [{ TicketId: 1, BrandTicketNo: "x".repeat(51) }, "Brand complaint number is at most 50 characters"],
+  ])("setBrandRef 400 before any DB call on %j", async (body, msg) => {
+    const res = mockRes();
+    await ticketController.setBrandRef(baseReq({ body }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0].message).toBe(msg);
+    expect(calls()).toHaveLength(0);
+  });
+
+  it("setBrandRef: BrandId 0 (back to the model's brand) and an empty ref (clear) are passed through", async () => {
+    mockTicketLookup(editable);
+    database.executeStoredProcedure.mockResolvedValueOnce(okRow());
+    await ticketController.setBrandRef(baseReq({ body: { TicketId: 1, BrandId: 0, BrandTicketNo: "" } }), mockRes());
+    expect(calls()[1][1]).toMatchObject({ BrandId: 0, BrandTicketNo: "", MarkSent: 0 });
+  });
+});
+
+describe("audit trace (F6)", () => {
+  const { logActivity } = require("../../../src/utils/activityLogger");
+  beforeEach(() => logActivity.mockReset());
+  it("a hard-deleted complaint leaves one Deleted row naming it", async () => {
+    mockTicketLookup({ ...editable, TicketNo: "CMP-7", Subject: "No cooling" });
+    database.executeStoredProcedure.mockResolvedValueOnce(okRow());
+    database.executeStoredProcedure.mockResolvedValueOnce({ recordsets: [[]] });
+    await ticketController.delete(baseReq({ body: { Id: 1 } }), mockRes());
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: "Complaint", entityId: 1, action: "Deleted", description: "Deleted complaint CMP-7 - No cooling" }));
+  });
+
+  it("a refused delete logs nothing", async () => {
+    mockTicketLookup(editable);
+    database.executeStoredProcedure.mockResolvedValueOnce(spRefusal(404, "Complaint not found"));
+    await ticketController.delete(baseReq({ body: { Id: 1 } }), mockRes());
+    expect(logActivity).not.toHaveBeenCalled();
   });
 });

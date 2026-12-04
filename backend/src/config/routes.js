@@ -11,6 +11,8 @@ const workspaceRoutes = require("../routes/workspaceRoutes");
 const notificationRoutes = require("../routes/notificationRoutes");
 const leadRoutes = require("../routes/leadRoutes");
 const partnerRoutes = require("../routes/partnerRoutes");
+const routingRoutes = require("../routes/routingRoutes");
+const storeRoutes = require("../routes/storeRoutes");
 const quotationRoutes = require("../routes/quotationRoutes");
 const followupRoutes = require("../routes/followupRoutes");
 const callRoutes = require("../routes/callRoutes");
@@ -29,6 +31,9 @@ const cardRoutes = require("../routes/cardRoutes");
 const cardPhotoRoutes = require("../routes/cardPhotoRoutes");
 const callingRoutes = require("../routes/callingRoutes");
 const phoneMarkRoutes = require("../routes/phoneMarkRoutes");
+const walkInRoutes = require("../routes/walkInRoutes");
+const floorRoutes = require("../routes/floorRoutes");
+const auditRoutes = require("../routes/auditRoutes");
 const { success, dbErrors } = require("../utils/responseHelper");
 const database = require("./database");
 const { version } = require("../../package.json");
@@ -78,6 +83,11 @@ function setupRoutes(app) {
   app.use("/uploads/cards", cardPhotoRoutes);
   app.use("/api/calling", callingRoutes); // 149 calling lists
   app.use("/api/phoneMark", phoneMarkRoutes); // 149 do-not-call / caution marks
+  app.use("/api/walkins", walkInRoutes); // 164 walk-ins + door counts
+  app.use("/api/floor", floorRoutes); // 171 "Need help" on the shop floor
+  app.use("/api/audit", auditRoutes); // F6 audit log viewer (admin)
+  app.use("/api/routing", routingRoutes); // 169 nearest showroom for a PIN
+  app.use("/api/stores", storeRoutes); // 175 the Stores page
 
   // Polled by Docker's HEALTHCHECK and devlens. Public, so it names no DB server,
   // user or connection string, and a failure is reported by its code only.

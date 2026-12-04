@@ -1,6 +1,6 @@
-import { DeviceEventEmitter, StyleSheet } from "react-native";
+import { BackHandler, DeviceEventEmitter, StyleSheet } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
@@ -17,6 +17,8 @@ import { fetchTickets } from "../api/ticketQueries";
 import { fetchFollowUps } from "../api/followupQueries";
 import { fetchNotifications } from "../api/notificationQueries";
 import { ensurePersonalWorkspace, fetchWorkspaces } from "../api/workspaceQueries";
+import { fetchBranches } from "../api/userQueries";
+import { fetchWalkInToday } from "../api/walkInQueries";
 
 // @react-navigation/stack warns once, at import, that RN deprecated
 // InteractionManager — library noise, not ours. Swallow exactly that line.
@@ -66,7 +68,21 @@ jest.mock("../features/home/HomeScreen", () => {
   };
   return { __esModule: true, default: Home };
 });
-jest.mock("../features/home/MoreScreen", () => mockStub("More screen"));
+// More opens Tasks and Complaints the way the real screen does (a tab not in the bar).
+jest.mock("../features/home/MoreScreen", () => {
+  const { createElement } = require("react");
+  const { Pressable, Text, View } = require("react-native");
+  const { useNavigation } = require("@react-navigation/native");
+  const More = () => {
+    const nav = useNavigation();
+    return createElement(View, null,
+      createElement(Text, null, "More screen"),
+      ...["Tasks", "Complaints"].map((tab) =>
+        createElement(Pressable, { key: tab, onPress: () => nav.navigate("Tabs", { screen: tab }) },
+          createElement(Text, null, `more ${tab}`))));
+  };
+  return { __esModule: true, default: More };
+});
 jest.mock("../features/tasks/MyWorkScreen", () => mockStub("My Work screen"));
 jest.mock("../features/notifications/NotificationsScreen", () => mockStub("Inbox screen"));
 jest.mock("../features/profile/MeScreen", () => mockStub("Profile screen"));
@@ -115,6 +131,10 @@ jest.mock("../features/support/ComplaintFormScreen", () => mockStub("ComplaintFo
 jest.mock("../features/sales/LeadsScreen", () => mockList("Leads"));
 jest.mock("../features/sales/LeadDetailScreen", () => mockStub("LeadDetail"));
 jest.mock("../features/sales/LeadFormScreen", () => mockStub("LeadForm"));
+jest.mock("../features/walkins/WalkInFormScreen", () => mockStub("WalkInForm"));
+jest.mock("../features/walkins/WalkInsTodayScreen", () => mockList("WalkIns"));
+jest.mock("../api/walkInQueries", () => ({ ...jest.requireActual("../api/walkInQueries"), fetchWalkInToday: jest.fn() }));
+jest.mock("../api/userQueries", () => ({ ...jest.requireActual("../api/userQueries"), fetchBranches: jest.fn() }));
 jest.mock("../features/sales/FollowUpsScreen", () => mockList("FollowUps"));
 
 // The stack animates a screen in and sets state when that finishes. Fake
@@ -146,6 +166,8 @@ beforeEach(() => {
   serveCounts();
   jest.mocked(heartbeat).mockResolvedValue(envelope({ expiresAt: "2026-11-02T19:00:00.000Z" }));
   jest.mocked(fetchWorkspaces).mockResolvedValue([]);
+  jest.mocked(fetchBranches).mockResolvedValue([]);
+  jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: null, stores: [] });
 });
 afterEach(async () => {
   await act(async () => { jest.runOnlyPendingTimers(); });
@@ -291,6 +313,68 @@ describe("Follow-ups: a tab while there is room, else pushed", () => {
     expect(await screen.findByText("FollowUps screen")).toBeOnTheScreen();
     expect(screen.queryByText("FollowUps screen (pushed)")).toBeNull();
     expect(screen.getByRole("tab", { name: "Follow-ups" })).toBeSelected();
+  });
+});
+
+describe("the shop floor (walkthrough F17): Walk-ins and Follow-ups are tabs", () => {
+  const atShowroom = () => jest.mocked(fetchWalkInToday).mockResolvedValue({
+    totals: { Day: "2026-12-02", Footfall: 40, WalkIns: 12, CapturedPct: null, Bills: 3, Revenue: 143970, ConversionPct: 7.5, Stores: 1 },
+    stores: [],
+  });
+
+  it("someone with walk-ins gets Today · Walk-ins · Follow-ups · Leads · More", async () => {
+    atShowroom();
+    signInWith("tasks", "complaints", "leads");
+    await mountApp();
+    await screen.findByText("Home screen");
+    await waitFor(() => expect(tabLabels()).toEqual(["Today", "Walk-ins", "Follow-ups", "Leads", "More"]));
+    await fireEvent.press(screen.getByRole("tab", { name: "Walk-ins" }));
+    expect(await screen.findByText("WalkIns screen")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "Walk-ins" })).toBeSelected();
+  });
+
+  it("Complaints still opens (More's row, Home's links); the bar shows More as where you are", async () => {
+    atShowroom();
+    signInWith("tasks", "complaints", "leads");
+    await mountApp();
+    await waitFor(() => expect(tabLabels()).toContain("Walk-ins"));
+    await openFromHome("Complaints");
+    expect(await screen.findByText("Complaints screen overdue")).toBeOnTheScreen();
+    expect(screen.getByRole("tab", { name: "More" })).toBeSelected();
+  });
+
+  it.each([["Complaints", "Complaints screen"], ["Tasks", "My Work screen"]])(
+    "Android Back from %s opened from More returns to More, not Today (final pass)",
+    async (tab, label) => {
+      const add = jest.spyOn(BackHandler, "addEventListener");
+      const pressBack = () =>
+        act(async () => {
+          add.mock.calls
+            .filter(([event]) => event === "hardwareBackPress")
+            .map(([, handler]) => handler)
+            .reverse()
+            .some((handler) => (handler as () => boolean | null | undefined)() === true);
+        });
+      atShowroom();
+      signInWith("tasks", "complaints", "leads");
+      await mountApp();
+      await waitFor(() => expect(tabLabels()).toContain("Walk-ins"));
+      await fireEvent.press(screen.getByRole("tab", { name: "More" }));
+      await fireEvent.press(await screen.findByText(`more ${tab}`));
+      expect(await screen.findByText(label)).toBeOnTheScreen();
+      await pressBack();
+      expect(await screen.findByText("More screen")).toBeOnTheScreen();
+      expect(screen.getByRole("tab", { name: "More" })).toBeSelected();
+      add.mockRestore();
+    },
+  );
+
+  it("a company with no showrooms in reach keeps today's bar", async () => {
+    signInWith("tasks", "complaints", "leads");
+    await mountApp();
+    await screen.findByText("Home screen");
+    await waitFor(() => expect(fetchWalkInToday).toHaveBeenCalled());
+    expect(tabLabels()).toEqual(["Today", "Tasks", "Complaints", "Leads", "More"]);
   });
 });
 
@@ -515,6 +599,17 @@ describe("Create (04b)", () => {
     await fireEvent.press(await screen.findByText("+ Lead"));
     await act(async () => { jest.runOnlyPendingTimers(); });
     expect(await screen.findByText("LeadForm")).toBeOnTheScreen();
+  });
+
+  it("164: someone who works in a showroom gets New walk-in first, and it opens the walk-in form", async () => {
+    jest.mocked(fetchBranches).mockResolvedValue([{ Id: 4, BranchName: "EP Model Town", Kind: "store" }]);
+    seedAuth({ BranchId: 4, access: { modules: { leads: ADD } } });
+    await mountApp();
+    await fireEvent.press(await screen.findByText("+ New"));
+    expect(screen.getAllByRole("button", { name: /^New / }).map((b) => b.props.accessibilityLabel)).toEqual(["New walk-in", "New lead"]);
+    await fireEvent.press(screen.getByRole("button", { name: "New walk-in" }));
+    await act(async () => { jest.runOnlyPendingTimers(); });
+    expect(await screen.findByText("WalkInForm")).toBeOnTheScreen();
   });
 
   it("New task opens the form on the caller's personal workspace", async () => {

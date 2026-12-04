@@ -3,7 +3,7 @@ import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import renderWithProviders from "../../test/renderWithProviders";
-import { ReportShellPage, ReportBarChart, ReportTable } from "./ReportShell";
+import { ReportTable } from "./ReportShell";
 
 const rows = [
   { Id: 1, Name: "A", N: 3 },
@@ -40,6 +40,31 @@ describe("ReportTable", () => {
     const [name, n] = within(screen.getByTestId("t")).getAllByRole("columnheader");
     expect(getComputedStyle(n).minWidth).toContain("260px");
     expect(getComputedStyle(name).minWidth).not.toContain("260px");
+  });
+
+  // 2026-12-04, Calling report caller page: a bordered table card inside the page's card, a
+  // fixed-height inner scroll with a sticky header, and 180px column floors scrolling sideways.
+  it("embedded: one surface with its card — no second border or shadow, no inner scroll, no sticky header, narrow floors", () => {
+    const cols = [{ key: "actions", header: "Actions", size: 70, grow: false, cell: () => "x" }, ...columns];
+    renderWithProviders(<ReportTable rows={rows} columns={cols} rowKey={(r) => r.Id} testId="t" embedded />, { router: false });
+    const paper = screen.getByTestId("t");
+    expect(getComputedStyle(paper).boxShadow).toBe("none");
+    expect(getComputedStyle(paper).borderRadius).toBe("0");
+    expect(getComputedStyle(paper.querySelector(".MuiTableContainer-root")).maxHeight).toBe("none");
+    expect(getComputedStyle(paper.querySelector("thead")).position).not.toBe("sticky");
+    const [actions, name] = within(paper).getAllByRole("columnheader");
+    expect(getComputedStyle(actions).minWidth).toContain("70px");
+    expect(getComputedStyle(actions).flex).toMatch(/^0 0 auto/);
+    expect(getComputedStyle(name).minWidth).toContain("--header-Name-size");
+    expect(paper.querySelector("table").style.getPropertyValue("--header-Name-size")).toBe("80");
+  });
+
+  it("not embedded: keeps its own card and the sticky header", () => {
+    renderWithProviders(<ReportTable rows={rows} columns={columns} rowKey={(r) => r.Id} testId="t" />, { router: false });
+    const paper = screen.getByTestId("t");
+    expect(getComputedStyle(paper).boxShadow).not.toBe("none");
+    expect(getComputedStyle(paper.querySelector("thead")).position).toBe("sticky");
+    expect(paper.querySelector("table").style.getPropertyValue("--header-Name-size")).toBe("180");
   });
 
   // MRT's own search box hands MUI v9 the removed inputProps/InputProps, which leak to the DOM.
@@ -156,6 +181,21 @@ describe("ReportTable on MRT", () => {
     expect(within(table).getAllByLabelText(/Sort by Text/).length).toBeGreaterThan(0);
   });
 
+  it("sortable: false turns sorting off even on a plain column (an actions lane while loading)", () => {
+    renderWithProviders(
+      <ReportTable
+        rows={[{ Id: 1 }]}
+        columns={[{ header: "Actions", cell: () => "", sortable: false }, { header: "Text", cell: () => "t" }]}
+        rowKey={(r) => r.Id}
+        testId="ns"
+      />,
+      { router: false },
+    );
+    const table = screen.getByTestId("ns");
+    expect(within(table).queryByLabelText(/Sort by Actions/)).toBeNull();
+    expect(within(table).getAllByLabelText(/Sort by Text/).length).toBeGreaterThan(0);
+  });
+
   it("pages only past 25 rows", () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ Id: i, Name: `R${i}` }));
     const cols = [{ key: "Name", header: "Name", cell: (r) => r.Name }];
@@ -163,64 +203,6 @@ describe("ReportTable on MRT", () => {
     expect(screen.getByTestId("p").querySelectorAll("tbody tr")).toHaveLength(25);
     renderWithProviders(<ReportTable rows={many.slice(0, 5)} columns={cols} rowKey={(r) => r.Id} testId="q" />, { router: false });
     expect(within(screen.getByTestId("q")).queryByRole("navigation")).toBeNull();
-  });
-});
-
-describe("ReportShellPage states", () => {
-  const base = {
-    title: "T",
-    documentTitle: "T",
-    testId: "p",
-    errorText: "err",
-    emptyText: "empty",
-  };
-  // Rendered one at a time rather than via `rerender`: renderWithProviders wraps
-  // the tree inline, and RTL's rerender would drop the ThemeProvider.
-  const show = (props) =>
-    renderWithProviders(
-      <ReportShellPage {...base} {...props}>
-        <div>child</div>
-      </ReportShellPage>,
-      { router: false },
-    );
-
-  it("shows loading, error, empty, then children", () => {
-    let view = show({ isLoading: true });
-    expect(screen.getByTestId("p-loading")).toBeInTheDocument();
-    view.unmount();
-
-    view = show({ error: new Error("x") });
-    expect(screen.getByTestId("p-error")).toHaveTextContent("err");
-    view.unmount();
-
-    view = show({ isEmpty: true });
-    expect(screen.getByTestId("p-empty")).toHaveTextContent("empty");
-    view.unmount();
-
-    show({ subtitle: "S" });
-    expect(screen.getByText("child")).toBeInTheDocument();
-  });
-});
-
-describe("ReportBarChart", () => {
-  it("renders with and without a legend", () => {
-    const first = renderWithProviders(
-      <ReportBarChart data={[{ n: "A", v: 1 }]} xKey="n" bars={[{ key: "v", name: "V" }]} />,
-      { router: false },
-    );
-    expect(first.container.firstChild).toBeTruthy();
-    first.unmount();
-
-    const second = renderWithProviders(
-      <ReportBarChart
-        data={[]}
-        xKey="n"
-        legend={false}
-        bars={[{ key: "v", name: "V", tone: "success" }]}
-      />,
-      { router: false },
-    );
-    expect(second.container.firstChild).toBeTruthy();
   });
 });
 

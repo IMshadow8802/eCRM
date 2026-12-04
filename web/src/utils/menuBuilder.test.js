@@ -33,6 +33,7 @@ import {
   PersonSearchOutlined,
   PeopleOutlined,
   RequestQuoteOutlined,
+  StorefrontOutlined,
 } from "@mui/icons-material";
 import { getMenuIcon, menuPath, buildDynamicMenu, menuTrail, isMenuPathActive } from "./menuBuilder";
 
@@ -74,6 +75,8 @@ describe("getMenuIcon", () => {
     ["Lost Analysis", TrendingDownOutlined],
     ["Transfers", SwapHorizOutlined],
     ["Products", Inventory2Outlined],
+    // 175: the Stores page
+    ["Stores", StorefrontOutlined],
     ["Something Else", CircleOutlined],
     [undefined, CircleOutlined],
   ])("maps %s to the expected icon", (title, expected) => {

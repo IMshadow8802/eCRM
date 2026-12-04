@@ -8,10 +8,12 @@ import { fetchNotifications } from "../../api/notificationQueries";
 import { fetchTasks } from "../../api/taskQueries";
 import { fetchTickets, type FetchTicketsParams } from "../../api/ticketQueries";
 import { fetchMyDay } from "../../api/todayQueries";
+import { fetchMyCommissions } from "../../api/commissionQueries";
+import { fetchWalkInToday, saveFootfall, saveWalkIn } from "../../api/walkInQueries";
 import { overdueFollowUpsCountQuery, overdueTicketsCountQuery } from "../../navigation/badges";
 import { colors } from "../../theme";
 import type { AppNotification, DayTask, Lookup, ModuleKey } from "../../types/api";
-import { callContact, envelope, followUp, lead, makeTask, myCallList, pagination, ticket } from "../../test/fixtures";
+import { callContact, envelope, serverError, followUp, lead, makeTask, myCallList, pagination, ticket } from "../../test/fixtures";
 import { makeNavigation, renderWithProviders, seedAuth } from "../../test/renderWithProviders";
 import { flat } from "../../test/style";
 import { PHONE, setWindow, TABLET } from "../../test/window";
@@ -27,11 +29,15 @@ jest.mock("../../api/notificationQueries");
 jest.mock("../../api/taskQueries");
 jest.mock("../../api/ticketQueries");
 jest.mock("../../api/todayQueries");
+jest.mock("../../api/walkInQueries");
+jest.mock("../../api/floorQueries");
+jest.mock("../../api/commissionQueries", () => ({ fetchMyCommissions: jest.fn(async () => []) }));   // 168
 
 const mockNav = makeNavigation<"Tabs">();
 jest.mock("@react-navigation/native", () => ({
   ...jest.requireActual("@react-navigation/native"),
   useNavigation: () => mockNav,
+  useIsFocused: () => true,
 }));
 
 const mockCreate = { open: jest.fn(), label: "New", can: true };
@@ -113,6 +119,7 @@ beforeEach(() => {
   jest.mocked(fetchNotifications).mockResolvedValue(
     unread(63, [{ Id: 1, Type: "ticket_escalated", IsRead: false }, { Id: 2, Type: "ticket_escalated", IsRead: true }]),
   );
+  jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: null, stores: [] });
 });
 
 interface Node { props: Record<string, unknown>; parent: Node | null }
@@ -308,6 +315,22 @@ describe("04 · complaints, tasks and leads", () => {
     expect(screen.queryByText("Explain")).toBeNull();
     await fireEvent.press(screen.getByText("Verify GST numbers"));
     expect(mockNav.navigate).toHaveBeenLastCalledWith("TaskDetail", { taskId: 2, workspaceId: 3, tab: "tat" });
+  });
+
+  it("[M2] a presence-exempt person (not_tracked) gets no shift line and no 'Working late'", async () => {
+    jest.setSystemTime(new Date("2026-11-02T03:00:00+05:30"));
+    jest.mocked(fetchMyDay).mockResolvedValue(
+      envelope({
+        day: { key: "x", live: true },
+        me: { UserId: ME, FullName: null, ShiftEnd: "2026-11-02T18:30:00+05:30", status: { code: "not_tracked", label: "Not tracked" }, tasks: [] },
+      }),
+    );
+    signInWith("complaints");
+    await renderWithProviders(<HomeScreen />);
+    await screen.findByRole("button", { name: "Open 7" });
+    await waitFor(() => expect(screen.queryByText(/On shift until/)).toBeNull());
+    expect(screen.queryByText(/Working late/)).toBeNull();
+    expect(screen.getByText(/^Good night, /)).toBeOnTheScreen();
   });
 
   it("no shift today (ShiftEnd null): the row keeps only + New", async () => {
@@ -706,5 +729,148 @@ describe("149 · calling", () => {
     signInCaller();
     await renderWithProviders(<HomeScreen />);
     expect((await screen.findAllByText("Call back Anita Malhotra")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("164 · shop floor", () => {
+  const TOTALS = { Day: "2026-11-02", Footfall: 40, WalkIns: 12, CapturedPct: null, Bills: 3, Revenue: 143970, ConversionPct: 7.5, Stores: 1 };
+  const STORE = { BranchId: 4, BranchName: "EP Model Town", WalkIns: 12, DoorCount: null, Bills: 3, Revenue: 143970 };
+  const signInShop = (reach: "Own" | "Office", edit = false) =>
+    seedAuth({ UserId: ME, BranchId: 4, user: { FullName: "Ayush Mishra" }, access: { modules: { leads: { ...VIEW, add: true, edit, reach } } } });
+
+  it("a showroom's salesperson gets the walk-in card and the Price & stock tile; no door count", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    signInShop("Own");
+    await renderWithProviders(<HomeScreen />);
+    const card = await screen.findByTestId("walkin-card");
+    // [M4] Own reach: the figures are theirs, not the showroom's.
+    expect(within(card).getByText("Logged by you")).toBeOnTheScreen();
+    expect(within(card).getByText("12")).toBeOnTheScreen();
+    expect(within(card).getByText("₹1,43,970")).toBeOnTheScreen();
+    expect(screen.queryByText("Enter today's door count")).toBeNull();
+    await fireEvent.press(within(card).getByLabelText("Open Walk-ins today"));
+    expect(mockNav.navigate).toHaveBeenLastCalledWith("WalkIns");
+    await fireEvent.press(screen.getByRole("button", { name: "Price & stock" }));
+    expect(mockNav.navigate).toHaveBeenLastCalledWith("ModelLookup");
+  });
+
+  it("176: +1 browser counts a no-details browsing walk-in at the home showroom in one tap, and refreshes the card", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    jest.mocked(saveWalkIn).mockResolvedValue(envelope({ Id: 9, LeadId: null, CustomerId: null }, { message: "Walk-in saved" }));
+    signInShop("Own");
+    await renderWithProviders(<HomeScreen />);
+    const card = await screen.findByTestId("walkin-card");
+    const before = jest.mocked(fetchWalkInToday).mock.calls.length;
+    await fireEvent.press(within(card).getByLabelText("Count one browser with no details"));
+    await waitFor(() => expect(saveWalkIn).toHaveBeenCalledWith(expect.objectContaining({
+      BranchId: 4, Outcome: "browsing", Mobile: null, Name: null, Pincode: null, ClientKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    })));
+    expect(await screen.findByText("Browser counted")).toBeOnTheScreen();
+    await waitFor(() => expect(jest.mocked(fetchWalkInToday).mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("176: +1 browser shows the server's refusal, and a dropped connection", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    jest.mocked(saveWalkIn)
+      .mockResolvedValueOnce(envelope({ Id: 0, LeadId: null, CustomerId: null }, { success: false, message: "You cannot log walk-ins for this showroom" }))
+      .mockRejectedValueOnce(serverError(500, "down"));
+    signInShop("Own");
+    await renderWithProviders(<HomeScreen />);
+    const button = within(await screen.findByTestId("walkin-card")).getByLabelText("Count one browser with no details");
+    await fireEvent.press(button);
+    expect(await screen.findByText("You cannot log walk-ins for this showroom")).toBeOnTheScreen();
+    await fireEvent.press(button);
+    expect(await screen.findByText("down")).toBeOnTheScreen();
+  });
+
+  it("176: no +1 browser without leads add", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    seedAuth({ UserId: ME, BranchId: 4, user: { FullName: "Ayush Mishra" }, access: { modules: { leads: { ...VIEW, reach: "Own" } } } });
+    await renderWithProviders(<HomeScreen />);
+    await screen.findByTestId("walkin-card");
+    expect(screen.queryByLabelText("Count one browser with no details")).toBeNull();
+  });
+
+  it("[M3] a manager of one showroom sees its name; of several, a counted noun", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    expect(within(await screen.findByTestId("walkin-card")).getByText("EP Model Town")).toBeOnTheScreen();
+    expect(screen.getByText("Enter today's door count")).toBeOnTheScreen();
+  });
+
+  it("[M3] a showroom that is not the caller's home: '1 showroom', singular", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [{ ...STORE, BranchId: 9 }] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    expect(within(await screen.findByTestId("walkin-card")).getByText("1 showroom")).toBeOnTheScreen();
+  });
+
+  it("regression: pull to refresh re-asks 'Commission this month' too (it stayed stale before)", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: TOTALS, stores: [STORE] });
+    signInShop("Own");
+    await renderWithProviders(<HomeScreen />);
+    await screen.findByTestId("commission-card");
+    await waitFor(() => expect(fetchMyCommissions).toHaveBeenCalled());
+    const before = jest.mocked(fetchMyCommissions).mock.calls.length;
+    await act(async () => scroller().props.onRefresh());
+    await waitFor(() => expect(jest.mocked(fetchMyCommissions).mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("no showrooms in reach: no card, no tile", async () => {
+    signInShop("Own");
+    await renderWithProviders(<HomeScreen />);
+    await screen.findByText("My leads");
+    await waitFor(() => expect(fetchWalkInToday).toHaveBeenCalled());
+    expect(screen.queryByTestId("walkin-card")).toBeNull();
+    expect(screen.queryByText("Price & stock")).toBeNull();
+  });
+
+  it("a showroom manager enters the door count from the card; a refusal stays in the sheet", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, DoorCount: 80 }] });
+    jest.mocked(saveFootfall).mockRejectedValueOnce(serverError(403, "Only a showroom manager can enter the door count"));
+    jest.mocked(saveFootfall).mockResolvedValue(envelope({ BranchId: 4 }, { message: "Door count saved" }));
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    expect(await screen.findByText("3 showrooms")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("Door count 80 · Edit"));
+    const field = screen.getByDisplayValue("80");
+    await fireEvent.changeText(field, "120");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Only a showroom manager can enter the door count")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saveFootfall).toHaveBeenLastCalledWith({ BranchId: 4, DoorCount: 120 }));
+    expect(await screen.findByText("Door count saved")).toBeOnTheScreen();
+  });
+
+  it("regression (25 → 25,140): the door-count field selects the old count, so typing replaces it", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, DoorCount: 25 }] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    await fireEvent.press(await screen.findByText("Door count 25 · Edit"));
+    expect(screen.getByDisplayValue("25").props.selectTextOnFocus).toBe(true);
+  });
+
+  it("a door count below today's walk-ins, or an absurd jump, is refused in the sheet and not sent", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, WalkIns: 114, DoorCount: 114, DoorEntered: 25 }] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    await fireEvent.press(await screen.findByText("Door count 25 · Edit"));
+    const field = screen.getByDisplayValue("25");
+    await fireEvent.changeText(field, "100");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("114 walk-ins are already logged today, so the door count cannot be lower. Check the number.")).toBeOnTheScreen();
+    await fireEvent.changeText(field, "25140");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("25,140 is far more than this showroom sees (over 1,140). Check the number.")).toBeOnTheScreen();
+    expect(saveFootfall).not.toHaveBeenCalled();
+  });
+
+  it("the door-count edit shows the count as typed, not the corrected one (173_c: a count below the walk-ins counts as the walk-ins)", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: { ...TOTALS, Stores: 3 }, stores: [{ ...STORE, DoorCount: 36, DoorEntered: 25 }] });
+    signInShop("Office", true);
+    await renderWithProviders(<HomeScreen />);
+    await fireEvent.press(await screen.findByText("Door count 25 · Edit"));
+    expect(screen.getByDisplayValue("25")).toBeOnTheScreen();
   });
 });

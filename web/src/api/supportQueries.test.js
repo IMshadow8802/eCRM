@@ -27,16 +27,20 @@ describe("SUPPORT_ENDPOINTS", () => {
       fetchEscalationTargets: "/api/tickets/fetchEscalationTargets",
       deleteTicket: "/api/tickets/deleteTicket",
       fetchLoggedByMe: "/api/tickets/fetchLoggedByMe",
+      fetchTicketBrand: "/api/tickets/fetchTicketBrand", // 172
+      setBrandRef: "/api/tickets/setBrandRef",
     });
     expect(SUPPORT_ENDPOINTS.customers).toEqual({
       saveCustomer: "/api/customers/saveCustomer",
       fetchCustomers: "/api/customers/fetchCustomers",
       fetchCustomerDetail: "/api/customers/fetchCustomerDetail",
       deleteCustomer: "/api/customers/deleteCustomer",
+      restoreCustomer: "/api/customers/restoreCustomer",
+      purgeCustomer: "/api/customers/purgeCustomer",
     });
     expect(SUPPORT_ENDPOINTS.reports).toEqual({
-      ticketsByCategory: "/api/reports/ticketsByCategory",
-      resolutionSummary: "/api/reports/resolutionSummary",
+      support: "/api/reports/support",
+      supportRows: "/api/reports/supportRows",
     });
     expect(SUPPORT_ENDPOINTS.tickets).not.toHaveProperty("moveTicketStage");
   });
@@ -67,8 +71,6 @@ const FETCHERS = {
   fetchCustomers: SUPPORT_ENDPOINTS.customers.fetchCustomers,
   fetchCustomerDetail: SUPPORT_ENDPOINTS.customers.fetchCustomerDetail,
   deleteCustomer: SUPPORT_ENDPOINTS.customers.deleteCustomer,
-  ticketsByCategory: SUPPORT_ENDPOINTS.reports.ticketsByCategory,
-  resolutionSummary: SUPPORT_ENDPOINTS.reports.resolutionSummary,
 };
 
 describe("supportQueries", () => {

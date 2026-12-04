@@ -13,6 +13,7 @@ const hit = (name) => jest.fn((req, res) => res.status(200).json({ success: true
 jest.mock("../../../src/controllers/partnerController", () => ({
   fetchPartners: hit("fetchPartners"), savePartner: hit("savePartner"),
   fetchCommissions: hit("fetchCommissions"), setCommissionStatus: hit("setCommissionStatus"),
+  fetchMyCommissions: hit("fetchMyCommissions"),
 }));
 
 const { mockAccess } = require("../../helpers/mockAccess");
@@ -41,5 +42,10 @@ describe("partnerRoutes", () => {
     for (const h of ["fetchPartnerPicker", "markCommissionDue", "markCommissionPaid", "savePartnerSetting"]) {
       expect((await post(h)).status).toBe(404);
     }
+  });
+  it("168: fetchMyCommissions is open to any signed-in user, with or without partners", async () => {
+    mockAcc = mockAccess({ modules: [] });
+    expect((await post("fetchMyCommissions", {})).body.hit).toBe("fetchMyCommissions");
+    expect((await post("fetchCommissions")).status).toBe(403);
   });
 });

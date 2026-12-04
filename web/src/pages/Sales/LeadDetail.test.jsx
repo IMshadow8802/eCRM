@@ -73,6 +73,16 @@ describe("LeadDetail (spec 1)", () => {
     expect(screen.getByText(/411001/)).toBeInTheDocument();
   });
 
+  // Regression 2026-12-04: a growing status box wrapped Log follow-up to a second line at 1440 wide.
+  it("the status picker in the header has a fixed width, so the action row stays one line", async () => {
+    mocks();
+    renderDetail();
+    const slot = await screen.findByTestId("lead-status-slot");
+    expect(slot.style.flex).toMatch(/^(none|0 0 auto)$/);
+    expect(slot.style.width).toMatch(/^calc\(12rem\)$|^calc\(180rem \/ 15\)$/);
+    expect(within(slot).getByTestId("lead-status-select")).toBeInTheDocument();
+  });
+
   it("changing status to a non-lost value posts setLeadStatus immediately", async () => {
     const cap = {};
     mocks(cap);
@@ -355,6 +365,23 @@ describe("LeadDetail (spec 1)", () => {
     expect(cap.status).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: /mark won/i }));
     await waitFor(() => expect(cap.convert).toMatchObject({ LeadId: 9, WonValue: 50000, QuotationId: null }));
+  });
+
+  it("177: on the shop floor Won opens the walk-in form as Bought, not a bare value", async () => {
+    const cap = {};
+    mocks(cap);
+    useAuthStore.setState({ menuRights: [{ menuid: 9, parentid: 0, description: "Walk-ins", route: "/sales/walk-ins", permissions: { canView: true } }] });
+    renderDetail();
+    await screen.findByTestId("lead-detail");
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("lead-status-select-input"));
+    await user.click(await screen.findByRole("option", { name: "Converted" }));
+    expect(await screen.findByText("Bought — log the sale")).toBeInTheDocument();
+    expect(screen.queryByTestId("won-dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByText("Bought — log the sale")).toBeNull());
+    expect(cap.convert).toBeUndefined();
+    useAuthStore.setState({ menuRights: [] });
   });
 
   it("shows what a won lead was won for", async () => {

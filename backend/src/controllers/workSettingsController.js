@@ -74,8 +74,19 @@ class WorkSettingsController {
 
   saveCompanySetting = asyncRoute(
     async (req, res) => {
+      // 167: an absent core key keeps its stored value (the Daily summary page sends SummaryAtMin alone);
+      // sp_SaveCompanySetting needs all five, so they are filled from the current settings.
+      const CORE = ["LateGraceMin", "SessionBufferMin", "WarnPct", "NotifyNotSignedIn", "GoLiveDate"];
+      let body = req.body;
+      if (CORE.some((k) => !(k in body))) {
+        // No settings row: the table's (and sp_FetchWorkSettings') defaults, which the insert would store.
+        const cur = (await database.executeStoredProcedure("sp_FetchWorkSettings", { CompId: req.user.CompId }))?.recordsets?.[0]?.[0]
+          ?? { LateGraceMin: 10, SessionBufferMin: 120, WarnPct: 80, NotifyNotSignedIn: true, GoLiveDate: null };
+        const stored = { ...cur, GoLiveDate: dayKey(cur.GoLiveDate) ?? null };
+        body = { ...Object.fromEntries(CORE.map((k) => [k, stored[k]])), ...body };
+      }
       const { LateGraceMin, SessionBufferMin, WarnPct, NotifyNotSignedIn, GoLiveDate, CommissionDueOn,
-        CallStartMin, CallEndMin, CallbackCap } = req.body;
+        CallStartMin, CallEndMin, CallbackCap, SummaryAtMin } = body;
       if (!inRange(LateGraceMin, 0, 120)) return validationError(res, "Count-as-late-after must be 0 to 120 minutes");
       if (!inRange(SessionBufferMin, 0, 480)) return validationError(res, "Stay-signed-in-after-shift must be 0 to 480 minutes");
       if (!inRange(WarnPct, 50, 95)) return validationError(res, "Warning percentage must be 50 to 95 percent");
@@ -93,6 +104,10 @@ class WorkSettingsController {
         return validationError(res, "Calling hours must start before they end");
       }
       if (given(CallbackCap) && !inRange(CallbackCap, 1, 200)) return validationError(res, "Callback limit must be 1 to 200");
+      // 165: -1 turns the nightly summary off, 0-1439 is its minute of the day, absent leaves it.
+      if (given(SummaryAtMin) && Number(SummaryAtMin) !== -1 && !inRange(SummaryAtMin, 0, 1439)) {
+        return validationError(res, "Summary time must be within the day");
+      }
       const opt = (v) => (given(v) ? Number(v) : null);
       const result = await database.executeStoredProcedure("sp_SaveCompanySetting", {
         CompId: req.user.CompId,
@@ -105,6 +120,7 @@ class WorkSettingsController {
         CallStartMin: opt(CallStartMin),
         CallEndMin: opt(CallEndMin),
         CallbackCap: opt(CallbackCap),
+        SummaryAtMin: opt(SummaryAtMin),
       });
       calendarContext.clearSettingsCache();
       return reply(res, firstRow(result));

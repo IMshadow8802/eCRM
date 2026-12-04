@@ -27,7 +27,8 @@ import {
 import { fetchCalls } from "../../api/callQueries";
 import { fetchCustomerDetail } from "../../api/customerQueries";
 import { apiErrorMessage, RECORD_GONE_MESSAGE, recordGone } from "../../api/errors";
-import { deleteTicket, fetchEscalationTargets, fetchTicketDetail } from "../../api/ticketQueries";
+import { deleteTicket, fetchEscalationTargets, fetchTicketBrand, fetchTicketDetail } from "../../api/ticketQueries";
+import { brandFacts } from "./brandFacts";
 import { useActionBar } from "../../navigation/Shell";
 import { activityBadge, colors, complaintBadge, escalatedMark, metrics, priorityChip, spacing } from "../../theme";
 import {
@@ -156,6 +157,8 @@ export function ComplaintDetailBody({ ticketId, onBack, onEdit, onDeleted, onOpe
 
   const { statuses, callOutcomes } = useTicketRefData();
   // sp_LogCall's activity row only says a call happened; the notes are on tblCall.
+  // 172: brand desk facts; a failure (or a company without the desk) shows nothing.
+  const { data: brand } = useQuery({ queryKey: ["ticket", ticketId, "brand"], queryFn: () => fetchTicketBrand(ticketId), retry: false });
   const { data: calls } = useQuery({
     queryKey: ["calls", "ticket", ticketId],
     queryFn: () => fetchCalls({ TicketId: ticketId }),
@@ -322,6 +325,7 @@ export function ComplaintDetailBody({ ticketId, onBack, onEdit, onDeleted, onOpe
     { label: "Reported by", value: [ticket.ContactPerson, ticket.Contact].filter(Boolean).join(" · ") || undefined },
     { label: "Channel", value: ticket.ChannelName ?? undefined },
     { label: "Product", value: ticket.ProductName ?? undefined },
+    ...brandFacts(brand),
     { label: "Office", value: ticket.BranchName ?? undefined },
     ...(ticket.ResolutionName ? [{ label: "Resolution", value: ticket.ResolutionName }] : []),
     ...(ticket.EscalatedToName ? [{ label: "Escalated to", value: ticket.EscalatedToName }] : []),

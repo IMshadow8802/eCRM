@@ -3,6 +3,9 @@ const responseHelper = require("../utils/responseHelper");
 const { logActivity, ACTIONS } = require("../utils/activityLogger");
 const { positiveInt } = require("../utils/controllerKit");
 
+const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+const validationError = (res, msg) => responseHelper.validationError(res, msg);
+
 // Audit descriptors for config-engine mutations (who changed the custom
 // fields / lookups, when). save = Created/Updated by Id; delete = Deleted.
 const saveLog = (req, entityType, label) => {
@@ -84,7 +87,12 @@ const configController = {
   // never overdue". The Code rule for ticket_status lives in the SP.
   saveLookup(req, res) {
     const { CompId } = req.user;
-    const { Id = 0, Kind, Value, SortOrder = 0, Code = null, TatHours = null } = req.body;
+    const { Id = 0, Kind, Value, SortOrder = 0, Code = null, TatHours = null, Email } = req.body;
+    // 172: a brand's complaint desk. Absent = leave the stored one; "" = clear.
+    const mail = Email == null ? null : String(Email).trim();
+    if (mail && (mail.length > 300 || !mail.split(",").every((m) => EMAIL.test(m.trim())))) {
+      return validationError(res, "Enter email addresses separated by commas");
+    }
     return runSp(
       res,
       "sp_SaveLookup",
@@ -96,6 +104,7 @@ const configController = {
         SortOrder: Number(SortOrder) || 0,
         Code: Code || null,
         TatHours: positiveInt(TatHours),
+        Email: mail,
       },
       "Failed to save lookup",
       req,

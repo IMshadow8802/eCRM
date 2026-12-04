@@ -1,6 +1,6 @@
 // src/pages/Support/CustomerFormModal.jsx
 import { useEffect } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Pencil, UserPlus } from "lucide-react";
@@ -16,6 +16,7 @@ import { useAccess } from "../../hooks/useAccess";
 import { SALES_ENDPOINTS } from "../../api/salesQueries";
 import { FormSelect } from "../../components/Design/FormComponents";
 import useAuthStore from "../../stores/useAuthStore";
+import PinHint from "../../components/PinHint";
 
 // Only the columns sp_SaveCustomer takes (spec 2 §1). CompId/BranchId/UserId
 // are injected server-side — never sent from here.
@@ -101,10 +102,13 @@ export default function CustomerFormModal({ open, onClose, customer = null, onSa
   // Active offices only; an edit keeps the customer's current one even if it has closed.
   const branches = (branchData?.branches ?? []).filter((b) => b.IsActive !== false || b.Id === customer?.BranchId);
   const showOffice = wide && branches.length > 1;
-  const { control, handleSubmit, reset, formState: { errors } } = useForm({
+  const { control, handleSubmit, reset, setValue, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
     defaultValues: EMPTY,
   });
+
+  const pin = useWatch({ control, name: "Pincode" });
+  const office = useWatch({ control, name: "BranchId" });
 
   useEffect(() => {
     if (!open) return;
@@ -172,7 +176,12 @@ export default function CustomerFormModal({ open, onClose, customer = null, onSa
           <Field {...f} name="Address" label="Address" />
           <Field {...f} name="City" label="City" />
           <Field {...f} name="State" label="State" />
-          <Field {...f} name="Pincode" label="Pincode" inputMode="numeric" />
+          <div>
+            <Field {...f} name="Pincode" label="Pincode" inputMode="numeric" />
+            {/* 169: suggest the nearest showroom; one tap picks it when the office is choosable here. */}
+            <PinHint pincode={pin} currentId={officeId(office)} testId="customer-pin-hint"
+              onUse={showOffice ? (s) => { if (branches.some((b) => Number(b.Id) === Number(s.BranchId))) setValue("BranchId", Number(s.BranchId)); } : undefined} />
+          </div>
           <Field {...f} name="GSTIN" label="GSTIN" placeholder="15 characters, if registered" />
           {showOffice && (
             <Controller
@@ -183,7 +192,8 @@ export default function CustomerFormModal({ open, onClose, customer = null, onSa
                   label="Office"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value)}
-                  options={branches.map((b) => ({ value: b.Id, label: b.BranchName }))}
+                  // Number: the API sends a bigint Id as a string, and the select matches by ===.
+                  options={branches.map((b) => ({ value: Number(b.Id), label: b.BranchName }))}
                   data-testid="customer-BranchId"
                 />
               )}

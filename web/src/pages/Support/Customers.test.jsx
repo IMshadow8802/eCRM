@@ -1,7 +1,7 @@
 // web/src/pages/Support/Customers.test.jsx
 import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ const defaultTable = () => ({
   table: { __options: { data: FIXTURE_CUSTOMERS } },
   data: FIXTURE_CUSTOMERS, isLoading: false, isFetching: false, error: null, refetch: vi.fn(), totalRecords: 1,
 });
+vi.mock("notistack", async () => ({ ...(await vi.importActual("notistack")), enqueueSnackbar: vi.fn() }));
 vi.mock("../../hooks/useServerTable", () => ({ __esModule: true, default: vi.fn(() => defaultTable()) }));
 vi.mock("material-react-table", () => ({
   MaterialReactTable: ({ table }) => (
@@ -41,6 +42,8 @@ vi.mock("./CustomerDetailModal", () => ({
 import Customers from "./Customers";
 import useServerTable from "../../hooks/useServerTable";
 import useAuthStore from "../../stores/useAuthStore";
+import { mockCustomerEndpoints } from "../../test/supportMocks";
+import { waitFor } from "@testing-library/react";
 
 const renderPage = (route) => render(
   <ThemeProvider theme={buildTheme("light")}><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={route ? [route] : undefined}><Customers /></MemoryRouter></QueryClientProvider></ThemeProvider>,
@@ -148,5 +151,77 @@ describe("Customers page", () => {
     useAuthStore.setState({ access: { isAdmin: false, modules: { customers: { view: true }, complaints: { view: true } } } });
     renderPage();
     expect(lastCfg().columns.map((c) => c.accessorKey)).toContain("OpenTickets");
+  });
+});
+
+describe("Customers recycle bin (170, admin only)", () => {
+  beforeEach(() => { useServerTable.mockReset(); useServerTable.mockImplementation(defaultTable); useAuthStore.setState({ access: { isAdmin: true } }); });
+  const toolbar = () => withTheme(lastCfg().renderTopToolbarCustomActions());
+  const actions = (row = FIXTURE_CUSTOMERS[0]) => withTheme(lastCfg().renderRowActions({ row: { original: row } }));
+
+  it("lists active customers by default; Show deleted asks for IsActive 0 and swaps the actions", async () => {
+    renderPage();
+    expect(lastCfg().extraParams).toEqual({ IsActive: 1 });
+    toolbar();
+    fireEvent.click(screen.getByTestId("show-deleted-customers"));
+    await waitFor(() => expect(lastCfg().extraParams).toEqual({ IsActive: 0 }));
+    // A deleted row opens nothing on click.
+    expect(lastCfg().muiTableBodyRowProps({ row: { original: { Id: 3 } } }).onClick).toBeUndefined();
+    actions();
+    expect(screen.getByTestId("restore-customer-3")).toHaveAttribute("data-tone", "success");
+    expect(screen.getByTestId("purge-customer-3")).toHaveAttribute("data-tone", "error");
+    expect(screen.queryByTestId("edit-customer-3")).toBeNull();
+  });
+
+  it("the bin shows when each customer was deleted; the live list has no such column", async () => {
+    renderPage();
+    const headers = () => lastCfg().columns.map((c) => c.header);
+    expect(headers()).not.toContain("Deleted on");
+    toolbar();
+    fireEvent.click(screen.getByTestId("show-deleted-customers"));
+    await waitFor(() => expect(headers()).toContain("Deleted on"));
+    const col = lastCfg().columns.find((c) => c.header === "Deleted on");
+    expect(col.Cell({ cell: { getValue: () => "2026-12-02T09:16:39" } })).toBe("02-12-2026");
+    expect(col.Cell({ cell: { getValue: () => null } })).toBe("—");
+    const by = lastCfg().columns.find((c) => c.header === "Deleted by");
+    expect(by.Cell({ cell: { getValue: () => "Super Admin" } })).toBe("Super Admin");
+    expect(by.Cell({ cell: { getValue: () => null } })).toBe("—");
+    expect(headers().indexOf("Deleted by")).toBe(headers().indexOf("Deleted on") + 1);
+  });
+
+  it("Delete asks first, then moves the customer to the bin", async () => {
+    const cap = mockCustomerEndpoints();
+    renderPage();
+    actions();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("delete-customer-3"));
+    expect(await screen.findByText(/moves to the recycle bin/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(cap.delete).toEqual({ Id: 3 }));
+  });
+
+  it("Restore posts at once; Delete forever only after the confirm", async () => {
+    const cap = mockCustomerEndpoints();
+    renderPage();
+    toolbar();
+    const user = userEvent.setup();
+    fireEvent.click(screen.getByTestId("show-deleted-customers"));
+    await waitFor(() => expect(lastCfg().extraParams).toEqual({ IsActive: 0 }));
+    actions();
+    await user.click(screen.getByTestId("restore-customer-3"));
+    await waitFor(() => expect(cap.restore).toEqual({ Id: 3 }));
+    await user.click(screen.getByTestId("purge-customer-3"));
+    expect(await screen.findByText(/cannot be undone/)).toBeInTheDocument();
+    expect(cap.purge).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "Delete forever" }));
+    await waitFor(() => expect(cap.purge).toEqual({ Id: 3 }));
+  });
+
+  it("a non-admin gets no Show deleted switch and no Delete action", () => {
+    useAuthStore.setState({ access: { isAdmin: false, modules: { customers: { view: true, edit: true, delete: true } } } });
+    renderPage();
+    expect(lastCfg().renderTopToolbarCustomActions()).toBeNull();
+    actions();
+    expect(screen.queryByTestId("delete-customer-3")).toBeNull();
   });
 });

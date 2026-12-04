@@ -36,8 +36,9 @@ export const fetchAssignableUsers = ({
   postData<AssignableUser>(USER_ENDPOINTS.fetchAssignableUsers, { Module, RecordId }, "users");
 
 /** Every office in the company, open to any signed-in user (the office pick-list). */
-export const fetchBranches = (): Promise<Branch[]> =>
-  postData<Branch>(USER_ENDPOINTS.fetchBranches, {}, "branches");
+export const fetchBranches = async (): Promise<Branch[]> =>
+  // sp_FetchBranches returns Id as a string ("25"); the auth store keeps BranchId a number (M14), so normalise here once.
+  (await postData<Branch>(USER_ENDPOINTS.fetchBranches, {}, "branches")).map((b) => ({ ...b, Id: Number(b.Id) }));
 
 /**
  * userController.updateMyProfile reads only these four. All four are required:

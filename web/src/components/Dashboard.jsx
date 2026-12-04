@@ -29,6 +29,7 @@ import { formatCurrency } from "../utils/format";
 import { useAccess } from "../hooks/useAccess";
 import useAuthStore from "../stores/useAuthStore";
 import { canAccessPath } from "../utils/routeAccess";
+import StoresToday from "./StoresToday";
 
 // Where someone without the leads module does their work. Shown only when
 // their menu rights grant the page.
@@ -140,6 +141,8 @@ const NotForYou = () => {
 
 const Dashboard = () => {
   const canSeeLeads = useAccess("leads").view;
+  // Shop floor: "Stores today" only where the Walk-ins page is on the menu (owner ruling, 2026-12-01).
+  const shopFloor = useAuthStore((s) => canAccessPath(s.menuRights, "/sales/walk-ins"));
   const { data: dashboardData, isLoading } = useApiQuery({
     queryKey: ["dashboard"],
     endpoint: PLATFORM_ENDPOINTS.reports.getDashboard,
@@ -220,6 +223,8 @@ const Dashboard = () => {
         <NotForYou />
       ) : (
       <>
+
+      {shopFloor && <StoresToday />}
 
       {/* KPI row */}
       <Box

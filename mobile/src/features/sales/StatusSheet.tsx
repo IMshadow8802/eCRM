@@ -21,6 +21,11 @@ export interface StatusSheetProps {
   busy?: boolean;
   error?: string | null;
   onSubmit: (change: StatusChange) => void;
+  /**
+   * 177: on the shop floor a win is a sale at the counter. When set, Won offers
+   * "Bought — log the sale" (the walk-in form on this lead) instead of a bare value.
+   */
+  onBought?: () => void;
 }
 
 const NO_LOST_REASONS = "No lost reasons are set up. Add them on the web first.";
@@ -32,7 +37,7 @@ const NO_LOST_REASONS = "No lost reasons are set up. Add them on the web first."
  * never setLeadStatus. Statuses key on Code, never on a label.
  */
 export const StatusSheet = forwardRef<SheetRef, StatusSheetProps>(function StatusSheet(
-  { lead, statuses, lostReasons, lostReasonsLoaded, busy = false, error, onSubmit },
+  { lead, statuses, lostReasons, lostReasonsLoaded, busy = false, error, onSubmit, onBought },
   ref,
 ) {
   const [pick, setPick] = useState<number | null>(null);
@@ -53,11 +58,13 @@ export const StatusSheet = forwardRef<SheetRef, StatusSheetProps>(function Statu
   const lost = chosen?.Code === "lost";
   const won = chosen?.Code === "converted";
   const amount = Number(value.replace(/,/g, ""));
+  const bought = won && !!onBought;
   const ready =
-    !!chosen && chosen.Id !== lead.StatusId && (!lost || reason != null) && (!won || value.trim().length > 0);
+    !!chosen && chosen.Id !== lead.StatusId && (!lost || reason != null) && (!won || bought || value.trim().length > 0);
 
   const submit = () => {
     if (!chosen || !ready) return;
+    if (bought) return onBought();
     if (won) {
       if (!Number.isFinite(amount) || amount < 0) return setInvalid("Enter the value this lead was won for.");
       setInvalid(null);
@@ -88,7 +95,7 @@ export const StatusSheet = forwardRef<SheetRef, StatusSheetProps>(function Statu
             label: s.Value,
             badge: { tone: badge.tone, icon: badge.icon },
             chip: s.Id === lead.StatusId ? { label: "Current", tone: "lilac" as const } : undefined,
-            note: s.Code === "converted" ? "asks final value" : undefined,
+            note: s.Code === "converted" ? (onBought ? "logs the sale" : "asks final value") : undefined,
             danger: s.Code === "lost",
           };
         })}
@@ -118,7 +125,13 @@ export const StatusSheet = forwardRef<SheetRef, StatusSheetProps>(function Statu
         </View>
       ) : null}
 
-      {won ? (
+      {bought ? (
+        <View style={styles.panel} testID="bought-panel">
+          <Text variant="label">The walk-in form opens on this lead: enter the bill, and the customer, the commission and the win are recorded together.</Text>
+        </View>
+      ) : null}
+
+      {won && !bought ? (
         <View style={styles.panel} testID="won-panel">
           <Input
             label="Final value"
@@ -145,7 +158,7 @@ export const StatusSheet = forwardRef<SheetRef, StatusSheetProps>(function Statu
         <Text variant="label" color="dangerText" style={styles.error}>{invalid ?? error}</Text>
       ) : null}
       <Button
-        title={chosen ? `Save · mark ${chosen.Value.toLowerCase()}` : "Save"}
+        title={bought ? "Bought — log the sale" : chosen ? `Save · mark ${chosen.Value.toLowerCase()}` : "Save"}
         onPress={submit}
         loading={busy}
         disabled={!ready}

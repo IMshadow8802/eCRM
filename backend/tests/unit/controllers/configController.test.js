@@ -124,7 +124,7 @@ describe("configController.saveLookup", () => {
     const res = mockRes();
     await configController.saveLookup(req, res);
     expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_SaveLookup", {
-      Id: 0, CompId: 5, Kind: "industry", Value: "Retail", SortOrder: 0, Code: null, TatHours: null,
+      Id: 0, CompId: 5, Kind: "industry", Value: "Retail", SortOrder: 0, Code: null, TatHours: null, Email: null,
     });
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -134,7 +134,7 @@ describe("configController.saveLookup", () => {
     const req = baseReq({ body: { Id: 0, Kind: "lead_status", Value: "Warm", SortOrder: 3, Code: "open", Junk: 1 } });
     await configController.saveLookup(req, mockRes());
     expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_SaveLookup", {
-      Id: 0, CompId: 5, Kind: "lead_status", Value: "Warm", SortOrder: 3, Code: "open", TatHours: null,
+      Id: 0, CompId: 5, Kind: "lead_status", Value: "Warm", SortOrder: 3, Code: "open", TatHours: null, Email: null,
     });
   });
 
@@ -145,7 +145,7 @@ describe("configController.saveLookup", () => {
     const req = baseReq({ body: { Id: "3", Kind: "priority", Value: "High", SortOrder: 3, TatHours: "24" } });
     await configController.saveLookup(req, mockRes());
     expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_SaveLookup", {
-      Id: 3, CompId: 5, Kind: "priority", Value: "High", SortOrder: 3, Code: null, TatHours: 24,
+      Id: 3, CompId: 5, Kind: "priority", Value: "High", SortOrder: 3, Code: null, TatHours: 24, Email: null,
     });
   });
 
@@ -169,6 +169,26 @@ describe("configController.saveLookup", () => {
     await configController.saveLookup(baseReq({ body: { Kind: "ticket_status", Value: "Parked", Code: "paused" } }), res);
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json.mock.calls[0][0]).toMatchObject({ success: false, code: "SP_ERROR", message: expect.stringMatching(/open, onhold/) });
+  });
+});
+
+describe("configController.saveLookup — brand desk email (172)", () => {
+  const ok = { recordset: [{ Id: 4, ResponseCode: 200, ResponseMess: "Saved" }] };
+  it("passes a trimmed email list for a brand", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(ok);
+    await configController.saveLookup(baseReq({ body: { Id: 4, Kind: "brand", Value: "Samsung", TatHours: "48", Email: " a@b.com, c@d.in " } }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ Kind: "brand", TatHours: 48, Email: "a@b.com, c@d.in" });
+  });
+  it("an empty Email is sent as '' (clear); absent stays null (leave as is)", async () => {
+    database.executeStoredProcedure.mockResolvedValue(ok);
+    await configController.saveLookup(baseReq({ body: { Id: 4, Kind: "brand", Value: "Samsung", Email: "" } }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1].Email).toBe("");
+  });
+  it("400 on a malformed address, before any DB call", async () => {
+    const res = mockRes();
+    await configController.saveLookup(baseReq({ body: { Id: 4, Kind: "brand", Value: "Samsung", Email: "a@b.com, nope" } }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
   });
 });
 

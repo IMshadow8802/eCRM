@@ -2,11 +2,19 @@
 //
 // Offices admin: tblBranch drawn as a tree through ParentId, with add-under,
 // edit/move and deactivate. Backend contract (admin only for the write):
-//   fetchBranches -> { branches: [{ Id, BranchName, ParentId, IsActive, Address, PeopleCount }] }
-//   saveBranch { Id, BranchName, ParentId, Address, IsActive } -> { id }
+//   fetchBranches -> { branches: [{ Id, BranchName, ParentId, IsActive, Address, PeopleCount, Kind, Pincode, StockCode, Latitude, Longitude }] }
+//   saveBranch { Id, BranchName, ParentId, Address, IsActive, Kind, Pincode, StockCode, Latitude, Longitude } -> { id }
+// 169: Latitude / Longitude place a showroom on the map for "nearest showroom" and
+// "nearest with stock" (both or neither; "" clears).
+// Kind (office / showroom / godown) is a tag access never reads: walk-ins and
+// footfall count showrooms; StockCode is this office's column in the stock sheet.
 // The server refuses loops, duplicate names and deactivating an office with
 // people in it; that message is shown in the modal as-is.
-import React, { useState } from "react";
+// 175: Ownership (company-owned / franchise), shown where the Stores page is on
+// the menu and sent only when changed; ?edit=<id> opens that office's form (the
+// Stores page's "Edit store").
+import React, { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -25,11 +33,28 @@ import {
 } from "../../components/ui";
 import { SALES_ENDPOINTS } from "../../api/salesQueries";
 import { saveBranch } from "../../api/masterQueries";
+import { OFFICE_KINDS, OWNERSHIP, PIN_RE } from "../../api/shopQueries";
+import useAuthStore from "../../stores/useAuthStore";
+import { canAccessPath } from "../../utils/routeAccess";
 import { useApiQuery } from "../../hooks/useApiQuery";
 import { toTree, descendantsOf } from "../../utils/officeTree";
 import { rem } from "../../utils/rem";
 
 const TOP = { value: 0, label: "Top level" };
+
+/** 169: both or neither, decimal degrees in range; null when fine. */
+export function geoProblem(lat, lon) {
+  const a = String(lat ?? "").trim();
+  const b = String(lon ?? "").trim();
+  if (!a && !b) return null;
+  if (!a || !b) return "Give both latitude and longitude, or neither";
+  const la = Number(a);
+  const lo = Number(b);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) {
+    return "Latitude must be -90 to 90 and longitude -180 to 180";
+  }
+  return null;
+}
 
 const Offices = () => {
   const theme = useTheme();
@@ -38,6 +63,8 @@ const Offices = () => {
 
   const [form, setForm] = useState(null); // null = modal closed
   const [nameError, setNameError] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [geoError, setGeoError] = useState("");
   const [serverError, setServerError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -48,14 +75,18 @@ const Offices = () => {
   });
   const rows = branchesQuery.data?.branches ?? [];
   const tree = toTree(rows);
+  const showOwnership = canAccessPath(useAuthStore((s) => s.menuRights), "/stores");
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const open = (next) => {
     setForm(next);
     setNameError("");
+    setPinError("");
+    setGeoError("");
     setServerError("");
   };
   const openAdd = (parentId = null) =>
-    open({ Id: 0, BranchName: "", ParentId: parentId, Address: "", IsActive: true });
+    open({ Id: 0, BranchName: "", ParentId: parentId, Address: "", IsActive: true, Kind: "office", Pincode: "", StockCode: "", Latitude: "", Longitude: "", geo0: ",", Ownership: "company", own0: "company" });
   const openEdit = (r) =>
     open({
       Id: r.Id,
@@ -63,7 +94,24 @@ const Offices = () => {
       ParentId: r.ParentId ?? null,
       Address: r.Address || "",
       IsActive: r.IsActive !== false && r.IsActive !== 0,
+      Kind: r.Kind || "office",
+      Pincode: r.Pincode || "",
+      StockCode: r.StockCode || "",
+      Latitude: r.Latitude == null ? "" : String(Number(r.Latitude)),
+      Longitude: r.Longitude == null ? "" : String(Number(r.Longitude)),
+      geo0: `${r.Latitude == null ? "" : Number(r.Latitude)},${r.Longitude == null ? "" : Number(r.Longitude)}`,
+      Ownership: r.Ownership || "company",
+      own0: r.Ownership || "company",
     });
+
+  // 175: /offices?edit=<id> opens that office's form once the list is in.
+  const editId = searchParams.get("edit");
+  useEffect(() => {
+    if (!editId || !rows.length) return;
+    const r = rows.find((b) => String(b.Id) === editId);
+    if (r) openEdit(r);
+    setSearchParams({}, { replace: true });
+  }, [editId, rows.length]);
 
   // An office cannot move under itself or anything below it. Inactive offices
   // are not offered as a new parent, but the current parent always shows.
@@ -82,6 +130,16 @@ const Offices = () => {
       setNameError("Name is required");
       return;
     }
+    const pin = form.Pincode.trim();
+    if (pin && !PIN_RE.test(pin)) {
+      setPinError("PIN code must be 6 digits");
+      return;
+    }
+    const geo = geoProblem(form.Latitude, form.Longitude);
+    if (geo) {
+      setGeoError(geo);
+      return;
+    }
     setIsSaving(true);
     setServerError("");
     try {
@@ -91,6 +149,17 @@ const Offices = () => {
         ParentId: form.ParentId,
         Address: form.Address.trim(),
         IsActive: form.IsActive,
+        Kind: form.Kind,
+        // "" clears a PIN or stock code on the server; null would keep the old one.
+        Pincode: pin,
+        StockCode: form.StockCode.trim().toUpperCase(),
+        // Sent only when changed: absent leaves the stored point, "" clears it.
+        ...(`${form.Latitude.trim()},${form.Longitude.trim()}` !== form.geo0 && {
+          Latitude: form.Latitude.trim(),
+          Longitude: form.Longitude.trim(),
+        }),
+        // 175: sent only when changed (absent leaves it).
+        ...(form.Ownership !== form.own0 && { Ownership: form.Ownership }),
       });
       if (res.data?.success) {
         enqueueSnackbar(`Office ${form.Id ? "updated" : "added"}`, { variant: "success" });
@@ -165,6 +234,12 @@ const Offices = () => {
                   >
                     {r.BranchName}
                   </span>
+                  {r.Kind && r.Kind !== "office" && (
+                    <Chip size="sm" tone={r.Kind === "store" ? "primary" : "default"} label={OFFICE_KINDS.find((k) => k.value === r.Kind)?.label ?? r.Kind} />
+                  )}
+                  {r.StockCode && (
+                    <span style={{ fontSize: "calc(12rem / 15)", color: p.text.tertiary, fontFamily: p.fontFamilies.mono }}>{r.StockCode}</span>
+                  )}
                   {inactive && <Chip size="sm" label="Inactive" />}
                 </Box>
                 <span style={{ fontSize: "calc(12rem / 15)", color: p.text.tertiary, whiteSpace: "nowrap" }}>
@@ -211,11 +286,75 @@ const Offices = () => {
                 options={parentOptions}
                 disableClearable
               />
+              <Combobox
+                label="Type"
+                value={OFFICE_KINDS.find((o) => o.value === form.Kind) ?? OFFICE_KINDS[0]}
+                onChange={(opt) => set("Kind")(opt?.value || "office")}
+                options={OFFICE_KINDS}
+                disableClearable
+                hint="Walk-ins and footfall are logged at showrooms. A godown only holds stock."
+                data-testid="office-kind"
+              />
+              {showOwnership && (
+                <Combobox
+                  label="Ownership"
+                  value={OWNERSHIP.find((o) => o.value === form.Ownership) ?? OWNERSHIP[0]}
+                  onChange={(opt) => set("Ownership")(opt?.value || "company")}
+                  options={OWNERSHIP}
+                  disableClearable
+                  data-testid="office-ownership"
+                />
+              )}
               <TextInput
                 label="Address"
                 value={form.Address}
                 onChange={(e) => set("Address")(e.target.value)}
               />
+              <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
+                <TextInput
+                  label="PIN code"
+                  inputMode="numeric"
+                  value={form.Pincode}
+                  onChange={(e) => {
+                    set("Pincode")(e.target.value.replace(/\D/g, "").slice(0, 6));
+                    setPinError("");
+                  }}
+                  error={pinError}
+                  data-testid="office-pincode"
+                />
+                <TextInput
+                  label="Stock code"
+                  value={form.StockCode}
+                  onChange={(e) => set("StockCode")(e.target.value)}
+                  hint="This office's column heading in the stock sheet"
+                  data-testid="office-stockcode"
+                />
+              </Box>
+              <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
+                <TextInput
+                  label="Latitude"
+                  inputMode="decimal"
+                  value={form.Latitude}
+                  onChange={(e) => {
+                    set("Latitude")(e.target.value);
+                    setGeoError("");
+                  }}
+                  error={geoError}
+                  hint="From a map pin, e.g. 28.7063"
+                  data-testid="office-lat"
+                />
+                <TextInput
+                  label="Longitude"
+                  inputMode="decimal"
+                  value={form.Longitude}
+                  onChange={(e) => {
+                    set("Longitude")(e.target.value);
+                    setGeoError("");
+                  }}
+                  hint="Used for nearest showroom and nearest stock"
+                  data-testid="office-lon"
+                />
+              </Box>
               {form.Id > 0 && (
                 <Checkbox
                   label="Active"

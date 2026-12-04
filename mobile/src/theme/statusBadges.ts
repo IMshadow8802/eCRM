@@ -6,7 +6,7 @@
 import {
   Archive, BadgeCheck, Bell, CalendarCheck, CalendarClock, CalendarX, ChevronsUp, Check, Circle,
   CircleCheck, CircleDot, CirclePause, CirclePlay, CircleX, Clock, Ellipsis, FileText, Flag, Headset,
-  House, Inbox, LayoutDashboard, ListChecks, Lock, MapPin, MessageSquare, OctagonAlert, Pencil, Phone,
+  House, Inbox, LayoutDashboard, PackageSearch, ListChecks, Lock, MapPin, MessageSquare, OctagonAlert, Pencil, Phone,
   PhoneCall, Plus, Sparkles, SquareCheckBig, Target, Timer, TriangleAlert, Trophy, Undo2, UserCheck, UserMinus,
   UserPlus, Users,
   type LucideIcon,
@@ -32,6 +32,7 @@ export const moduleIcons: Record<UiModule, { bar: LucideIcon; tile: LucideIcon }
   leads: { bar: Target, tile: Target },
   followups: { bar: CalendarClock, tile: CalendarCheck },
   calling: { bar: PhoneCall, tile: PhoneCall },
+  catalog: { bar: PackageSearch, tile: PackageSearch },
   more: { bar: Ellipsis, tile: Ellipsis },
 };
 

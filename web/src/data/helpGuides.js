@@ -30,6 +30,39 @@ const SALES_REPORT_GUIDES = {
   }),
 };
 
+// The support reports (183): every number opens the Complaints register on exactly the complaints it counted.
+const SUPPORT_REPORT_STEP2 = {
+  hi: "हर संख्या एक link है — उस पर क्लिक करने से Complaints register ठीक उन्हीं शिकायतों के साथ खुलता है जो गिनी गईं, इसलिए वहाँ का कुल हमेशा इस संख्या के बराबर होता है। तारीखें और फ़िल्टर पेज के address में रहते हैं।",
+  en: "Every number is a link: it opens the Complaints register on exactly the complaints it counted, so the register's total always equals the number. The address bar holds the dates and filters.",
+};
+const supportGuide = (titleHi, titleEn, step1) => ({ titleHi, titleEn, steps: [step1, SUPPORT_REPORT_STEP2] });
+const SUPPORT_REPORT_GUIDES = {
+  supportRegister: {
+    titleHi: "Complaints register कैसे पढ़ें",
+    titleEn: "How to read the Complaints register",
+    steps: [
+      { hi: "आप जो शिकायतें खोल सकते हैं, उनमें हर एक की एक पंक्ति। पहला ड्रॉपडाउन बताता है कि तारीखों का मतलब क्या है: Raised, Resolved, Closed, Rejected, Reopened, Escalated, या Open now (अभी खुली, तारीख = कब raise हुई)।",
+        en: "One line per complaint you can open. The first dropdown says what the dates mean: Raised, Resolved, Closed, Rejected, Reopened, Escalated in, or Open now (still open; the dates narrow by when it was raised)." },
+      { hi: "Office, category, priority, status, assigned to और search से छाँटें; किसी कॉलम के शीर्षक पर क्लिक करके क्रम बदलें। ऊपर की पट्टी इस पूरी सूची का जोड़ है, सिर्फ़ इस पेज का नहीं।",
+        en: "Narrow by office, category, priority, status, assigned to and search; click a column heading to sort. The strip on top adds up the whole list, not just this page." },
+      { hi: "किसी रिपोर्ट की संख्या से आए हों तो नीला chip बताता है कि सूची किस पर सीमित है; × दबाकर पूरा register देखें।",
+        en: "Arrived from a report number? The blue chip says what the list is narrowed to; × shows the whole register again." },
+    ],
+  },
+  supportTeam: supportGuide("Support Team report कैसे पढ़ें", "How to read the support Team report", {
+    hi: "आपके नीचे हर व्यक्ति की एक पंक्ति; किसी manager की पंक्ति उसकी पूरी टीम है। हर शिकायत उसी की गिनी जाती है जिसके पास वह अभी है। Open, On hold, Overdue अभी की स्थिति हैं; बाकी संख्याएँ इन तारीखों में हुईं।",
+    en: "One line per person under you; a manager's line is their whole team. Every complaint counts for whoever holds it now. Open, On hold and Overdue are as of now; every other number happened in these days.",
+  }),
+  supportCategory: supportGuide("By category कैसे पढ़ें", "How to read By category", {
+    hi: "हर category (या Lines में Product चुनें तो हर product) की एक पंक्ति, Team report जैसी ही संख्याएँ।",
+    en: "One line per category (or per product, from Lines), with the same numbers as the Team report.",
+  }),
+  supportAgeing: supportGuide("Ageing कैसे पढ़ें", "How to read Ageing", {
+    hi: "अभी खुली हर शिकायत, priority के हिसाब से, इस पर बाँटी गई कि उसे raise हुए कितना समय हुआ। तारीख सिर्फ़ यह सीमित करती है कि शिकायत कब raise हुई।",
+    en: "Every complaint open right now, per priority, split by how long since it was raised. The date only narrows by when it was raised.",
+  }),
+};
+
 // The Calling report (159): the main screen, a number's rows, and one caller's page.
 const sec = (headingEn, headingHi, steps) => ({ headingEn, headingHi, steps });
 const CALLING_REPORT_GUIDES = {
@@ -117,7 +150,67 @@ const CALLING_REPORT_GUIDES = {
   },
 };
 
+
+// Shop floor (162–166): walk-ins, door count, footfall, price list, nightly summary.
+const SHOP_GUIDES = {
+  walkIns: {
+    titleHi: "Walk-ins कैसे दर्ज करें",
+    titleEn: "How to log walk-ins",
+    steps: [
+      { hi: "हर आने वाले ग्राहक के लिए 'Log walk-in' दबाएं: मोबाइल (10 अंक), नाम, PIN, showroom, वह किस category में आया, model और budget।",
+        en: "Press 'Log walk-in' for every customer who comes in: mobile (10 digits), name, PIN, showroom, the categories they looked at, the model and budget." },
+      { hi: "चार में से एक नतीजा चुनें: Purchased (bill की रकम ज़रूरी), Considering (lead बनती है), Follow-up booked (lead + follow-up की तारीख), Just browsing (सिर्फ़ गिना जाता है)।",
+        en: "Pick one of four outcomes: Purchased (the bill amount is required), Considering (a lead is made), Follow-up booked (a lead plus a follow-up date), Just browsing (only counted)." },
+      { hi: "मोबाइल भरते ही अगर यह ग्राहक पहले आ चुका है तो ऊपर पट्टी में उसकी पिछली visit और खुली lead दिखती है; उसी lead से जोड़ें ताकि दूसरी lead न बने।",
+        en: "As soon as the mobile is typed, a returning customer shows a strip with their last visit and open lead; link to that lead so no second lead is made." },
+      { hi: "आज की अपनी walk-in आप बदल सकते हैं। जिस walk-in से lead या bill बन चुका हो उसका नतीजा नहीं बदलता — उसे Void करके फिर से दर्ज करें। Showroom manager 'Door count' में दिन भर में दरवाज़े से आए लोगों की गिनती भरता है।",
+        en: "You can change your own walk-ins today. A walk-in that already made a lead or a bill keeps its outcome — void it and log it again. The showroom manager enters the day's door count with 'Door count'." },
+    ],
+  },
+  footfall: {
+    titleHi: "Footfall report कैसे पढ़ें",
+    titleEn: "How to read the Footfall report",
+    steps: [
+      { hi: "हर showroom की एक पंक्ति, region के नीचे जोड़ के साथ। Footfall = door count भरा हो तो वह, नहीं तो दर्ज walk-ins। Captured % = दर्ज walk-ins ÷ door count (door count न हो तो —)। Conversion % = bills ÷ footfall।",
+        en: "One line per showroom, with a total under each region. Footfall = the door count when entered, else the walk-ins logged. Captured % = walk-ins logged ÷ door count (— with no door count). Conversion % = bills ÷ footfall." },
+      { hi: "▲▼ पिछले हफ़्ते के उसी दिन (या उतने ही दिन पहले) से तुलना है। नीचे 14 दिन का रुझान, showroom × घंटे की तालिका और हर salesperson की पंक्ति है।",
+        en: "▲▼ compares with the same weekday last week (or the same number of days before). Below are the 14-day trend, the showroom × hour grid and one line per salesperson." },
+      { hi: "हर संख्या एक link है — क्लिक करने पर ठीक वही walk-ins खुलती हैं जो गिनी गईं। तारीखें और फ़िल्टर पेज के address में रहते हैं।",
+        en: "Every number is a link to exactly the walk-ins it counted. The address bar holds the dates and filters, so a copied link opens the same report." },
+    ],
+  },
+  footfallRows: {
+    titleHi: "Walk-ins की सूची",
+    titleEn: "The walk-ins behind a number",
+    steps: [
+      { hi: "रिपोर्ट की एक संख्या के पीछे की walk-ins, सबसे नई पहले। ऊपर की गिनती रिपोर्ट के खाने के बराबर होती है।",
+        en: "The walk-ins behind one number of the report, newest first. The count at the top equals the report's cell." },
+      { hi: "Lead वाली walk-in पर lead खोलने का link है।", en: "A walk-in that made a lead links to it." },
+    ],
+  },
+  dailySummary: {
+    titleHi: "रोज़ का सारांश",
+    titleEn: "The daily summary",
+    steps: [
+      { hi: "दिन चुनें: showrooms के आंकड़े, channel के हिसाब से नई leads, SLA से बाहर शिकायतें और खत्म हुए models — WhatsApp के लिए तैयार text में।",
+        en: "Pick a day: the showroom figures, new leads by channel, complaints past SLA and models out of stock — as text ready for WhatsApp." },
+      { hi: "Copy से text copy होता है; 'Share on WhatsApp' WhatsApp खोलता है जहाँ आप ग्रुप या व्यक्ति चुनते हैं। Admin के लिए रात का सारांश तय समय पर बनकर bell में आता है (समय admin इसी page के नीचे 'Send it every evening' में बदलते हैं)।",
+        en: "Copy copies the text; 'Share on WhatsApp' opens WhatsApp where you pick the group or person. For admins the nightly summary is written at the set time and arrives in the bell (an admin sets the time at the bottom of this page, under 'Send it every evening')." },
+    ],
+  },
+  priceChanges: {
+    titleHi: "दाम में बदलाव",
+    titleEn: "Price changes",
+    steps: [
+      { hi: "हर upload या हाथ से किए बदलाव में जो price, MRP या incentive बदला, वह यहाँ है — सबसे नया पहले। Drops / Increases / New से छाँटें। New = upload या save से बना नया model (एक row); पहले से मौजूद model पर पहली बार MRP या incentive 'Set' है और All में दिखता है।",
+        en: "Every price, MRP or incentive that an upload or a hand edit changed, newest first. Filter by Drops / Increases / New. New = a model that upload or save created (one row); a first MRP or incentive on a model that already existed is 'Set' and shows under All." },
+      { hi: "खाली cell वाला दाम नहीं बदलता, इसलिए वह यहाँ नहीं आता।", en: "A blank cell in the sheet keeps the old price, so it never shows here." },
+    ],
+  },
+};
+
 export const HELP_GUIDES = {
+  ...SHOP_GUIDES,
   ...CALLING_REPORT_GUIDES,
   callingLists: {
     titleHi: "Calling lists कैसे चलाएँ",
@@ -464,6 +557,7 @@ export const HELP_GUIDES = {
     ],
   },
   ...SALES_REPORT_GUIDES,
+  ...SUPPORT_REPORT_GUIDES,
   tickets: {
     titleHi: "शिकायतें (Tickets) कैसे संभालें",
     titleEn: "How to handle complaints (Tickets)",
@@ -719,6 +813,18 @@ export const HELP_GUIDES = {
           { hi: "एक बार में 62 दिन तक चुनें। आपको सिर्फ़ वही लोग दिखते हैं जो आपके Attendance अधिकार-क्षेत्र (reach) में हैं। 'Start tracking from' तारीख से पहले का डेटा नहीं होता।", en: "Pick up to 62 days at a time. You only see people inside your Attendance reach. There is no data before the 'Start tracking from' date." },
         ],
       },
+    ],
+  },
+  auditLog: {
+    titleHi: "Audit log कैसे पढ़ें",
+    titleEn: "How to read the Audit log",
+    steps: [
+      { hi: "हर पंक्ति एक काम है: किसने, कब, क्या किया और किस record पर। साइन-इन, साइन-आउट और गलत password से रुका साइन-इन भी यहाँ दिखते हैं।",
+        en: "Each line is one act: who did what, when, to which record. Sign-ins, sign-outs and sign-ins refused for a wrong password show here too." },
+      { hi: "Lead और complaint के बदलाव उनके अपने timeline में हैं; यहाँ उनका सिर्फ़ delete दिखता है, क्योंकि delete के बाद timeline नहीं बचता।",
+        en: "Lead and complaint edits are on each record's own timeline; only their deletion shows here, because a deleted record's timeline goes with it." },
+      { hi: "ऊपर व्यक्ति, काम, record और तारीख से छाँटें; खोज बॉक्स details और नाम में ढूँढता है।",
+        en: "Filter by person, action, record and dates; the search box looks in the details and names." },
     ],
   },
 };

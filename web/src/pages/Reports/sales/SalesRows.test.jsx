@@ -57,7 +57,7 @@ describe("SalesRows", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "93 follow-ups missed" })).toBeInTheDocument();
     expect(cap.body).toMatchObject({ GroupBy: "team", Metric: "fu_missed", Shape: "events", PersonId: 17, Rollup: false, FromDate: "2026-09-01", ToDate: "2026-09-30" });
     expect(cap.body).not.toHaveProperty("WithPrevious");
-    expect(headers()).toEqual(["Lead", "Created", "Was due", "Follow-up", "Mobile", "Status now", "Due with", ""]);
+    expect(headers()).toEqual(["Actions", "Lead", "Created", "Was due", "Follow-up", "Mobile", "Status now", "Due with"]);
     const row = bodyRows()[0];
     expect(row).toHaveTextContent("10-09-2026");
     expect(row).toHaveTextContent("Visit");
@@ -80,6 +80,17 @@ describe("SalesRows", () => {
     renderRows("team", `/reports/sales/team/rows?metric=fu_missed&person=3&rollup=1&${SEP}`);
     await screen.findByRole("heading", { level: 1, name: "1 follow-up missed" });
     expect(screen.getByRole("link", { name: "Priya Sharma" }).getAttribute("href")).toBe(`/reports/sales/team?${SEP}&at=3`);
+  });
+
+  // Regression (2026-12-04): the open icon was a blank last column; the house rule puts actions first.
+  it("the open-lead action is the first column, with a tooltip; Why it is here has room", async () => {
+    mockReportEndpoints("/api/reports/salesRows", data({ rows: [ev()], total: 1 }));
+    renderRows("team", `/reports/sales/team/rows?metric=fu_missed&person=17&${SEP}`);
+    await screen.findByRole("link", { name: "DEMO Vihaan Nair" });
+    expect(headers()[0]).toBe("Actions");
+    const firstCell = bodyRows()[0].querySelector("td");
+    expect(within(firstCell).getByRole("link", { name: "Open lead" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("sales-rows-table")).queryByLabelText(/Sort by Actions/)).toBeNull();
   });
 
   it("the lead opens its page from the name, the icon and the row", async () => {
@@ -157,9 +168,12 @@ describe("SalesRows", () => {
     expect(screen.getByText("their leads for these days, one line each")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Amit Singh" })).toBeNull();
     expect(screen.getByRole("link", { name: "Priya Sharma" })).toBeInTheDocument();
-    expect(headers()).toEqual(["Lead", "Created", "Mobile", "Status", "Value ₹", "Last activity", "Why it is here", ""]);
+    expect(headers()).toEqual(["Actions", "Lead", "Created", "Mobile", "Status", "Value ₹", "Last activity", "Why it is here"]);
+    expect(Number(screen.getByTestId("sales-rows-table").querySelector("table").style.getPropertyValue("--header-why-size"))).toBeGreaterThanOrEqual(240);
     const row = bodyRows()[0];
     expect(row).toHaveTextContent("New · 1 follow-up missed");
+    // one span around the parts: the flex cell trimmed the space before each "·" ("New· 1 …", 2026-12-04)
+    expect(within(row).getAllByText((_, el) => el.tagName === "SPAN" && el.textContent === "New · 1 follow-up missed").length).toBeGreaterThan(0);
     expect(within(row).getByText("New").style.color).toBe(rgb(reportKey.new.text));
     expect(within(row).getByText("1 follow-up missed").style.color).toBe(rgb(reportKey.late.text));
     expect(within(row).getByText("19-09-2026").style.color).toBe(rgb(reportKey.idle.text));
@@ -215,10 +229,10 @@ describe("SalesRows", () => {
   });
 
   it.each([
-    ["call", ["Lead", "Created", "Done on", "What", "Notes", "Mobile", "Status now", "Done by", ""]],
-    ["new", ["Lead", "Created", "Mobile", "Company", "Status now", "Value ₹", "Assigned to", ""]],
-    ["lost", ["Lead", "Created", "Lost on", "Reason", "Remarks", "Value ₹", "Assigned to", ""]],
-    ["open", ["Lead", "Created", "Age", "Status now", "Value ₹", "Last activity", "Next follow-up", "Assigned to", ""]],
+    ["call", ["Actions", "Lead", "Created", "Done on", "What", "Notes", "Mobile", "Status now", "Done by"]],
+    ["new", ["Actions", "Lead", "Created", "Mobile", "Company", "Status now", "Value ₹", "Assigned to"]],
+    ["lost", ["Actions", "Lead", "Created", "Lost on", "Reason", "Remarks", "Value ₹", "Assigned to"]],
+    ["open", ["Actions", "Lead", "Created", "Age", "Status now", "Value ₹", "Last activity", "Next follow-up", "Assigned to"]],
   ])("metric=%s has its own columns", async (metric, cols) => {
     mockReportEndpoints("/api/reports/salesRows", data({
       rows: [ev({ Metric: metric, Detail1: "call", Detail2: "rang twice", Amount: 5000, LostReason: "Price", Remarks: "too high", Company: "Acme",
@@ -267,7 +281,7 @@ describe("SalesRows", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Won deals" })).toBeInTheDocument();
     await waitFor(() => expect(cap.body).toMatchObject({ GroupBy: "source", Metric: "won", Shape: "events", WithPrevious: true, PersonId: null, GroupKey: null, FromDate: "2026-11-01", ToDate: "2026-11-30" }));
     await waitFor(() => expect(bodyRows().length).toBe(2));
-    expect(headers()).toEqual(["Lead", "Created", "Won on", "Company", "Person", "Source", "Won ₹", "Quotation no.", "Days to win", ""]);
+    expect(headers()).toEqual(["Actions", "Lead", "Created", "Won on", "Company", "Person", "Source", "Won ₹", "Quotation no.", "Days to win"]);
     const [a, b] = bodyRows();
     expect(a).toHaveTextContent("same day");
     expect(a).toHaveTextContent("QT-2627-0032");

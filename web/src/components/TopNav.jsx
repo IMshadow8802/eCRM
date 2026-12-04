@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,6 +30,11 @@ import { useHeaderSlot } from "./ui/headerSlot";
 import { buildDynamicMenu, menuTrail } from "../utils/menuBuilder";
 import { chrome } from "../styles/tokens";
 import { rem } from "../utils/rem";
+import { canAccessPath } from "../utils/routeAccess";
+import { QuickModelLookup } from "./ui/ModelLookup";
+
+// 176: "Log walk-in with this model" from the top bar's Price & stock. Lazy: only shop-floor staff open it.
+const WalkInModal = lazy(() => import("../pages/Sales/WalkIns/WalkInModal"));
 
 const RECORD_LISTS = { ticket: "/support/tickets", lead: "/sales/leads" };
 const LIST_ONLY_TYPE = /_moved_away$|_bulk_|^stranded_work$/;
@@ -58,12 +63,16 @@ const TopNav = ({ onOpenMobileSidebar }) => {
   const { user, logout, menuRights, companyName } = useAuthStore();
   // A calling-list notice opens the list for its managers; a caller's own ("contacts given to you") lives on the phone.
   const managesCalling = useAccess("calling").view;
+  // Price & stock lookup: a shop-floor tool, shown where the shop floor is (the Walk-ins menu row).
+  const shopFloor = canAccessPath(menuRights, "/sales/walk-ins");
   const themeMode = useThemeStore((s) => s.mode);
   const toggleThemeMode = useThemeStore((s) => s.toggleMode);
 
   const [profileAnchor, setProfileAnchor] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [walkInModel, setWalkInModel] = useState(null);
+  const canLogWalkIn = useAccess("leads").add;
 
   const currentUser = (() => {
     try {
@@ -80,9 +89,12 @@ const TopNav = ({ onOpenMobileSidebar }) => {
   // Where am I: the menu trail to this page. The parent is the breadcrumb;
   // the page's own title comes from its PageHeader (or the menu, failing that).
   const trail = menuTrail(buildDynamicMenu(menuRights || []), location);
-  // Every page but the Dashboard starts its trail at the Dashboard (a link home).
+  // Every page but the Dashboard starts its trail at the Dashboard (a link home),
+  // for a role that has one: a floor role without it (EPCRM salesperson, 178)
+  // would otherwise get a crumb that opens No access.
   const onDashboard = location.pathname === "/" || location.pathname.startsWith("/dashboard");
-  const crumbs = [...(onDashboard ? [] : [{ title: "Dashboard", path: "/dashboard", home: true }]), ...trail.slice(0, -1)];
+  const homeCrumb = !onDashboard && canAccessPath(menuRights, "/dashboard");
+  const crumbs = [...(homeCrumb ? [{ title: "Dashboard", path: "/dashboard", home: true }] : []), ...trail.slice(0, -1)];
   const pageTitle =
     trail.at(-1)?.title ??
     (location.pathname.split("/").filter(Boolean)[0] || "dashboard")
@@ -184,6 +196,13 @@ const TopNav = ({ onOpenMobileSidebar }) => {
 
         <Box sx={{ flex: 1 }} />
 
+        {shopFloor && !isMobile && <QuickModelLookup onLogWalkIn={canLogWalkIn ? setWalkInModel : null} />}
+        {walkInModel && (
+          <Suspense fallback={null}>
+            <WalkInModal open model={walkInModel} onClose={() => setWalkInModel(null)} />
+          </Suspense>
+        )}
+
         <ConnectionStatus />
 
         <NotificationBell
@@ -208,6 +227,10 @@ const TopNav = ({ onOpenMobileSidebar }) => {
               navigate(n.Type === "call_callback_missed" ? `${list}?tab=contacts&missed=1` : list);
             } else if (entity === "user" && n?.Type === "presence_not_signed_in") {
               navigate("/today?tab=team");
+            } else if (entity === "summary") {
+              // The nightly summary is written the evening of its day.
+              const day = String(n.CreatedAt ?? "").slice(0, 10);
+              navigate(`/reports/sales/daily-summary${day ? `?day=${day}` : ""}`);
             } else if (entity === "workspace") {
               // Workspace invites had no handler at all — clicking the bell
               // item did nothing. WorkspaceSwitcher auto-prompts any pending

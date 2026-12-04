@@ -55,6 +55,41 @@ describe("partnerController", () => {
     expect(res.json.mock.calls[0][0].data).toEqual({ commissions: [{ Id: 1, Amount: 0 }] });
   });
 
+  it("168: fetchCommissions PayeeKind staff asks for staff rows, partner filter dropped, payee filter passed", async () => {
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 3, UserId: 9 }]] });
+    const res = mockRes();
+    await c.fetchCommissions(req({ PayeeKind: "staff", PartnerId: 2, PayeeUserId: "9", Status: "due" }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_FetchCommissions",
+      { CompId: 1, PartnerId: null, Status: "due", FromDate: null, ToDate: null, PayeeKind: "staff", PayeeUserId: 9 });
+    expect(res.json.mock.calls[0][0].data).toEqual({ commissions: [{ Id: 3, UserId: 9 }] });
+  });
+
+  it("168: fetchCommissions 400s an unknown payee kind", async () => {
+    const res = mockRes();
+    await c.fetchCommissions(req({ PayeeKind: "vendor" }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+
+  it("168: fetchMyCommissions is the caller's own staff rows; a body UserId is ignored", async () => {
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 8 }]] });
+    const res = mockRes();
+    await c.fetchMyCommissions(req({ UserId: 99, OwnUserId: 99, PayeeUserId: 99, FromDate: "2026-12-01" }), res);
+    expect(database.executeStoredProcedure).toHaveBeenCalledWith("sp_FetchCommissions",
+      { CompId: 1, Status: null, FromDate: "2026-12-01", ToDate: null, PayeeKind: "staff", OwnUserId: 5 });
+    expect(res.json.mock.calls[0][0].data).toEqual({ commissions: [{ Id: 8 }] });
+  });
+
+  it("168: fetchMyCommissions 400s an unknown status; an empty body is fine", async () => {
+    const res = mockRes();
+    await c.fetchMyCommissions(req({ Status: "lost" }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [] });
+    const res2 = mockRes();
+    await c.fetchMyCommissions({ user: { CompId: 1, UserId: 5 } }, res2);
+    expect(res2.json.mock.calls[0][0].data).toEqual({ commissions: [] });
+  });
+
   it("setCommissionStatus: due sends ids as JSON, no payment fields", async () => {
     database.executeStoredProcedure.mockResolvedValue(ok());
     const res = mockRes();

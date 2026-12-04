@@ -76,6 +76,9 @@ export function StatGrid({ stats, size = "phone", tone = "hero" }: { stats: Hero
             <Text
               variant={size === "tablet" ? "statLg" : "stat"}
               color={plain ? (s.warn ? "danger" : "text") : s.warn ? "onBrandWarn" : "textOnBrand"}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
             >
               {value}
             </Text>
@@ -128,8 +131,8 @@ export interface ModuleTileProps {
   module: UiModule;
   title: string;
   subtitle?: string;
-  /** undefined = still loading: a skeleton block, never a 0. */
-  value: number | undefined;
+  /** undefined = still loading: a skeleton block, never a 0. null = a tile with no figure (title, subtitle, Open). */
+  value: number | null | undefined;
   unit: string;
   onPress: () => void;
   size?: "phone" | "tablet";
@@ -144,7 +147,7 @@ export function ModuleTile({ module, title, subtitle, value, unit, onPress, size
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${value ?? "loading"} ${unit}`}
+      accessibilityLabel={value === null ? title : `${title}, ${value ?? "loading"} ${unit}`}
       style={({ pressed }) => [
         styles.tile,
         { backgroundColor: fill, height: tablet ? metrics.tileHeightTablet : metrics.tileHeight },
@@ -161,14 +164,14 @@ export function ModuleTile({ module, title, subtitle, value, unit, onPress, size
           <Icon size={18} color={ink} />
         </View>
       </View>
-      <View style={styles.tileValue}>
-        {value == null ? (
+      {value === null ? <View style={styles.flex} /> : <View style={styles.tileValue}>
+        {value === undefined ? (
           <View testID="tile-skeleton" style={styles.tileSkeleton} />
         ) : (
           <Text variant="tileValue" style={{ color: ink }}>{String(value)}</Text>
         )}
         <Text variant="metaMedium" style={[styles.flex, { color: ink }]} numberOfLines={1}>{unit}</Text>
-      </View>
+      </View>}
       <View style={styles.tileFoot}>
         <Text variant="metaStrong" style={{ color: ink }}>Open</Text>
         <ArrowRight size={16} color={ink} />
@@ -196,7 +199,7 @@ const styles = StyleSheet.create({
   open: { flexDirection: "row", alignItems: "center", gap: 4 },
   grid: { flexDirection: "row", marginTop: spacing[3] },
   gridTablet: { marginTop: spacing[4] },
-  stat: { flex: 1 },
+  stat: { flex: 1, minWidth: 0, paddingRight: spacing[2] },
   figureBox: { flexDirection: "row", marginTop: spacing[3], paddingVertical: 10, borderRadius: radius.badgeLg, backgroundColor: colors.primaryPressed },
   figureRow: { flex: 1, flexDirection: "row" },
   figure: { flex: 1, alignItems: "center" },

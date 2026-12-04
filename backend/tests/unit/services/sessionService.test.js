@@ -64,6 +64,13 @@ describe("start", () => {
     expect(r.showNotice).toBe(true);
   });
 
+  it("[M1] a presence-exempt person is never shown the presence notice, even when the SP says first sign-in", async () => {
+    cc.load.mockResolvedValue(info({ presenceExempt: true }));
+    jest.setSystemTime(ist(DAY, "09:25"));
+    const r = await svc.start({ req: req(), user });
+    expect(r.showNotice).toBe(false);
+  });
+
   it("late minutes are raw (grace is applied when shown), counted to the minute", async () => {
     jest.setSystemTime(new Date(ist(DAY, "09:05").getTime() + 59000));
     await svc.start({ req: req(), user });

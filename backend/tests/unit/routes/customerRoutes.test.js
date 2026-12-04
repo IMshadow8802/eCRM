@@ -27,6 +27,8 @@ jest.mock("../../../src/controllers/customerController", () => ({
   fetch: hit("fetch"),
   detail: hit("detail"),
   delete: hit("delete"),
+  restore: hit("restore"),
+  purge: hit("purge"),
 }));
 
 const { mockAccess } = require("../../helpers/mockAccess");
@@ -82,6 +84,18 @@ describe("customerRoutes", () => {
     const r = await request(app).post("/api/customers/deleteCustomer").send({ Id: 31 });
     expect(r.status).toBe(200);
     expect(r.body.hit).toBe("delete");
+  });
+
+  // 170 recycle bin: restore and delete forever stay admin-only, even with customers delete.
+  it.each([["restoreCustomer", "restore"], ["purgeCustomer", "purge"]])("%s is admin-only", async (path, fn) => {
+    const r = await request(app).post(`/api/customers/${path}`).send({ Id: 31 });
+    expect(r.status).toBe(403);
+    expect(customerController[fn]).not.toHaveBeenCalled();
+    asAdmin();
+    const ok = await request(app).post(`/api/customers/${path}`).send({ Id: 31 });
+    expect(ok.status).toBe(200);
+    expect(ok.body.hit).toBe(fn);
+    expect((await request(app).post(`/api/customers/${path}`).send({})).status).toBe(400);
   });
 
   it("requires a payload on every route but fetchCustomers", async () => {

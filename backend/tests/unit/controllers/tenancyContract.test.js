@@ -228,6 +228,7 @@ const KNOWN_WRAPPERS = new Set([
   "callController.js:runSp",
   "configController.js:runSp",
   "configController.js:fetchRows",
+  "floorController.js:runSp", // 171: every call site passes a literal sp_ name and CompId (WRAPPER_CALL checks them)
   "permission.js:lookupRecord", // visibleRecord + assertRecordAccess lookup; ENTITY_LOOKUP SPs all take CompId
 ]);
 

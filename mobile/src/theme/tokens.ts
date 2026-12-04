@@ -226,6 +226,8 @@ export const moduleTones = {
   followups: { badge: "butter", chip: "butter" },
   /** 149: teal, unused by any other module (mockup P1). */
   calling: { badge: "teal", chip: "teal" },
+  /** 163: price & stock lookup (sky, unused by any other module). */
+  catalog: { badge: "sky", chip: "sky" },
   more: { badge: "slate", chip: null },
 } as const satisfies Record<string, { badge: BadgeTone; chip: ChipTone | null }>;
 

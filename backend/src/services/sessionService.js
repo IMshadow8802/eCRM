@@ -83,7 +83,8 @@ async function start({ req, user, device }) {
   if (!spOk(row)) throw new Error(spMessage(row, "Session could not be started"));
 
   remember(sessionId, { UserId, CompId, ExpiresAt: expiresAt, EndedAt: null, EndReason: null });
-  return { sessionId, expiresAt, showNotice: truthy(row.ShowNotice) };
+  // An exempt person has nothing recorded, so the "what this workplace records" notice is not theirs.
+  return { sessionId, expiresAt, showNotice: truthy(row.ShowNotice) && !info?.presenceExempt };
 }
 
 async function readRow(sid) {

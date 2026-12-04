@@ -9,6 +9,7 @@ const { assertCustomerVisible } = require("./customerController");
 const { positiveInt, pageParams, optionalDateTime } = require("../utils/controllerKit");
 const { parseDay } = require("../utils/reportKit");
 const ticketDue = require("../services/ticketDue");
+const { logActivity, ACTIONS } = require("../utils/activityLogger");
 
 // Mutating SPs log their own activity server-side and return exactly one
 // status row: Id + ResponseCode + ResponseMess (+ TicketNo from sp_SaveTicket).
@@ -445,13 +446,50 @@ const ticketController = {
     }
   },
 
+  // 172 brand desk: the brand facts of one complaint (the Brand card). Visibility
+  // is the procedure's (fn_VisibleTickets); none = 404.
+  async brand(req, res) {
+    const { CompId, UserId } = actor(req);
+    const TicketId = positiveInt(req.body.TicketId);
+    if (!TicketId) return responseHelper.validationError(res, "TicketId is required");
+    try {
+      const result = await database.executeStoredProcedure("sp_FetchTicketBrand", { CompId, UserId, TicketId });
+      const brand = result.recordsets?.[0]?.[0];
+      if (!brand) return responseHelper.error(res, "Complaint not found", "NOT_FOUND", 404);
+      return responseHelper.success(res, "Brand fetched", { brand });
+    } catch (err) {
+      console.error("sp_FetchTicketBrand error:", err);
+      return responseHelper.error(res, "Failed to fetch brand details");
+    }
+  },
+
+  // 172: brand override, the brand's complaint number, "Mark sent". The record
+  // gate (visible + CanEdit) first; sp_SetTicketBrandRef is the only writer.
+  // BrandId: 0 = back to the model's brand. BrandTicketNo: "" = clear.
+  async setBrandRef(req, res) {
+    const { CompId, UserId } = actor(req);
+    const b = req.body;
+    const TicketId = positiveInt(b.TicketId);
+    if (!TicketId) return responseHelper.validationError(res, "TicketId is required");
+    const brandGiven = b.BrandId !== undefined && b.BrandId !== null && b.BrandId !== "";
+    const BrandId = brandGiven ? Number(b.BrandId) : null;
+    if (brandGiven && !(Number.isInteger(BrandId) && BrandId >= 0)) return responseHelper.validationError(res, "Pick a brand from the list");
+    const BrandTicketNo = b.BrandTicketNo == null ? null : String(b.BrandTicketNo).trim();
+    if (BrandTicketNo && BrandTicketNo.length > 50) return responseHelper.validationError(res, "Brand complaint number is at most 50 characters");
+    const MarkSent = b.MarkSent === true || b.MarkSent === 1 ? 1 : 0;
+    if (!brandGiven && BrandTicketNo === null && !MarkSent) return responseHelper.validationError(res, "Nothing to change");
+    if (!(await assertRecordAccess(req, res, "ticket", TicketId, "write"))) return;
+    return runSp(res, "sp_SetTicketBrandRef", { CompId, UserId, TicketId, BrandId, BrandTicketNo, MarkSent }, "Failed to save brand details");
+  },
+
   async delete(req, res) {
     const { CompId } = actor(req);
     const Id = positiveInt(req.body.Id);
     if (!Id) return responseHelper.validationError(res, "Id is required");
     // Spec 2 §2 Delete: the record gate. Without it any authenticated user
     // could delete any ticket in the company by id.
-    if (!(await assertRecordAccess(req, res, "ticket", Id, "write"))) return;
+    const ticket = await assertRecordAccess(req, res, "ticket", Id, "write");
+    if (!ticket) return;
     try {
       const result = await database.executeStoredProcedure("sp_DeleteTicket", { Id, CompId });
       const spResponse = result.recordset?.[0] ?? result.recordsets?.[0]?.[0];
@@ -460,6 +498,9 @@ const ticketController = {
         // 086's sp_DeleteTicket removes the assignment, history and call rows;
         // the attachment rows and the files on disk are Node's to remove.
         await attachmentController.cascadeDelete(CompId, "ticket", Id);
+        // A hard delete wipes the complaint's timeline; this row is the only trace left.
+        await logActivity({ entityType: "Complaint", entityId: Id, action: ACTIONS.DELETED, req,
+          description: `Deleted complaint ${ticket.TicketNo ?? `#${Id}`}${ticket.Subject ? ` - ${ticket.Subject}` : ""}` });
         return responseHelper.success(res, message, spResponse);
       }
       return responseHelper.error(res, message, "SP_ERROR", spResponse.ResponseCode);

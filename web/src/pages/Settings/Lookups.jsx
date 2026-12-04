@@ -11,6 +11,8 @@ const KIND_OPTIONS = [
   // transfers get their own lists too.
   { value: "lead_status", label: "Lead Statuses" },
   { value: "product_category", label: "Product Categories" },
+  // Shop floor (162): a model's brand (tblProduct.BrandId), also picked on a walk-in.
+  { value: "brand", label: "Brands" },
   { value: "transfer_reason", label: "Transfer Reasons" },
   { value: "call_outcome", label: "Call Outcomes" },
   { value: "lost_reason", label: "Lost Reasons" },
@@ -26,7 +28,7 @@ const KIND_OPTIONS = [
 const Lookups = () => (
   <LookupMaster
     title="Lookups"
-    subtitle="Manage the lead and complaint status lists, sources, product categories, transfer reasons, call outcomes, lost reasons, resolutions and complaint channels."
+    subtitle="Manage the lead and complaint status lists, sources, product categories, brands, transfer reasons, call outcomes, lost reasons, resolutions and complaint channels."
     documentTitle="Lookups"
     noun="Lookup"
     kinds={KIND_OPTIONS}

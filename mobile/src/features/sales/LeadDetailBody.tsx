@@ -25,13 +25,14 @@ import {
   Undo2,
   UserPlus,
   type LucideIcon,
+  ShoppingBag,
 } from "lucide-react-native";
 
 import { convertLead, fetchLeadDetail, setLeadStatus, transferLead } from "../../api/leadQueries";
 import { scheduleFollowUp } from "../../api/followupQueries";
 import { setPhoneMark } from "../../api/phoneMarkQueries";
 import { fetchCalls, logCall } from "../../api/callQueries";
-import { fetchAssignableUsers, fetchUserDirectory } from "../../api/userQueries";
+import { fetchAssignableUsers, fetchBranches, fetchUserDirectory } from "../../api/userQueries";
 import { apiErrorMessage, RECORD_GONE_MESSAGE, recordGone } from "../../api/errors";
 import type { RootStackParamList } from "../../navigation/RootNavigator";
 import type { FollowUp, FollowUpType, PhoneMark } from "../../types/api";
@@ -183,6 +184,13 @@ export function LeadDetailBody({ leadId, navigation, onBack, onGone = onBack, us
   // follow the lead. The routes still need the leads edit grant.
   const actsOn = (f: FollowUp) => can.edit && (f.CanAct ?? canEdit);
   const ref = useLeadRefData();
+  // 177: the shop floor (the company has showrooms, as the Shell's walk-in gate): a win is a sale.
+  const branches = useQuery({ queryKey: ["branches"], queryFn: fetchBranches, enabled: can.edit });
+  const shopFloor = (branches.data ?? []).some((b) => b.Kind === "store" && b.IsActive !== false);
+  const bought = () => {
+    statusRef.current?.dismiss();
+    navigation.navigate("WalkInForm", { leadId });
+  };
   // Per record, so the server can mark who gave it (IsGiver) — only once the sheet opens.
   const [picking, setPicking] = useState(false);
   const { data: assignable = [] } = useQuery({
@@ -372,6 +380,7 @@ export function LeadDetailBody({ leadId, navigation, onBack, onGone = onBack, us
         { key: "done", label: "Mark done", icon: CalendarClock, onPress: () => followUpSheets.current?.done(picked) },
         { key: "reschedule", label: "Reschedule", icon: CalendarPlus, onPress: () => followUpSheets.current?.reschedule(picked) },
         { key: "skip", label: "Skip", icon: CalendarX, tone: "danger", onPress: () => followUpSheets.current?.skip(picked) },
+        ...(shopFloor && canEdit ? [{ key: "bought", label: "Bought — log the sale", icon: ShoppingBag, onPress: bought }] : []),
       ]
     : [];
 
@@ -512,6 +521,7 @@ export function LeadDetailBody({ leadId, navigation, onBack, onGone = onBack, us
             busy={status.isPending || won.isPending}
             error={failed("status")}
             onSubmit={onStatus}
+            onBought={shopFloor ? bought : undefined}
           />
           <ComposeSheet
             ref={scheduleRef}

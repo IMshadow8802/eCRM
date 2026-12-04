@@ -32,6 +32,7 @@ const Teams = lazy(() => import("./pages/Master/Teams"));
 const Projects = lazy(() => import("./pages/Master/Projects"));
 const Groups = lazy(() => import("./pages/Master/Groups"));
 const Offices = lazy(() => import("./pages/Master/Offices"));
+const AuditLog = lazy(() => import("./pages/Master/AuditLog"));
 
 // Sales module (leads, calls, follow-ups, products)
 const Partners = lazy(() => import("./pages/Sales/Partners/Partners"));
@@ -47,6 +48,15 @@ const QuotationList = lazy(() => import("./pages/Sales/Quotations/QuotationList"
 const CustomFields = lazy(() => import("./pages/Settings/CustomFields"));
 const Lookups = lazy(() => import("./pages/Settings/Lookups"));
 const Products = lazy(() => import("./pages/Settings/Products"));
+// Shop floor (162–166): price list, walk-ins, footfall, the nightly summary.
+const PriceChanges = lazy(() => import("./pages/Settings/PriceChanges"));
+const WalkIns = lazy(() => import("./pages/Sales/WalkIns/WalkIns"));
+const FloorHelp = lazy(() => import("./pages/Sales/FloorHelp/FloorHelp")); // 171
+const FootfallReport = lazy(() => import("./pages/Reports/sales/FootfallReport"));
+const FootfallRows = lazy(() => import("./pages/Reports/sales/FootfallRows"));
+const Stores = lazy(() => import("./pages/Stores/Stores.jsx"));   // 175 (extension: storeUtils.js once shared the name on a case-blind disk)
+const MyCommissions = lazy(() => import("./pages/Sales/Partners/MyCommissions"));   // 168
+const DailySummary = lazy(() => import("./pages/Reports/DailySummary"));
 // Team reports + the rebuilt sales reports.
 const TatReport = lazy(() => import("./pages/Reports/TatReport"));
 const AttendanceReport = lazy(() => import("./pages/Reports/AttendanceReport"));
@@ -63,8 +73,9 @@ const TicketDetail = lazy(() => import("./pages/Support/TicketDetail"));
 const TicketCategories = lazy(() => import("./pages/Settings/TicketCategories"));
 const Priorities = lazy(() => import("./pages/Settings/Priorities"));
 const WorkCalendar = lazy(() => import("./pages/Settings/WorkCalendar"));
-const TicketsByCategory = lazy(() => import("./pages/Reports/TicketsByCategory"));
-const ResolutionSummary = lazy(() => import("./pages/Reports/ResolutionSummary"));
+// Support reports rebuild (sql/183): three summaries + the register every number drills into.
+const SupportReport = lazy(() => import("./pages/Reports/support/SupportReport"));
+const ComplaintsRegister = lazy(() => import("./pages/Reports/support/ComplaintsRegister"));
 
 export const routesConfig = [
   // Land on the first page the user's menu rights actually grant. This used to
@@ -93,6 +104,7 @@ export const routesConfig = [
   { path: "/projects/*", element: <ProtectedRoute element={<Projects />} /> },
   { path: "/groups/*", element: <ProtectedRoute element={<Groups />} /> },
   { path: "/offices/*", element: <ProtectedRoute element={<Offices />} /> },
+  { path: "/audit-log", element: <ProtectedRoute element={<AuditLog />} /> }, // F6, admin (menu 170)
   // Sales module — leads, calls, follow-ups, products, reports.
   // The pipeline board is gone (spec 1). Bookmarks land on the list.
   { path: "/sales/pipeline", element: <Navigate to="/sales/leads" replace /> },
@@ -115,6 +127,15 @@ export const routesConfig = [
   { path: "/settings/custom-fields", element: <ProtectedRoute element={<CustomFields />} /> },
   { path: "/settings/lookups", element: <ProtectedRoute element={<Lookups />} /> },
   { path: "/settings/products", element: <ProtectedRoute element={<Products />} /> },
+  // Sub-path of Products, so whoever opens Products opens it (canAccessPath).
+  { path: "/settings/products/price-changes", element: <ProtectedRoute element={<PriceChanges />} /> },
+  { path: "/sales/walk-ins", element: <ProtectedRoute element={<WalkIns />} /> },
+  { path: "/sales/commissions", element: <ProtectedRoute element={<MyCommissions />} /> },
+  { path: "/sales/floor-help", element: <ProtectedRoute element={<FloorHelp />} /> },
+  { path: "/reports/sales/footfall", element: <ProtectedRoute element={<FootfallReport />} /> },
+  { path: "/reports/sales/footfall/rows", element: <ProtectedRoute element={<FootfallRows />} /> },
+  { path: "/stores", element: <ProtectedRoute element={<Stores />} /> },
+  { path: "/reports/sales/daily-summary", element: <ProtectedRoute element={<DailySummary />} /> },
   // Sales reports rebuild. The old spec-4a pages are gone with no redirect (decision 32).
   { path: "/reports/sales/team", element: <ProtectedRoute element={<SalesReport report="team" />} /> },
   { path: "/reports/sales/sources", element: <ProtectedRoute element={<SalesReport report="sources" />} /> },
@@ -139,8 +160,12 @@ export const routesConfig = [
   { path: "/settings/ticket-categories", element: <ProtectedRoute element={<TicketCategories />} /> },
   { path: "/settings/priorities", element: <ProtectedRoute element={<Priorities />} /> },
   { path: "/settings/work-calendar", element: <ProtectedRoute element={<WorkCalendar />} /> },
-  { path: "/reports/tickets-by-category", element: <ProtectedRoute element={<TicketsByCategory />} /> },
-  { path: "/reports/resolution-summary", element: <ProtectedRoute element={<ResolutionSummary />} /> },
+  // The old Tickets by Category / Resolution Summary pages are gone with no redirect (183).
+  { path: "/reports/support", element: <SectionRedirect prefix="/reports/support" fallback="/reports/support/register" /> },
+  { path: "/reports/support/register", element: <ProtectedRoute element={<ComplaintsRegister />} /> },
+  { path: "/reports/support/team", element: <ProtectedRoute element={<SupportReport report="team" />} /> },
+  { path: "/reports/support/category", element: <ProtectedRoute element={<SupportReport report="category" />} /> },
+  { path: "/reports/support/ageing", element: <ProtectedRoute element={<SupportReport report="ageing" />} /> },
 ];
 
 function AnimatedRoutes() {

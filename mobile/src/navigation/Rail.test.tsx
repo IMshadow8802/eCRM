@@ -74,6 +74,13 @@ it("CreateSheet: a held row sinks; a tap picks it", async () => {
   expect(onPick).toHaveBeenCalledWith("lead");
 });
 
+it("CreateSheet: walk-in rides last, or first for someone in a showroom", async () => {
+  await renderWithProviders(<CreateSheet kinds={["walkin", "lead", "task"]} onPick={jest.fn()} />);
+  expect(screen.getAllByRole("button", { name: /^New / }).map((b) => b.props.accessibilityLabel)).toEqual(["New task", "New lead", "New walk-in"]);
+  await renderWithProviders(<CreateSheet kinds={["walkin", "lead", "task"]} first="walkin" onPick={jest.fn()} />);
+  expect(screen.getAllByRole("button", { name: /^New / }).map((b) => b.props.accessibilityLabel)).toEqual(["New walk-in", "New task", "New lead"]);
+});
+
 // Review: the bar appeared only after the container's first state report.
 it("Shell draws the bar on the first frame, before any route is known", async () => {
   setWindow(...PHONE);

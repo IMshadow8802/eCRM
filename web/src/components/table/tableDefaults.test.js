@@ -1,9 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { tableDefaults } from "./tableDefaults";
+import { isValidElement } from "react";
+import { tableDefaults, EMPTY_ROW_STYLE } from "./tableDefaults";
 
 describe("tableDefaults", () => {
   it("hides the per-column header action menu (three dots)", () => {
     expect(tableDefaults.enableColumnActions).toBe(false);
+  });
+
+  // Regression (2026-12-04): on a table wider than its card the empty message was
+  // centred in a ~3500px cell, far off screen. It is sticky now, centred in the scroll box.
+  it("keeps the empty-rows message in view on a wide table", () => {
+    const el = tableDefaults.renderEmptyRowsFallback();
+    expect(isValidElement(el)).toBe(true);
+    expect(el.props["data-testid"]).toBe("table-empty");
+    expect(el.props.style).toBe(EMPTY_ROW_STYLE);
+    expect(EMPTY_ROW_STYLE).toMatchObject({ position: "sticky", left: "calc(50% - 240px)", width: "min(100%, 480px)" });
   });
 
   it("keeps sticky header enabled", () => {

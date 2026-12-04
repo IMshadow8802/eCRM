@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { useState } from "react";
+import { renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MaterialReactTable } from "material-react-table";
+import renderWithProviders from "../../test/renderWithProviders";
 import useAppTable, { mergeSxProps, fitHeight } from "./useAppTable";
 import { tableDefaults } from "./tableDefaults";
 
@@ -145,6 +149,30 @@ describe("useAppTable", () => {
     const row = o.muiTableBodyRowProps({});
     expect(row.sx.cursor).toBe("pointer");
     expect(row.sx["&:hover td"]).toEqual({ backgroundColor: "action.hover" });
+  });
+});
+
+describe("selection banner", () => {
+  function Selectable() {
+    const [sel, setSel] = useState({});
+    const table = useAppTable({
+      columns: [{ accessorKey: "name", header: "Name" }], data: [{ id: "1", name: "A" }, { id: "2", name: "B" }],
+      getRowId: (r) => r.id, enableRowSelection: true, state: { rowSelection: sel },
+      onRowSelectionChange: (u) => setSel((p) => (typeof u === "function" ? u(p) : u)),
+    });
+    return <MaterialReactTable table={table} />;
+  }
+
+  it("regression: ticking a row shows 'n of m selected' with clear, and logs no unknown DOM prop (MUI v9 Stack)", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    renderWithProviders(<Selectable />);
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole("checkbox", { name: "Toggle select row" })[0]);
+    expect(await screen.findByText("1 of 2 row(s) selected")).toBeInTheDocument();
+    expect(err.mock.calls.filter((c) => String(c[0]).includes("does not recognize"))).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Clear selection" }));
+    await waitFor(() => expect(screen.queryByText("1 of 2 row(s) selected")).toBeNull());
+    err.mockRestore();
   });
 });
 

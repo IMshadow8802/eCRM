@@ -5,6 +5,7 @@ import { logout } from "../../api/authQueries";
 import { fetchFollowUps } from "../../api/followupQueries";
 import { fetchNotifications } from "../../api/notificationQueries";
 import { fetchBranches } from "../../api/userQueries";
+import { fetchWalkInToday } from "../../api/walkInQueries";
 import { fetchWorkspaces } from "../../api/workspaceQueries";
 import useAuthStore from "../../stores/useAuthStore";
 import { chipTones, colors } from "../../theme";
@@ -22,6 +23,7 @@ jest.mock("../../api/followupQueries");
 jest.mock("../../api/notificationQueries");
 jest.mock("../../api/userQueries");
 jest.mock("../../api/workspaceQueries");
+jest.mock("../../api/walkInQueries");
 const mockExpo: { config: Partial<NonNullable<typeof Constants.expoConfig>> | null } = { config: null };
 jest.mock("expo-constants", () => {
   const actual = jest.requireActual("expo-constants");
@@ -77,6 +79,7 @@ beforeEach(() => {
   ]);
   jest.mocked(fetchFollowUps).mockResolvedValue(envelope({ followups: [], pagination: pagination(4) }));
   jest.mocked(logout).mockResolvedValue(envelope({}));
+  jest.mocked(fetchWalkInToday).mockResolvedValue({ totals: null, stores: [] });
 });
 
 describe("rows by access, in E's order", () => {
@@ -128,6 +131,28 @@ describe("rows by access, in E's order", () => {
     await waitFor(() => expect(fetchFollowUps).toHaveBeenCalled());
     expect(screen.queryByLabelText(/new$/)).toBeNull();
     expect(screen.queryByText(/today$/)).toBeNull();
+  });
+
+  it("on the shop floor, Tasks and Complaints (off the bar) open from here; Follow-ups is a tab", async () => {
+    jest.mocked(fetchWalkInToday).mockResolvedValue({
+      totals: { Day: "2026-12-02", Footfall: 40, WalkIns: 12, CapturedPct: null, Bills: 3, Revenue: 1, ConversionPct: null, Stores: 1 },
+      stores: [],
+    });
+    signInWith(["tasks", "complaints", "leads"]);
+    await renderWithProviders(<MoreScreen />);
+    await fireEvent.press(await screen.findByText("Tasks"));
+    expect(mockNav.navigate).toHaveBeenLastCalledWith("Tabs", { screen: "Tasks" });
+    await fireEvent.press(screen.getByText("Complaints"));
+    expect(mockNav.navigate).toHaveBeenLastCalledWith("Tabs", { screen: "Complaints" });
+    expect(screen.queryByText("Follow-ups")).toBeNull();
+  });
+
+  it("off the shop floor there is no Tasks or Complaints row (they are tabs)", async () => {
+    signInWith(["tasks", "complaints", "leads"]);
+    await renderWithProviders(<MoreScreen />);
+    expect(await screen.findByText("Follow-ups")).toBeOnTheScreen();
+    expect(screen.queryByText("Tasks")).toBeNull();
+    expect(screen.queryByText("Complaints")).toBeNull();
   });
 
   it("a role without tasks or leads fires no workspace or follow-up request", async () => {

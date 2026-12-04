@@ -28,6 +28,9 @@ import TransferLeadModal from "./TransferLeadModal";
 import LeadCreateModal from "./LeadCreateModal";
 import LeadPartnerCard from "./LeadPartnerCard";
 import WonDialog from "./Quotations/WonDialog";
+import WalkInModal from "./WalkIns/WalkInModal";
+import useAuthStore from "../../stores/useAuthStore";
+import { canAccessPath } from "../../utils/routeAccess";
 import LeadQuotations from "./Quotations/LeadQuotations";
 
 // fetchLeadDetail's `fields` recordset only carries the stored value columns
@@ -87,6 +90,10 @@ export default function LeadDetail({ leadId: leadIdProp }) {
   const [scheduleTime, setScheduleTime] = useState("");
   const [draft, setDraft] = useState({});
   const [wonOpen, setWonOpen] = useState(false);
+  // 177: on the shop floor a win is a sale at the counter — Won opens the walk-in form as
+  // Bought (bill, customer, commission, Bills count), never a bare value with no bill.
+  const shopFloor = canAccessPath(useAuthStore((s) => s.menuRights), "/sales/walk-ins");
+  const [buying, setBuying] = useState(false);
   const [quoteCount, setQuoteCount] = useState(0);
 
   // sp_FetchLeadDetail joins the labels itself (StatusName, OwnerName,
@@ -228,7 +235,7 @@ export default function LeadDetail({ leadId: leadIdProp }) {
   // Lost needs a reason — the SP refuses without one, so ask before posting.
   const onStatusPick = (opt) => {
     if (!opt || opt.value === lead?.StatusId) return;
-    if (opt.code === "converted") { setWonOpen(true); return; }
+    if (opt.code === "converted") { if (shopFloor) setBuying(true); else setWonOpen(true); return; }
     if (opt.code === "lost") { setLostPick(opt); setLostReason(null); return; }
     statusMutation.mutate({ LeadId: leadId, StatusId: opt.value, LostReasonId: null });
   };
@@ -262,7 +269,10 @@ export default function LeadDetail({ leadId: leadIdProp }) {
           // children, and this row IS one child — without it the row stays a
           // single unbroken line and PageHeader's wrap cannot reach inside.
           <div style={{ display: "flex", gap: "calc(8rem / 15)", alignItems: "center", flexWrap: "wrap" }}>
-            {canEdit && <div style={{ minWidth: "calc(150rem / 15)", flex: "1 1 calc(160rem / 15)", maxWidth: "calc(220rem / 15)" }}>
+            {/* A fixed width, not a growing one: a growing box counts as 150 when the row
+                measures itself and then grows, which pushed Log follow-up onto a second line
+                with half the header empty (2026-12-04). */}
+            {canEdit && <div data-testid="lead-status-slot" style={{ flex: "none", width: "calc(180rem / 15)" }}>
               {/* blurOnSelect: picking `lost` opens a modal instead of moving
                   the status, and a focused Autocomplete keeps showing what was
                   picked. Blurring resyncs the input to the controlled value, so
@@ -480,6 +490,7 @@ export default function LeadDetail({ leadId: leadIdProp }) {
       />
       <LeadCreateModal open={editOpen} lead={lead} onClose={() => setEditOpen(false)} onSaved={refetch} />
       <WonDialog open={wonOpen} lead={lead} onClose={() => setWonOpen(false)} onWon={refetch} />
+      {buying && <WalkInModal open fromLeadId={leadId} onClose={() => setBuying(false)} />}
       {marking && <PhoneMarkModal open mobile={lead.MobileNo} onClose={() => setMarking(false)} invalidate={[["lead-detail", leadId], ["leads"]]} />}
     </div>
   );

@@ -16,5 +16,8 @@ router.post("/fetchCustomers", allowEmptyPayload, requireModule("customers", "vi
 router.post("/fetchCustomerDetail", requirePayload, requireModule("customers", "view"), customerController.detail);
 // Delete is an admin act — it soft-deletes a row other agents' complaints hang off.
 router.post("/deleteCustomer", requirePayload, requireAdmin, customerController.delete);
+// Recycle bin (170): the deleted list is fetchCustomers with IsActive 0.
+router.post("/restoreCustomer", requirePayload, requireAdmin, customerController.restore);
+router.post("/purgeCustomer", requirePayload, requireAdmin, customerController.purge);
 
 module.exports = router;
