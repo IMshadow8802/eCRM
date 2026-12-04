@@ -26,9 +26,9 @@ describe("drillUrl", () => {
     const p = qs(url);
     expect(Object.fromEntries(p)).toEqual({ line: "raised", g: "team", person: "9", rollup: "1", lbl: "Neha", BranchId: "2" });
   });
-  it("an overdue cell on an own line carries the flag; a non-default preset travels", () => {
+  it("an overdue cell on an own line carries the flag (and, being as of now, Any time)", () => {
     const p = qs(drillUrl(team, { ...month, preset: "today" }, { LineKind: "own", GroupKey: 3, GroupLabel: "Me", OverdueNow: 1 }, SUPPORT_COLUMNS.overdueNow));
-    expect(Object.fromEntries(p)).toMatchObject({ line: "open", g: "team", person: "3", flag: "overdue", preset: "today" });
+    expect(Object.fromEntries(p)).toMatchObject({ line: "open", g: "team", person: "3", flag: "overdue", preset: "any" });
     expect(p.has("rollup")).toBe(false);
   });
   it("unassigned, group, null group and totals", () => {
@@ -40,6 +40,19 @@ describe("drillUrl", () => {
     const total = qs(drillUrl(team, { ...month, at: 9 }, { LineKind: "total", Raised: 7 }, SUPPORT_COLUMNS.raised));
     expect(Object.fromEntries(total)).toEqual({ line: "raised", g: "team", person: "9", rollup: "1" });
     expect(qs(drillUrl(team, month, { LineKind: "total", Raised: 7 }, SUPPORT_COLUMNS.raised)).has("person")).toBe(false);
+  });
+  it("an as-of-now cell on Team / By category opens the register on Any time, not the report's dates", () => {
+    for (const c of [SUPPORT_COLUMNS.openNow, SUPPORT_COLUMNS.overdueNow, SUPPORT_COLUMNS.onHoldNow]) {
+      const p = qs(drillUrl(team, month, { LineKind: "team", GroupKey: 9, GroupLabel: "Neha", OpenNow: 3, OverdueNow: 1, OnHoldNow: 2 }, c));
+      expect(p.get("preset")).toBe("any");
+      expect(p.has("from")).toBe(false);
+    }
+    const cat = qs(drillUrl(SUPPORT_REPORTS.category, { ...month, preset: "custom" }, { LineKind: "group", GroupKey: 5, GroupLabel: "AC", OpenNow: 2 }, SUPPORT_COLUMNS.openNow));
+    expect(cat.get("preset")).toBe("any");
+    // a dated number keeps the dates; Ageing's open cells keep theirs (they mean Raised in)
+    expect(qs(drillUrl(team, { ...month, preset: "today" }, { LineKind: "own", GroupKey: 3, Raised: 1 }, SUPPORT_COLUMNS.raised)).get("preset")).toBe("today");
+    const age = qs(drillUrl(SUPPORT_REPORTS.ageing, { ...month, preset: "custom" }, { LineKind: "group", GroupKey: 2, Age3_7: 3 }, SUPPORT_COLUMNS.age3_7));
+    expect(Object.fromEntries(age)).toMatchObject({ preset: "custom", from: "2026-12-01", to: "2026-12-31" });
   });
   it("Ageing (default Any time) still tells the register Any time", () => {
     const p = qs(drillUrl(SUPPORT_REPORTS.ageing, { preset: "any", from: null, to: null, at: null, line: null }, { LineKind: "group", GroupKey: 2, GroupLabel: "High", Age3_7: 3 }, SUPPORT_COLUMNS.age3_7));

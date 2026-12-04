@@ -47,7 +47,11 @@ export function drillUrl(report, filters, line, column) {
   const params = {
     line: metric, g: filters.line || report.groupBy, ...whoOf(report, filters, line),
     ...(flag ? { flag } : {}), ...(age ? { age } : {}), ...(label ? { lbl: label } : {}),
-    ...writeRange(filters, { defaultPreset: SUPPORT_REPORTS.register.defaultPreset }),
+    // An "as of now" number (open / on hold / overdue) ignores the dates on Team and By category
+    // (only Ageing reads them, as Raised in), so its register opens on Any time: showing "Raised
+    // in this month" over rows raised last month would lie, and clearing the chip would change the count.
+    ...writeRange(column.now && report.groupBy !== "priority" ? { preset: ANY.value } : filters,
+      { defaultPreset: SUPPORT_REPORTS.register.defaultPreset }),
   };
   for (const k of report.filterKeys ?? []) if (filters[k]) params[k] = String(filters[k]);
   return `${SUPPORT_REPORTS.register.path}?${new URLSearchParams(params)}`;
