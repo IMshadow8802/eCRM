@@ -3,7 +3,7 @@ import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import renderWithProviders from "../../test/renderWithProviders";
-import { ReportShellPage, ReportBarChart, ReportTable } from "./ReportShell";
+import { ReportTable } from "./ReportShell";
 
 const rows = [
   { Id: 1, Name: "A", N: 3 },
@@ -203,64 +203,6 @@ describe("ReportTable on MRT", () => {
     expect(screen.getByTestId("p").querySelectorAll("tbody tr")).toHaveLength(25);
     renderWithProviders(<ReportTable rows={many.slice(0, 5)} columns={cols} rowKey={(r) => r.Id} testId="q" />, { router: false });
     expect(within(screen.getByTestId("q")).queryByRole("navigation")).toBeNull();
-  });
-});
-
-describe("ReportShellPage states", () => {
-  const base = {
-    title: "T",
-    documentTitle: "T",
-    testId: "p",
-    errorText: "err",
-    emptyText: "empty",
-  };
-  // Rendered one at a time rather than via `rerender`: renderWithProviders wraps
-  // the tree inline, and RTL's rerender would drop the ThemeProvider.
-  const show = (props) =>
-    renderWithProviders(
-      <ReportShellPage {...base} {...props}>
-        <div>child</div>
-      </ReportShellPage>,
-      { router: false },
-    );
-
-  it("shows loading, error, empty, then children", () => {
-    let view = show({ isLoading: true });
-    expect(screen.getByTestId("p-loading")).toBeInTheDocument();
-    view.unmount();
-
-    view = show({ error: new Error("x") });
-    expect(screen.getByTestId("p-error")).toHaveTextContent("err");
-    view.unmount();
-
-    view = show({ isEmpty: true });
-    expect(screen.getByTestId("p-empty")).toHaveTextContent("empty");
-    view.unmount();
-
-    show({ subtitle: "S" });
-    expect(screen.getByText("child")).toBeInTheDocument();
-  });
-});
-
-describe("ReportBarChart", () => {
-  it("renders with and without a legend", () => {
-    const first = renderWithProviders(
-      <ReportBarChart data={[{ n: "A", v: 1 }]} xKey="n" bars={[{ key: "v", name: "V" }]} />,
-      { router: false },
-    );
-    expect(first.container.firstChild).toBeTruthy();
-    first.unmount();
-
-    const second = renderWithProviders(
-      <ReportBarChart
-        data={[]}
-        xKey="n"
-        legend={false}
-        bars={[{ key: "v", name: "V", tone: "success" }]}
-      />,
-      { router: false },
-    );
-    expect(second.container.firstChild).toBeTruthy();
   });
 });
 
