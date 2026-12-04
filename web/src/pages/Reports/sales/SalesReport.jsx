@@ -17,6 +17,7 @@ import { Button, Card, Chip, Combobox, DateRangeField, EmptyState, PageHeader, S
 import HelpGuide from "../../../components/HelpGuide";
 import { HELP_GUIDES } from "../../../data/helpGuides";
 import { useApiQuery } from "../../../hooks/useApiQuery";
+import { useAccess } from "../../../hooks/useAccess";
 import { useLookups } from "../../../hooks/useLookups";
 import { SALES_ENDPOINTS } from "../../../api/salesQueries";
 import { CALLING_ENDPOINTS } from "../../../api/callingQueries";
@@ -58,10 +59,12 @@ function Legend({ p, items = KEY_LEGEND, trend }) {
 export function ReportFilterRow({ report, filters, onChange, onExport, canExport, callerOptions = null, hideLines = false }) {
   const p = useTheme().tokens;
   const keys = report.filterKeys ?? ["BranchId", "SourceId", "ProductId"];
-  // Calling: the lists the viewer manages (a caller without `calling` view gets a 403: no picker options, no message).
+  // Calling: the lists the viewer manages. Asked only with `calling` view: without it the
+  // server answers 403 (a failed call in the console on every visit); no picker options then.
+  const callingView = useAccess("calling").view;
   const { data: listData } = useApiQuery({
     queryKey: ["calling-lists", "report-picker"], endpoint: CALLING_ENDPOINTS.fetchLists, params: { PageSize: 100 },
-    enabled: keys.includes("CallListId"), showErrorMessage: false, retry: false,
+    enabled: keys.includes("CallListId") && callingView, showErrorMessage: false, retry: false,
   });
   // Pick-lists: the same queries the Leads list uses.
   const { data: branchData } = useApiQuery({ queryKey: ["branches"], endpoint: SALES_ENDPOINTS.users.fetchBranches, showErrorMessage: false });

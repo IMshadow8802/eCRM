@@ -224,11 +224,14 @@ describe("CallingReport (159)", () => {
     expect(first).toContain("2026-11-28 17:50");
   });
 
-  it("someone without calling view has no Export", async () => {
+  it("someone without calling view has no Export, and the list picker never asks for lists (no 403)", async () => {
     useAuthStore.setState({ access: { isAdmin: false, modules: { sales_reports: { view: true } } } });
     mockAll(data({ rows: [KASAK] }));
+    let listCalls = 0;
+    server.use(http.post("*/api/calling/fetchLists", () => { listCalls += 1; return HttpResponse.json({ success: false }, { status: 403 }); }));
     render();
     await rowOf("Kasak");
+    expect(listCalls).toBe(0);
     expect(screen.queryByRole("button", { name: /Export/ })).toBeNull();
     expect(screen.queryByText("Total")).toBeNull();
   });
