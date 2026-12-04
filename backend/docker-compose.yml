@@ -128,6 +128,20 @@ services:
     volumes:
       - ./EPCRMUploads:/app/uploads
 
+  # Demo copy of SolarCRM — https://shadowcodes.in/DemoCRM  (CompCode DEMO, DB DemoCRM; for showing prospects)
+  crm_demo:
+    <<: *crm
+    container_name: nexus_crm_demo
+    ports:
+      - "5007:5007"
+    environment:
+      <<: *crm-env
+      PORT: 5007
+    env_file:
+      - .env.democrm
+    volumes:
+      - ./DemoCRMUploads:/app/uploads
+
 networks:
   nexus_network:
     driver: bridge
