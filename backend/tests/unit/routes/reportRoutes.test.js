@@ -21,8 +21,8 @@ jest.mock("../../../src/middleware/permission", () => {
 const hit = (name) => jest.fn((req, res) => res.status(200).json({ success: true, hit: name }));
 jest.mock("../../../src/controllers/reportController", () => ({
   getDashboard: hit("getDashboard"),
-  ticketsByCategory: hit("ticketsByCategory"),
-  resolutionSummary: hit("resolutionSummary"),
+  support: hit("support"),
+  supportRows: hit("supportRows"),
   tat: hit("tat"),
   tatClocks: hit("tatClocks"),
   sales: hit("sales"),
@@ -51,8 +51,8 @@ app.use("/api/reports", reportRoutes);
 describe("reportRoutes", () => {
   it.each([
     ["/api/reports/getDashboard", "getDashboard"],
-    ["/api/reports/ticketsByCategory", "ticketsByCategory"],
-    ["/api/reports/resolutionSummary", "resolutionSummary"],
+    ["/api/reports/support", "support"],
+    ["/api/reports/supportRows", "supportRows"],
     // Sales reports rebuild
     ["/api/reports/sales", "sales"],
     ["/api/reports/salesRows", "salesRows"],
@@ -83,7 +83,8 @@ describe("reportRoutes", () => {
   it.each([
     ["/api/reports/sales", "sales"],
     ["/api/reports/salesRows", "salesRows"],
-    ["/api/reports/ticketsByCategory", "ticketsByCategory"],
+    ["/api/reports/support", "support"],
+    ["/api/reports/supportRows", "supportRows"],
     ["/api/reports/getDashboard", "getDashboard"],
   ])("403s HR (people only) on %s without reaching the controller", async (path, handler) => {
     const saved = mockAcc;
@@ -100,7 +101,8 @@ describe("reportRoutes", () => {
     mockAcc = mockAccess({ modules: [["sales_reports"]] });
     expect((await request(app).post("/api/reports/sales").send({})).status).toBe(200);
     expect((await request(app).post("/api/reports/salesRows").send({})).status).toBe(200);
-    expect((await request(app).post("/api/reports/resolutionSummary").send({})).status).toBe(403);
+    expect((await request(app).post("/api/reports/support").send({})).status).toBe(403);
+    expect((await request(app).post("/api/reports/supportRows").send({})).status).toBe(403);
     expect((await request(app).post("/api/reports/getDashboard").send({})).status).toBe(403);
     mockAcc = saved;
   });
@@ -110,6 +112,15 @@ describe("reportRoutes", () => {
     mockAcc = mockAccess({ modules: [["calling", "vaed"], ["leads", "vae", "Office"]] });
     for (const p of ["sales", "salesRows"]) {
       expect((await request(app).post(`/api/reports/${p}`).send({ GroupBy: "caller" })).status).toBe(403);
+    }
+    mockAcc = saved;
+  });
+
+  it("holding complaints is no back door into the support reports (183)", async () => {
+    const saved = mockAcc;
+    mockAcc = mockAccess({ modules: [["complaints", "vaed", "Company"]] });
+    for (const p of ["support", "supportRows"]) {
+      expect((await request(app).post(`/api/reports/${p}`).send({})).status).toBe(403);
     }
     mockAcc = saved;
   });
@@ -141,6 +152,9 @@ describe("reportRoutes", () => {
     ["/api/reports/pipelineValue"],
     ["/api/reports/leaderboard"],
     ["/api/reports/partners"],
+    // Replaced by /support + /supportRows (sql/183 drops their procs).
+    ["/api/reports/ticketsByCategory"],
+    ["/api/reports/resolutionSummary"],
   ])("no longer serves %s", async (path) => {
     const res = await request(app).post(path).send({});
     expect(res.status).toBe(404);

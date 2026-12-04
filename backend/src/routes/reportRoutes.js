@@ -14,8 +14,9 @@ router.use(verifyToken, loadScope);
 router.post("/getDashboard", allowEmptyPayload, requireModule("dashboard", "view"), reportController.getDashboard);
 // Older report endpoints were removed (2026-08-04, 2026-09-13; the spec-4a set on
 // 2026-11-18, sql/122). Sales reports are /sales + /salesRows below.
-router.post("/ticketsByCategory", allowEmptyPayload, requireModule("support_reports", "view"), reportController.ticketsByCategory);
-router.post("/resolutionSummary", allowEmptyPayload, requireModule("support_reports", "view"), reportController.resolutionSummary);
+// Support reports rebuild (sql/183): summary lines + the complaints register (the rows behind every number).
+router.post("/support", allowEmptyPayload, requireModule("support_reports", "view"), reportController.support);
+router.post("/supportRows", allowEmptyPayload, requireModule("support_reports", "view"), reportController.supportRows);
 
 // Sales reports rebuild (sql/122): every summary + its drill.
 router.post("/sales", allowEmptyPayload, requireModule("sales_reports", "view"), reportController.sales);
