@@ -68,6 +68,9 @@ describe("ComplaintsRegister", () => {
     expect(resolved).toHaveTextContent("Repaired");
     expect(resolved).toHaveTextContent("Unassigned");
 
+    // Regression (2026-12-04): MRT's 180px default cut "Brand complaint no." at 2560.
+    expect(Number(first.closest("table").style.getPropertyValue("--header-brandNo-size"))).toBeGreaterThanOrEqual(240);
+
     const strip = screen.getByTestId("register-strip");
     expect(strip).toHaveTextContent("Complaints · raised in2");
     expect(strip).toHaveTextContent("Overdue now1");

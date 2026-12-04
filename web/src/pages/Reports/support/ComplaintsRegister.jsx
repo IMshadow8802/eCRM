@@ -106,7 +106,8 @@ export default function ComplaintsRegister() {
     column("resolution", "Resolution", (r) => dash(r.ResolutionName)),
     column("reopened", "Reopened", (r) => (r.ReopenCount ? `${r.ReopenCount}×` : "—"), true),
     column("escalated", "Escalated to", (r) => (r.EscalatedToName ? `${r.EscalatedToName} · ${formatDate(r.EscalatedAt)}` : "—"), true),
-    column("brandNo", "Brand complaint no.", (r) => dash(r.BrandTicketNo)),
+    // 240: MRT's 180 default cut this header at 2560 (column px do not grow with the root font)
+    column("brandNo", "Brand complaint no.", (r) => dash(r.BrandTicketNo), false, { size: 240 }),
   ], [p]);
 
   const { table, response, totalRecords } = useServerTable({

@@ -285,6 +285,12 @@ describe("Leads page (spec 1)", () => {
     expect(lastCfg().columns.filter((c) => c.enableSorting).map((c) => c.id)).toEqual(["name", "created", "lastActivity", "value", "nextFollowUp"]);
   });
 
+  // Regression (2026-12-04): at 2560 the 120px column cut its header to "LAST ACTIV…".
+  it("Last activity has room for its header on a big screen", () => {
+    renderPage();
+    expect(lastCfg().columns.find((c) => c.id === "lastActivity").size).toBeGreaterThanOrEqual(180);
+  });
+
   // The proc's own order applies until the user picks a sort: newest first,
   // or most overdue first on the Overdue tab (sp_FetchLeads, @SortBy NULL).
   it("first request sends no sort and no date range", () => {
