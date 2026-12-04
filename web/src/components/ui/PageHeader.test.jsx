@@ -111,6 +111,17 @@ describe("PageHeader", () => {
     expect(screen.queryByText("Gone")).not.toBeInTheDocument();
   });
 
+  // Regression (2026-12-04, text +8%): at 1280 a lead's actions dropped to a second row,
+  // the bar grew and its breadcrumb sat centred below the title. The title side now has
+  // basis 0 (takes what the actions leave) and the subtitle truncates rather than wrapping.
+  it("on a desktop the title side gives way to the actions: basis 0, the subtitle shrinks", () => {
+    wrap(<PageHeader title="Lead" subtitle="Company · 9001321309" actions={<button>Edit</button>} data-testid="h" />);
+    const titleSide = screen.getByRole("heading", { name: "Lead" }).parentElement;
+    expect(getComputedStyle(titleSide).flex).toMatch(/^1 1 0/);
+    const sub = screen.getByText("Company · 9001321309");
+    expect(getComputedStyle(sub).textOverflow).toBe("ellipsis");
+  });
+
   it("subtitle carries its full text as a tooltip when it is a string", () => {
     wrap(<PageHeader title="X" subtitle="A long line" />);
     expect(screen.getByText("A long line")).toHaveAttribute("title", "A long line");
