@@ -66,8 +66,10 @@ export default function PageHeader({
     >
       {/* Basis 0: the title side takes what the actions leave, so on a narrow desktop the
           subtitle truncates instead of the actions dropping to a second row (which made the
-          bar taller and left the bar's breadcrumb centred below the title — lead detail at 1280). */}
-      <Box sx={{ display: "flex", alignItems: "center", columnGap: "calc(10rem / 15)", flexWrap: "wrap", flex: "1 1 0", minWidth: 0 }}>
+          bar taller and left the bar's breadcrumb centred below the title — lead detail at 1280).
+          Never under 240 design px on a desktop, though: below that the actions take the second
+          row as before, rather than squeezing the title to "TKT-/000028" (a ticket at 1280). */}
+      <Box sx={{ display: "flex", alignItems: "center", columnGap: "calc(10rem / 15)", flexWrap: "wrap", flex: "1 1 0", minWidth: { xs: 0, md: "calc(240rem / 15)" } }}>
         {breadcrumb?.length > 0 && (
           <nav
             aria-label="Breadcrumb"
