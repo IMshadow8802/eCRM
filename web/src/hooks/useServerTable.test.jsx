@@ -103,6 +103,8 @@ describe("useServerTable", () => {
     );
     expect(result.current.totalRecords).toBe(347);
     expect(result.current.data).toHaveLength(2);
+    // the whole reply too, for pages that show totals beside the rows
+    expect(result.current.response.pagination.totalRecords).toBe(347);
   });
 
   it("debounces the search input before refetching", async () => {

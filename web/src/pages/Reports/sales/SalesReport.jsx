@@ -30,14 +30,14 @@ const fs = (px) => `calc(${px}rem / 15)`;
 const NO_MANAGER_SECTION = "Not under anyone — set “Reports to” in Users";
 const count = (n, one, many) => `${Number(n || 0).toLocaleString("en-IN")} ${Number(n) === 1 ? one : many}`;
 
-function Legend({ p }) {
+function Legend({ p, items = KEY_LEGEND }) {
   const dot = (k) => (
     <span aria-hidden style={{ display: "inline-block", width: fs(7), height: fs(7), borderRadius: "50%", marginRight: fs(5), background: reportKey[k].dot ?? reportKey[k].text }} />
   );
   return (
     <Box data-testid="report-legend" sx={{ display: "flex", alignItems: "center", columnGap: fs(16), rowGap: fs(4), flexWrap: "wrap", fontSize: fs(12), color: p.text.secondary }}>
       <b style={{ fontWeight: 600 }}>Colour key</b>
-      {KEY_LEGEND.map(({ k, label }) => <span key={k}>{dot(k)}{label}</span>)}
+      {items.map(({ k, label }) => <span key={k}>{dot(k)}{label}</span>)}
       <span>
         <span style={{ color: reportKey.better, fontWeight: 600 }}>▲</span> better{" "}
         <span style={{ color: reportKey.worse, fontWeight: 600 }}>▼</span> worse than before
@@ -63,6 +63,9 @@ export function ReportFilterRow({ report, filters, onChange, onExport, canExport
   // Pick-lists: the same queries the Leads list uses.
   const { data: branchData } = useApiQuery({ queryKey: ["branches"], endpoint: SALES_ENDPOINTS.users.fetchBranches, showErrorMessage: false });
   const { lookups: sources } = useLookups("lead_source", { showErrorMessage: false, enabled: keys.includes("SourceId") });
+  // 183: the support reports narrow by complaint category and priority.
+  const { lookups: categories } = useLookups("ticket_category", { showErrorMessage: false, enabled: keys.includes("CategoryId") });
+  const { lookups: priorities } = useLookups("priority", { showErrorMessage: false, enabled: keys.includes("PriorityId") });
   const { data: productData } = useApiQuery({
     queryKey: ["products", "active"], endpoint: SALES_ENDPOINTS.products.fetchProducts, params: { PageSize: 200, IsActive: true }, showErrorMessage: false,
     enabled: keys.includes("ProductId"),
@@ -73,6 +76,8 @@ export function ReportFilterRow({ report, filters, onChange, onExport, canExport
     SourceId: ["source", "All sources", sources.map((s) => ({ value: s.Id, label: s.Value }))],
     ProductId: ["product", "All products", (productData?.products ?? []).map((x) => ({ value: x.Id, label: x.Name }))],
     CallerId: ["caller", "All callers", callerOptions ?? []],
+    CategoryId: ["category", "All categories", categories.map((c) => ({ value: c.Id, label: c.Value }))],
+    PriorityId: ["priority", "All priorities", priorities.map((c) => ({ value: c.Id, label: c.Value }))],
   };
   // The caller picker only where the page hands it its people (the Caller lines).
   const pickers = keys.filter((k) => k !== "CallerId" || callerOptions).map((k) => [k, ...all[k]]);
@@ -118,7 +123,8 @@ export function ReportFilterRow({ report, filters, onChange, onExport, canExport
         )}
       </Box>
       {report.periodNote && <Box data-testid="period-note" sx={{ fontSize: fs(12), color: p.text.secondary }}>{report.periodNote}</Box>}
-      {report.legend !== false && <Legend p={p} />}
+      {/* 183: a report may bring its own colour key (an array of { k, label }). */}
+      {report.legend !== false && <Legend p={p} items={Array.isArray(report.legend) ? report.legend : undefined} />}
     </>
   );
 }

@@ -30,6 +30,39 @@ const SALES_REPORT_GUIDES = {
   }),
 };
 
+// The support reports (183): every number opens the Complaints register on exactly the complaints it counted.
+const SUPPORT_REPORT_STEP2 = {
+  hi: "हर संख्या एक link है — उस पर क्लिक करने से Complaints register ठीक उन्हीं शिकायतों के साथ खुलता है जो गिनी गईं, इसलिए वहाँ का कुल हमेशा इस संख्या के बराबर होता है। तारीखें और फ़िल्टर पेज के address में रहते हैं।",
+  en: "Every number is a link: it opens the Complaints register on exactly the complaints it counted, so the register's total always equals the number. The address bar holds the dates and filters.",
+};
+const supportGuide = (titleHi, titleEn, step1) => ({ titleHi, titleEn, steps: [step1, SUPPORT_REPORT_STEP2] });
+const SUPPORT_REPORT_GUIDES = {
+  supportRegister: {
+    titleHi: "Complaints register कैसे पढ़ें",
+    titleEn: "How to read the Complaints register",
+    steps: [
+      { hi: "आप जो शिकायतें खोल सकते हैं, उनमें हर एक की एक पंक्ति। पहला ड्रॉपडाउन बताता है कि तारीखों का मतलब क्या है: Raised, Resolved, Closed, Rejected, Reopened, Escalated, या Open now (अभी खुली, तारीख = कब raise हुई)।",
+        en: "One line per complaint you can open. The first dropdown says what the dates mean: Raised, Resolved, Closed, Rejected, Reopened, Escalated in, or Open now (still open; the dates narrow by when it was raised)." },
+      { hi: "Office, category, priority, status, assigned to और search से छाँटें; किसी कॉलम के शीर्षक पर क्लिक करके क्रम बदलें। ऊपर की पट्टी इस पूरी सूची का जोड़ है, सिर्फ़ इस पेज का नहीं।",
+        en: "Narrow by office, category, priority, status, assigned to and search; click a column heading to sort. The strip on top adds up the whole list, not just this page." },
+      { hi: "किसी रिपोर्ट की संख्या से आए हों तो नीला chip बताता है कि सूची किस पर सीमित है; × दबाकर पूरा register देखें।",
+        en: "Arrived from a report number? The blue chip says what the list is narrowed to; × shows the whole register again." },
+    ],
+  },
+  supportTeam: supportGuide("Support Team report कैसे पढ़ें", "How to read the support Team report", {
+    hi: "आपके नीचे हर व्यक्ति की एक पंक्ति; किसी manager की पंक्ति उसकी पूरी टीम है। हर शिकायत उसी की गिनी जाती है जिसके पास वह अभी है। Open, On hold, Overdue अभी की स्थिति हैं; बाकी संख्याएँ इन तारीखों में हुईं।",
+    en: "One line per person under you; a manager's line is their whole team. Every complaint counts for whoever holds it now. Open, On hold and Overdue are as of now; every other number happened in these days.",
+  }),
+  supportCategory: supportGuide("By category कैसे पढ़ें", "How to read By category", {
+    hi: "हर category (या Lines में Product चुनें तो हर product) की एक पंक्ति, Team report जैसी ही संख्याएँ।",
+    en: "One line per category (or per product, from Lines), with the same numbers as the Team report.",
+  }),
+  supportAgeing: supportGuide("Ageing कैसे पढ़ें", "How to read Ageing", {
+    hi: "अभी खुली हर शिकायत, priority के हिसाब से, इस पर बाँटी गई कि उसे raise हुए कितना समय हुआ। तारीख सिर्फ़ यह सीमित करती है कि शिकायत कब raise हुई।",
+    en: "Every complaint open right now, per priority, split by how long since it was raised. The date only narrows by when it was raised.",
+  }),
+};
+
 // The Calling report (159): the main screen, a number's rows, and one caller's page.
 const sec = (headingEn, headingHi, steps) => ({ headingEn, headingHi, steps });
 const CALLING_REPORT_GUIDES = {
@@ -524,6 +557,7 @@ export const HELP_GUIDES = {
     ],
   },
   ...SALES_REPORT_GUIDES,
+  ...SUPPORT_REPORT_GUIDES,
   tickets: {
     titleHi: "शिकायतें (Tickets) कैसे संभालें",
     titleEn: "How to handle complaints (Tickets)",

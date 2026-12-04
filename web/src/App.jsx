@@ -73,8 +73,9 @@ const TicketDetail = lazy(() => import("./pages/Support/TicketDetail"));
 const TicketCategories = lazy(() => import("./pages/Settings/TicketCategories"));
 const Priorities = lazy(() => import("./pages/Settings/Priorities"));
 const WorkCalendar = lazy(() => import("./pages/Settings/WorkCalendar"));
-const TicketsByCategory = lazy(() => import("./pages/Reports/TicketsByCategory"));
-const ResolutionSummary = lazy(() => import("./pages/Reports/ResolutionSummary"));
+// Support reports rebuild (sql/183): three summaries + the register every number drills into.
+const SupportReport = lazy(() => import("./pages/Reports/support/SupportReport"));
+const ComplaintsRegister = lazy(() => import("./pages/Reports/support/ComplaintsRegister"));
 
 export const routesConfig = [
   // Land on the first page the user's menu rights actually grant. This used to
@@ -159,8 +160,12 @@ export const routesConfig = [
   { path: "/settings/ticket-categories", element: <ProtectedRoute element={<TicketCategories />} /> },
   { path: "/settings/priorities", element: <ProtectedRoute element={<Priorities />} /> },
   { path: "/settings/work-calendar", element: <ProtectedRoute element={<WorkCalendar />} /> },
-  { path: "/reports/tickets-by-category", element: <ProtectedRoute element={<TicketsByCategory />} /> },
-  { path: "/reports/resolution-summary", element: <ProtectedRoute element={<ResolutionSummary />} /> },
+  // The old Tickets by Category / Resolution Summary pages are gone with no redirect (183).
+  { path: "/reports/support", element: <SectionRedirect prefix="/reports/support" fallback="/reports/support/register" /> },
+  { path: "/reports/support/register", element: <ProtectedRoute element={<ComplaintsRegister />} /> },
+  { path: "/reports/support/team", element: <ProtectedRoute element={<SupportReport report="team" />} /> },
+  { path: "/reports/support/category", element: <ProtectedRoute element={<SupportReport report="category" />} /> },
+  { path: "/reports/support/ageing", element: <ProtectedRoute element={<SupportReport report="ageing" />} /> },
 ];
 
 function AnimatedRoutes() {

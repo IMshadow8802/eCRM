@@ -34,9 +34,10 @@ export const SUPPORT_ENDPOINTS = {
     restoreCustomer: "/api/customers/restoreCustomer", // 170 recycle bin
     purgeCustomer: "/api/customers/purgeCustomer",
   },
+  // Support reports (sql/183): summary lines and the complaints register.
   reports: {
-    ticketsByCategory: "/api/reports/ticketsByCategory",
-    resolutionSummary: "/api/reports/resolutionSummary",
+    support: "/api/reports/support",
+    supportRows: "/api/reports/supportRows",
   },
   // Shared engine (same SPs as sales) — lookups + custom fields, Kind/Entity='ticket'.
   config: SALES_ENDPOINTS.config,
@@ -66,7 +67,3 @@ export const saveCustomer = post(SUPPORT_ENDPOINTS.customers.saveCustomer);
 export const fetchCustomers = post(SUPPORT_ENDPOINTS.customers.fetchCustomers);
 export const fetchCustomerDetail = post(SUPPORT_ENDPOINTS.customers.fetchCustomerDetail);
 export const deleteCustomer = post(SUPPORT_ENDPOINTS.customers.deleteCustomer);
-
-// Reports
-export const ticketsByCategory = post(SUPPORT_ENDPOINTS.reports.ticketsByCategory);
-export const resolutionSummary = post(SUPPORT_ENDPOINTS.reports.resolutionSummary);
