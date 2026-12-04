@@ -181,6 +181,21 @@ describe("ReportTable on MRT", () => {
     expect(within(table).getAllByLabelText(/Sort by Text/).length).toBeGreaterThan(0);
   });
 
+  it("sortable: false turns sorting off even on a plain column (an actions lane while loading)", () => {
+    renderWithProviders(
+      <ReportTable
+        rows={[{ Id: 1 }]}
+        columns={[{ header: "Actions", cell: () => "", sortable: false }, { header: "Text", cell: () => "t" }]}
+        rowKey={(r) => r.Id}
+        testId="ns"
+      />,
+      { router: false },
+    );
+    const table = screen.getByTestId("ns");
+    expect(within(table).queryByLabelText(/Sort by Actions/)).toBeNull();
+    expect(within(table).getAllByLabelText(/Sort by Text/).length).toBeGreaterThan(0);
+  });
+
   it("pages only past 25 rows", () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ Id: i, Name: `R${i}` }));
     const cols = [{ key: "Name", header: "Name", cell: (r) => r.Name }];

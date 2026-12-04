@@ -195,7 +195,7 @@ export function ReportTable({ rows, columns, rowKey, testId, onRowClick, rowTest
           header: typeof c.header === "string" ? c.header : id,
           // MRT fills a loading table with blank rows: never hand those to a cell function.
           accessorFn: loading ? () => null : value,
-          enableSorting: plain,
+          enableSorting: c.sortable ?? plain,
           enableGlobalFilter: plain,
           Header: () =>
             c.hint ? (

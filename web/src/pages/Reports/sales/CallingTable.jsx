@@ -92,7 +92,8 @@ function specsOf(shape, { p, now, rows, gaps }) {
   const list = { key: "list", header: "List", hint: "The calling list the contact is on. Click it to open the list.", value: (r) => r.CallListName ?? null, cell: listCell };
   const chip = (header, hint) => ({ key: "result", header, hint, size: 110, value: (r) => rowLabel(r, now),
     cell: (r) => <KeyChip label={rowLabel(r, now)} {...rowKey(r, now)} /> });
-  const callbackAt = { key: "callbackAt", header: "Call back at", hint: "When the call back is booked for; kept or missed once it is known.",
+  // 120: the header (uppercase + sort arrows) is wider than the embedded table's 80 px floor and was cut to "CALL BAC…".
+  const callbackAt = { key: "callbackAt", header: "Call back at", hint: "When the call back is booked for; kept or missed once it is known.", size: 120,
     value: (r) => csvTime(r.CallbackAt),
     cell: (r) => {
       if (!r.CallbackAt) return "—";
@@ -104,7 +105,7 @@ function specsOf(shape, { p, now, rows, gaps }) {
         </Box>
       );
     } };
-  const leadStatus = { key: "leadStatus", header: "Lead status", hint: "The status of the lead this contact became, as it stands today.",
+  const leadStatus = { key: "leadStatus", header: "Lead status", hint: "The status of the lead this contact became, as it stands today.", size: 120,
     value: (r) => r.StatusName ?? null, cell: leadStatusCell };
   const showMobile = rows.some((r) => r.MobileNo);
 
@@ -203,6 +204,8 @@ export default function CallingTable({
     key: "actions",
     size: Math.round(Math.max(ticks.length ? 110 : 80, icons * 34 + 24) * scale),
     grow: false,
+    // never sortable: while loading every cell is blank, so it read as sortable and the arrows cut "Actions" to "ACT…"
+    sortable: false,
     header: ticks.length ? (
       <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: fs(6) }}>
         <Checkbox size="sm" checked={allTicked} onChange={() => setSel(allTicked ? new Set() : new Set(ticks.map((r) => r.RefId)))} aria-label="Tick every contact in hand" data-testid="tick-all" />

@@ -155,6 +155,18 @@ describe("CallerPage (159)", () => {
     expect(lane("caller-inhand")).toBe(String(Math.round(110 * k))); // the tick-all header sets the floor
   });
 
+  // 2026-12-04: at 1440 the 80 px embedded floor cut "Call back at" / "Lead status" to "CALL BAC…" / "LEAD STA…",
+  // and while loading the Actions header carried sort arrows that cut it to "ACT…".
+  it("Call back at and Lead status get room for their headers; Actions is never sortable", async () => {
+    mock();
+    render();
+    await screen.findByTestId("caller-calls");
+    await waitFor(() => expect(bodyRows("caller-calls")).toHaveLength(4));
+    const table = screen.getByTestId("caller-calls").querySelector("table");
+    for (const id of ["callbackAt", "leadStatus"]) expect(Number(table.style.getPropertyValue(`--header-${id}-size`))).toBeGreaterThanOrEqual(120);
+    expect(within(screen.getByTestId("caller-calls")).queryByLabelText(/Sort by Actions/)).toBeNull();
+  });
+
   it("several days: one block per day, times with dates; a date change stays on the caller page", async () => {
     mock({ calls: [k({ EventAt: "2026-11-27T11:00:00" }), k({ RefId: 2, EventAt: "2026-11-25T11:00:00" })] });
     render("/reports/sales/calling/caller/17?preset=week");
