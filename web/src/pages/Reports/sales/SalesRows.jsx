@@ -289,6 +289,7 @@ export default function SalesRows({ report: slug }) {
           testId="sales-rows-table"
           loading={isLoading}
           onRowClick={(row) => { const to = hrefOf(row._r); if (to) navigate(to); }}
+          embedded
         />
       </>
     );

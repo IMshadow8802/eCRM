@@ -269,7 +269,10 @@ export default function LeadDetail({ leadId: leadIdProp }) {
           // children, and this row IS one child — without it the row stays a
           // single unbroken line and PageHeader's wrap cannot reach inside.
           <div style={{ display: "flex", gap: "calc(8rem / 15)", alignItems: "center", flexWrap: "wrap" }}>
-            {canEdit && <div style={{ minWidth: "calc(150rem / 15)", flex: "1 1 calc(160rem / 15)", maxWidth: "calc(220rem / 15)" }}>
+            {/* A fixed width, not a growing one: a growing box counts as 150 when the row
+                measures itself and then grows, which pushed Log follow-up onto a second line
+                with half the header empty (2026-12-04). */}
+            {canEdit && <div data-testid="lead-status-slot" style={{ flex: "none", width: "calc(180rem / 15)" }}>
               {/* blurOnSelect: picking `lost` opens a modal instead of moving
                   the status, and a focused Autocomplete keeps showing what was
                   picked. Blurring resyncs the input to the controlled value, so

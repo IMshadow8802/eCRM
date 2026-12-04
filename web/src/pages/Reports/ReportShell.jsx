@@ -154,6 +154,8 @@ export function ReportBarChart({ data, xKey, bars, legend = true, height = 260 }
   );
 }
 
+const FLAT = { mt: 0, border: 0, borderTop: "1px solid", borderColor: "divider", borderRadius: 0, boxShadow: "none" };
+
 /**
  * The summary table under each chart — a Material React Table on the app's
  * shared defaults (`useAppTable`), so reports scroll sideways inside the card
@@ -171,8 +173,15 @@ export function ReportBarChart({ data, xKey, bars, legend = true, height = 260 }
  *
  * `onRowClick` (spec 4a drill-down) makes rows hoverable, clickable and
  * keyboard-activatable. Without it rows carry no handler, cursor or tab stop.
+ *
+ * `grow: false` on a column keeps it at its `size` (an actions lane).
+ *
+ * `embedded` = the table sits inside a page's own Card (a tab panel under
+ * chips): no second card around it, no fit-to-window inner scroll (the page
+ * scrolls, so no sticky header covering the first row), and narrow column
+ * floors so ten columns fit a 1440 screen instead of scrolling sideways.
  */
-export function ReportTable({ rows, columns, rowKey, testId, onRowClick, rowTestId, rowTint, rowEdge, loading = false }) {
+export function ReportTable({ rows, columns, rowKey, testId, onRowClick, rowTestId, rowTint, rowEdge, loading = false, embedded = false }) {
   const hasFooter = columns.some((c) => c.footer != null);
   const mrtColumns = useMemo(
     () =>
@@ -198,6 +207,7 @@ export function ReportTable({ rows, columns, rowKey, testId, onRowClick, rowTest
           muiTableHeadCellProps: { align: c.align },
           muiTableBodyCellProps: { align: c.align },
           ...(c.size && { size: c.size, minSize: c.size }),
+          ...(c.grow === false && { grow: false }),
           ...(c.footer != null && { Footer: () => c.footer }),
         };
       }),
@@ -215,7 +225,15 @@ export function ReportTable({ rows, columns, rowKey, testId, onRowClick, rowTest
     enablePagination: rows.length > 25,
     enableBottomToolbar: rows.length > 25,
     initialState: { columnPinning: { left: mrtColumns[0] ? [mrtColumns[0].id] : [] } },
-    muiTablePaperProps: { "data-testid": testId },
+    muiTablePaperProps: { "data-testid": testId, ...(embedded && { sx: FLAT }) },
+    ...(embedded && {
+      enableStickyHeader: false,
+      // MRT's default column size is 180 px, and in grid layout that is each column's floor.
+      defaultColumn: { grow: true, minSize: 60, size: 80 },
+      muiTableContainerProps: { sx: { maxHeight: "none" } },
+      muiTopToolbarProps: { sx: { borderRadius: 0 } },
+      muiBottomToolbarProps: { sx: { borderRadius: 0 } },
+    }),
     // Search on the left here (useAppTable draws the same ui/TextInput box on the right
     // for every other table; MRT's own box leaks InputProps/inputProps onto the DOM).
     positionGlobalFilter: "none",

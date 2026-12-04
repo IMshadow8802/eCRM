@@ -35,6 +35,15 @@ describe("RichTextEditor", () => {
     expect(screen.getByRole("textbox").getAttribute("aria-labelledby")).toBe(screen.getByText("Message").id);
   });
 
+  // 2026-12-04: these were px and stayed small when the root font grew.
+  it("sizes its label, hint, toolbar and writing surface in rem, so they follow the root font size", () => {
+    setup({ hint: "Shown on the PDF" });
+    expect(screen.getByText("Message").style.fontSize).toBe("0.8666666666666667rem");
+    expect(screen.getByText("Shown on the PDF").style.fontSize).toBe("0.8rem");
+    expect(screen.getByTestId("rich-text-block").style.fontSize).toBe("0.8rem");
+    expect(screen.getByRole("textbox").closest(".rte-content").style.fontSize).toBe("0.9333333333333333rem");
+  });
+
   it.each([
     ["rich-text-bold", "<strong>"], ["rich-text-italic", "<em>"], ["rich-text-underline", "<u>"], ["rich-text-strike", "<s>"],
     ["rich-text-alignCenter", "text-align: center"], ["rich-text-bulletList", "<ul>"], ["rich-text-orderedList", "<ol>"], ["rich-text-blockquote", "<blockquote>"],

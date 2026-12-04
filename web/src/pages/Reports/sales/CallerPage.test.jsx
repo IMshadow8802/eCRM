@@ -140,6 +140,21 @@ describe("CallerPage (159)", () => {
     expect(bodies.some((b) => b.Metric === "dial" && b.Result === "interested")).toBe(true);
   });
 
+  // 2026-12-04: the tabs and the table were a card inside a card, and Actions was a 180px lane for one icon.
+  it("tabs and table are one surface; the Actions column is sized to its icons", async () => {
+    mock();
+    render();
+    const calls = await screen.findByTestId("caller-calls");
+    await waitFor(() => expect(bodyRows("caller-calls")).toHaveLength(4));
+    const k = parseFloat(getComputedStyle(document.documentElement).fontSize) / 15 || 1;
+    const lane = (t) => screen.getByTestId(t).querySelector("table").style.getPropertyValue("--header-actions-size");
+    expect(getComputedStyle(calls).boxShadow).toBe("none"); // the page's Card is the only card
+    expect(lane("caller-calls")).toBe(String(Math.round(92 * k))); // history + open lead: 2 x 34 + 24
+    await userEvent.click(screen.getByTestId("caller-tabs-inhand"));
+    expect(await screen.findByTestId("tick-201")).toBeInTheDocument();
+    expect(lane("caller-inhand")).toBe(String(Math.round(110 * k))); // the tick-all header sets the floor
+  });
+
   it("several days: one block per day, times with dates; a date change stays on the caller page", async () => {
     mock({ calls: [k({ EventAt: "2026-11-27T11:00:00" }), k({ RefId: 2, EventAt: "2026-11-25T11:00:00" })] });
     render("/reports/sales/calling/caller/17?preset=week");

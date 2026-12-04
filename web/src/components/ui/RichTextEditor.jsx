@@ -8,6 +8,7 @@ import {
 
 import IconButton from "./IconButton";
 import Popover from "./Popover";
+import { rem } from "../../utils/rem";
 import { buildExtensions, COMMANDS, FONT_SIZES, HIGHLIGHTS, LINE_HEIGHTS, SWATCHES } from "./richTextExtensions";
 
 const FONTS = [{ value: "Inter", label: "Sans" }, { value: "Noto Serif", label: "Serif" }];
@@ -99,7 +100,7 @@ export default function RichTextEditor({
   // machinery, and the native control is keyboard- and screen-reader-complete.
   const selectStyle = {
     height: 28, borderRadius: theme.radii.sm, border: `1px solid ${p.border.default}`, background: p.surface.card,
-    color: p.text.primary, fontSize: 12, fontFamily: p.fontFamilies.sans, padding: "0 6px",
+    color: p.text.primary, fontSize: rem(12), fontFamily: p.fontFamilies.sans, padding: "0 6px",
   };
   const block = BLOCKS.find((b) => (b.value === "paragraph" ? false : editor.isActive("heading", { level: Number(b.value[1]) })))?.value ?? "paragraph";
   const ts = editor.getAttributes("textStyle");
@@ -112,7 +113,7 @@ export default function RichTextEditor({
 
   return (
     <div data-testid={testId} style={{ display: "flex", flexDirection: "column", gap: 6, fontFamily: p.fontFamilies.sans }}>
-      {label && <span id={labelId} style={{ fontSize: 13, fontWeight: 500, color: p.text.secondary }}>{label}</span>}
+      {label && <span id={labelId} style={{ fontSize: rem(13), fontWeight: 500, color: p.text.secondary }}>{label}</span>}
       <div style={{ border: `1px solid ${p.border.default}`, borderRadius: theme.radii.md, background: p.surface.card, overflow: "hidden", opacity: disabled ? 0.7 : 1 }}>
         <div role="toolbar" aria-label="Formatting" data-testid={`${testId}-toolbar`}
           style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2, padding: 4, borderBottom: `1px solid ${p.border.default}`, background: p.surface.subtle }}>
@@ -148,10 +149,10 @@ export default function RichTextEditor({
           {btn("clearFormatting", RemoveFormatting, "Clear formatting", false)}{btn("undo", Undo2, "Undo", false)}{btn("redo", Redo2, "Redo", false)}
         </div>
         <EditorContent editor={editor} className="rte-content"
-          style={{ minHeight, padding: "10px 12px", fontSize: 14, lineHeight: 1.5, color: p.text.primary, cursor: "text" }}
+          style={{ minHeight, padding: "10px 12px", fontSize: rem(14), lineHeight: 1.5, color: p.text.primary, cursor: "text" }}
           onClick={() => editor.chain().focus().run()} />
       </div>
-      {hint && <span style={{ fontSize: 12, color: p.text.tertiary }}>{hint}</span>}
+      {hint && <span style={{ fontSize: rem(12), color: p.text.tertiary }}>{hint}</span>}
 
       <Popover open={pop?.kind === "color" || pop?.kind === "highlight"} anchorEl={pop?.anchor} onClose={close} data-testid={`${testId}-swatches`}>
         <div style={{ padding: 10, display: "flex", flexDirection: "column", gap: 8, width: 176 }}>

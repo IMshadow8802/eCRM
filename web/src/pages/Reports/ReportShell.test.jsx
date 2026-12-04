@@ -42,6 +42,31 @@ describe("ReportTable", () => {
     expect(getComputedStyle(name).minWidth).not.toContain("260px");
   });
 
+  // 2026-12-04, Calling report caller page: a bordered table card inside the page's card, a
+  // fixed-height inner scroll with a sticky header, and 180px column floors scrolling sideways.
+  it("embedded: one surface with its card — no second border or shadow, no inner scroll, no sticky header, narrow floors", () => {
+    const cols = [{ key: "actions", header: "Actions", size: 70, grow: false, cell: () => "x" }, ...columns];
+    renderWithProviders(<ReportTable rows={rows} columns={cols} rowKey={(r) => r.Id} testId="t" embedded />, { router: false });
+    const paper = screen.getByTestId("t");
+    expect(getComputedStyle(paper).boxShadow).toBe("none");
+    expect(getComputedStyle(paper).borderRadius).toBe("0");
+    expect(getComputedStyle(paper.querySelector(".MuiTableContainer-root")).maxHeight).toBe("none");
+    expect(getComputedStyle(paper.querySelector("thead")).position).not.toBe("sticky");
+    const [actions, name] = within(paper).getAllByRole("columnheader");
+    expect(getComputedStyle(actions).minWidth).toContain("70px");
+    expect(getComputedStyle(actions).flex).toMatch(/^0 0 auto/);
+    expect(getComputedStyle(name).minWidth).toContain("--header-Name-size");
+    expect(paper.querySelector("table").style.getPropertyValue("--header-Name-size")).toBe("80");
+  });
+
+  it("not embedded: keeps its own card and the sticky header", () => {
+    renderWithProviders(<ReportTable rows={rows} columns={columns} rowKey={(r) => r.Id} testId="t" />, { router: false });
+    const paper = screen.getByTestId("t");
+    expect(getComputedStyle(paper).boxShadow).not.toBe("none");
+    expect(getComputedStyle(paper.querySelector("thead")).position).toBe("sticky");
+    expect(paper.querySelector("table").style.getPropertyValue("--header-Name-size")).toBe("180");
+  });
+
   // MRT's own search box hands MUI v9 the removed inputProps/InputProps, which leak to the DOM.
   it("searches rows with a box that leaks no legacy MUI props", async () => {
     renderWithProviders(<ReportTable rows={rows} columns={columns} rowKey={(r) => r.Id} testId="t" />, { router: false });
