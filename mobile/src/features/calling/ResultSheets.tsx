@@ -178,7 +178,7 @@ export const ResultSheets = forwardRef<ResultSheetsHandle, ResultSheetsProps>(fu
     ? callbackChoices(new Date()).map((c) => ({
       key: c.key,
       label: c.label,
-      sublabel: c.key === "none" ? "Goes back to the pool; anyone may get it" : c.key === "pick" ? "Choose the day and time" : `${clock(parseDate(c.at)!)} · stays with you`,
+      sublabel: c.key === "none" ? "Comes back to you tomorrow morning" : c.key === "pick" ? "Choose the day and time" : `${clock(parseDate(c.at)!)} · stays with you`,
       badge: { tone: c.key === "none" ? "slate" : "sky", icon: CalendarClock },
       onPress: () => {
         if (c.key === "pick") {

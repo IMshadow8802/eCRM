@@ -21,7 +21,7 @@ export const listRow = (over = {}) => ({
 
 export const callerRow = (over = {}) => ({
   UserId: 17, FullName: "Rohit Sharma", Avatar: null, HoldSize: null, IsPaused: false, IsActive: true,
-  Holding: 10, Callbacks: 4, CalledToday: 34, Leads: 3, ...over,
+  Holding: 10, Callbacks: 4, CalledToday: 34, Leads: 3, Waiting: 6, ...over,
 });
 
 export const contactRow = (over = {}) => ({

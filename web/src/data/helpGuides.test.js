@@ -39,7 +39,9 @@ describe("calling guides let a client work the pages alone", () => {
 
   it("the common cases are answered where they happen", () => {
     expect(en("callingListCallers")).toMatch(/finished their batch.*Give.*hits 0, during calling hours/);
-    expect(en("callingListCallers")).toMatch(/on leave.*Pull back all.*Remove/);
+    // 184: a caller's numbers wait for them on leave; only the manager's pull back moves them
+    expect(en("callingListCallers")).toMatch(/on leave: their numbers wait for them.*Give to another caller.*Free for anyone.*Remove/);
+    expect(en("callingListCallers")).toMatch(/belongs to the caller who saved a result.*never to anyone else.*Waiting retries.*do not count against/);
     expect(en("callingListContacts")).toMatch(/Wrong number.*Edit/i);
     expect(en("callingLists")).toMatch(/wrong sheet.*Delete list.*Archive/i);
     expect(en("callingLists")).toMatch(/Pause keeps contacts with callers.*Archive returns/);

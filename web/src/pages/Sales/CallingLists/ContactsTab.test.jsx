@@ -46,6 +46,32 @@ describe("ContactsTab", () => {
     await waitFor(() => expect(cap.fetchContacts.Missed).toBe(true));
   });
 
+  it("184: ?owner= (the Callers tab's Waiting retries) filters to that caller's numbers, shows who owns each, and clears", async () => {
+    const cap = mockCallingEndpoints({ contacts: [contactRow({ Status: "pool", HeldBy: null, HeldByName: null, OwnerId: 17, OwnerName: "Rohit Sharma" })] });
+    render("/sales/calling-lists/5?tab=contacts&status=pool&owner=17");
+    const row = (await screen.findByText("Mrs. HARJEET KAUR")).closest("tr");
+    expect(screen.getByText("Their number")).toBeInTheDocument();
+    expect(within(row).getByText("Rohit Sharma")).toBeInTheDocument();
+    expect(cap.fetchContacts).toMatchObject({ Status: "pool", OwnerId: 17 });
+    expect(screen.getByTestId("owner-filter")).toHaveTextContent("Rohit Sharma's numbers");
+    fireEvent.click(within(screen.getByTestId("owner-filter")).getByRole("button"));
+    await waitFor(() => expect(cap.fetchContacts.OwnerId).toBeNull());
+    expect(screen.queryByTestId("owner-filter")).toBeNull();
+  });
+
+  it("184: pull back keeps owners unless 'free them for anyone' is ticked", async () => {
+    const cap = mockCallingEndpoints({ contacts: ROWS });
+    render();
+    const user = userEvent.setup();
+    await screen.findByText("Mrs. HARJEET KAUR");
+    tick("Mrs. HARJEET KAUR");
+    await user.click(screen.getByTestId("bulk-recall"));
+    expect(screen.getByText(/stays theirs and goes back to them only/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("recall-free"));
+    await user.click(screen.getByTestId("action-confirm"));
+    await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, ContactIds: [101], IncludeCallbacks: true, Mode: "release" }));
+  });
+
   it("?missed=1 preselects missed callbacks", async () => {
     const cap = mockCallingEndpoints({ contacts: ROWS });
     render("/sales/calling-lists/5?tab=contacts&missed=1");
@@ -85,7 +111,7 @@ describe("ContactsTab", () => {
     tick("Mrs. HARJEET KAUR");
     await user.click(screen.getByTestId("bulk-recall"));
     await user.click(screen.getByTestId("action-confirm"));
-    await waitFor(() => expect(cap.recall).toMatchObject({ CallListId: 5, ContactIds: [101] }));
+    await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, ContactIds: [101], IncludeCallbacks: true }));
     const fetches = cap.calls.fetchContacts.length;
     await waitFor(() => expect(cap.calls.fetchContacts.length).toBeGreaterThan(fetches - 1));
     tick("Mrs. SUNITA BAKSHI");

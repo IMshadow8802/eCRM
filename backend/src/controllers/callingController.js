@@ -20,6 +20,8 @@ const REASONS = { bad: "Bad number", repeated: "Repeated in sheet", dnc: "Do not
 const CONTACT_STATUSES = ["pool", "held", "callback", "lead", "closed"];
 const LIST_STATUSES = ["active", "paused", "archived"];
 const ACTIONS = ["remove", "recycle", "move", "priority"];
+// 184: what a pull back does with whose numbers they are (sp_RecallCallContacts @Mode)
+const RECALL_MODES = ["pool", "release", "move"];
 const MAX_IDS = 500;
 
 const text = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim());
@@ -157,7 +159,7 @@ module.exports = {
     if (b.Status != null && b.Status !== "" && !CONTACT_STATUSES.includes(b.Status)) return validationError(res, "Unknown status");
     const { PageNumber, PageSize } = pageParams(b, 25);
     const result = await database.executeStoredProcedure("sp_FetchCallContacts", {
-      CompId, UserId, CallListId, Status: text(b.Status), HeldBy: positiveInt(b.HeldBy), LastResult: text(b.LastResult),
+      CompId, UserId, CallListId, Status: text(b.Status), HeldBy: positiveInt(b.HeldBy), OwnerId: positiveInt(b.OwnerId), LastResult: text(b.LastResult),
       City: text(b.City), Stale: bit(b.Stale), Missed: bit(b.Missed), SearchTerm: text(b.SearchTerm), PageNumber, PageSize,
     });
     const first = firstRow(result);
@@ -208,8 +210,12 @@ module.exports = {
     const CallListId = positiveInt(b.CallListId);
     if (!CallListId) return validationError(res, "Pick a list");
     const list = ids(b.ContactIds);
+    const Mode = b.Mode == null || b.Mode === "" ? "pool" : b.Mode;
+    if (!RECALL_MODES.includes(Mode)) return validationError(res, `Mode must be one of ${RECALL_MODES.join(", ")}`);
+    const ToUserId = Mode === "move" ? positiveInt(b.ToUserId) : null;
+    if (Mode === "move" && !ToUserId) return validationError(res, "Pick the person to give them to");
     const result = await database.executeStoredProcedure("sp_RecallCallContacts", { CompId, UserId, CallListId, FromUserId: positiveInt(b.FromUserId),
-      ContactIdsJson: list.length ? JSON.stringify(list) : null, IncludeCallbacks: bit(b.IncludeCallbacks) });
+      ContactIdsJson: list.length ? JSON.stringify(list) : null, IncludeCallbacks: bit(b.IncludeCallbacks), Mode, ToUserId });
     return relay(res, firstRow(result), (r) => ({ Recalled: r.Recalled }));
   }, "Failed to pull back contacts", "CALL_RECALL_ERROR"),
 

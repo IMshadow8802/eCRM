@@ -1,11 +1,12 @@
 // src/pages/Sales/CallingLists/CallersTab.jsx — who works one list (spec 13.3).
 import { useState } from "react";
 import { Box } from "@mui/material";
+import { useSearchParams } from "react-router-dom";
 import { useTheme } from "@mui/material/styles";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Undo2, UserMinus, UserPlus } from "lucide-react";
 
-import { Button, Checkbox, Chip, IconButton, Switch, TextInput } from "../../../components/ui";
+import { Button, Checkbox, Chip, Combobox, IconButton, RadioGroup, Switch, TextInput } from "../../../components/ui";
 import { CALLING_ENDPOINTS, call, refreshCalling } from "../../../api/callingQueries";
 import Tip from "./Tip";
 import { handOutBlock } from "./CallingLists";
@@ -13,6 +14,20 @@ import GiveModal from "./GiveModal";
 import { ActionDialog } from "./ContactsTab";
 
 const num = (v) => Number(v ?? 0).toLocaleString("en-IN");
+
+// 184: a pull back says whose numbers they are afterwards (sp_RecallCallContacts @Mode).
+const RECALL_MODES = [
+  { value: "pool", label: "Keep as theirs" },
+  { value: "move", label: "Give to another caller" },
+  { value: "release", label: "Free for anyone" },
+];
+const recallMessage = (c, mode, withCallbacks, toName) => {
+  const parts = [`${num(c.Holding)} contacts they hold`, withCallbacks && `their ${num(c.Callbacks)} booked callbacks`, mode !== "pool" && `their ${num(c.Waiting)} waiting retries`].filter(Boolean);
+  const what = `The ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}`;
+  if (mode === "move") return `${what} become ${toName ? `${toName}'s` : "the other caller's"} numbers.`;
+  if (mode === "release") return `${what} go back to the pool. Anyone can be given them.`;
+  return `${what} go back to the pool. Numbers they have called stay theirs and come back to them only.`;
+};
 
 export default function CallersTab({ list, callers = [], canEdit = false }) {
   const blocked = handOutBlock(list);   // paused or archived: no hand-outs; pull back / remove stay on
@@ -22,6 +37,11 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
   const [give, setGive] = useState(null);         // caller row, or "add"
   const [recall, setRecall] = useState(null);     // caller row
   const [withCallbacks, setWithCallbacks] = useState(false);
+  const [mode, setMode] = useState("pool");
+  const [moveTo, setMoveTo] = useState(null);
+  const [, setParams] = useSearchParams();
+  const openRecall = (c) => { setWithCallbacks(false); setMode("pool"); setMoveTo(null); setRecall(c); };
+  const others = recall ? callers.filter((x) => x.UserId !== recall.UserId).map((x) => ({ value: x.UserId, label: x.FullName })) : [];
   const [remove, setRemove] = useState(null);
   const [holds, setHolds] = useState({});
   const [error, setError] = useState("");
@@ -60,7 +80,7 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
         <Box sx={{ p: 2, color: p.text.secondary, fontSize: "calc(13rem / 15)" }}>Nobody works this list yet. Give contacts to someone, or add a caller for automatic hand-out.</Box>
       ) : (
         <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", "& th": { ...cell, color: p.text.secondary, fontWeight: 600 }, "& td": cell }}>
-          <thead><tr>{canEdit && <th aria-label="Actions" />}<th>Caller</th><th>Holds at a time</th><th>Holding now</th><th>Callbacks</th><th>Called today</th><th>Turned lead</th><th>Paused</th></tr></thead>
+          <thead><tr>{canEdit && <th aria-label="Actions" />}<th>Caller</th><th>Holds at a time</th><th>Holding now</th><th>Waiting retries</th><th>Callbacks</th><th>Called today</th><th>Turned lead</th><th>Paused</th></tr></thead>
           <tbody>
             {callers.map((c) => (
               <tr key={c.UserId} data-testid={`caller-row-${c.UserId}`}>
@@ -70,8 +90,8 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
                       <Tip title={paused ? blocked : `Give ${c.FullName} more contacts now`}>
                         <IconButton size="sm" tone="primary" aria-label={`Give ${c.FullName} contacts`} disabled={paused} onClick={() => setGive(c)} data-testid={`give-caller-${c.UserId}`}><Plus size={16} /></IconButton>
                       </Tip>
-                      <Tip title={`Pull back everything ${c.FullName} holds to the pool`}>
-                        <IconButton size="sm" tone="warning" aria-label={`Pull back ${c.FullName}'s contacts`} onClick={() => { setWithCallbacks(false); setRecall(c); }} data-testid={`recall-${c.UserId}`}><Undo2 size={16} /></IconButton>
+                      <Tip title={`Pull back what ${c.FullName} holds, or give their numbers to someone else`}>
+                        <IconButton size="sm" tone="warning" aria-label={`Pull back ${c.FullName}'s contacts`} onClick={() => openRecall(c)} data-testid={`recall-${c.UserId}`}><Undo2 size={16} /></IconButton>
                       </Tip>
                       <Tip title={`Take ${c.FullName} off this list. What they hold goes back to the pool.`}>
                         <IconButton size="sm" tone="error" aria-label={`Remove ${c.FullName}`} onClick={() => setRemove(c)} data-testid={`remove-${c.UserId}`}><UserMinus size={16} /></IconButton>
@@ -90,6 +110,15 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
                   ) : (c.HoldSize ?? list.HoldSize)}
                 </td>
                 <td>{`${num(c.Holding)} / ${c.HoldSize ?? list.HoldSize}`}</td>
+                <td>
+                  {Number(c.Waiting ?? 0) > 0 ? (
+                    <Tip title={`Numbers ${c.FullName} called that come back to them only, after the retry gap. They do not count against the hold size.`}>
+                      <Box component="button" type="button" onClick={() => setParams({ tab: "contacts", status: "pool", owner: String(c.UserId) })}
+                        sx={{ all: "unset", cursor: "pointer", color: p.primary.main, fontWeight: 600, "&:hover": { textDecoration: "underline" } }}
+                        data-testid={`waiting-${c.UserId}`}>{num(c.Waiting)}</Box>
+                    </Tip>
+                  ) : "0"}
+                </td>
                 <td>{num(c.Callbacks)}</td>
                 <td>{num(c.CalledToday)}</td>
                 <td>{num(c.Leads)}</td>
@@ -107,17 +136,26 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
 
       {give && <GiveModal open list={list} user={give === "add" ? null : give} addCaller={give === "add"} onClose={() => setGive(null)} onDone={refresh} />}
       {recall && (
-        <ActionDialog open title={`Pull back ${recall.FullName}'s contacts?`} confirmText="Pull back" confirmTip="Send them back to the pool now." onClose={() => setRecall(null)} onDone={refresh}
-          message={`${num(recall.Holding)} contacts they hold go back to the pool.`}
-          action={() => call(CALLING_ENDPOINTS.recall, { CallListId: list.Id, FromUserId: recall.UserId, IncludeCallbacks: withCallbacks })}>
-          <Box sx={{ mt: 1.5 }}>
+        <ActionDialog open size="md" title={`Pull back ${recall.FullName}'s contacts?`} confirmText={mode === "move" ? "Give" : "Pull back"}
+          confirmTip={mode === "move" ? "Hand their numbers to the caller you picked now." : "Send them back to the pool now."} onClose={() => setRecall(null)} onDone={refresh}
+          message={recallMessage(recall, mode, withCallbacks, others.find((o) => o.value === moveTo)?.label)}
+          action={() => (mode === "move" && !moveTo
+            ? Promise.resolve({ ok: false, message: "Pick the caller to give them to" })
+            : call(CALLING_ENDPOINTS.recall, { CallListId: list.Id, FromUserId: recall.UserId, IncludeCallbacks: withCallbacks,
+              ...(mode === "pool" ? {} : { Mode: mode }), ...(mode === "move" ? { ToUserId: moveTo } : {}) }))}>
+          <Box sx={{ mt: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
+            <RadioGroup size="sm" value={mode} onChange={setMode} options={RECALL_MODES} data-testid="recall-mode" />
+            {mode === "move" && (
+              <Combobox size="sm" label="Give to" options={others} value={others.find((o) => o.value === moveTo) ?? null}
+                onChange={(o) => setMoveTo(o?.value ?? null)} data-testid="recall-to" />
+            )}
             <Checkbox checked={withCallbacks} onChange={(e) => setWithCallbacks(e.target.checked)} label={`Also their ${num(recall.Callbacks)} booked callbacks`} data-testid="recall-callbacks" />
           </Box>
         </ActionDialog>
       )}
       {remove && (
         <ActionDialog open title={`Remove ${remove.FullName} from this list?`} confirmText="Remove" confirmTip="Take them off the list now." onClose={() => setRemove(null)} onDone={refresh}
-          message={`${num(Number(remove.Holding ?? 0) + Number(remove.Callbacks ?? 0))} contacts they hold, callbacks included, go back to the pool.`}
+          message={`${num(Number(remove.Holding ?? 0) + Number(remove.Callbacks ?? 0))} contacts they hold, callbacks included, go back to the pool, and every number they called is freed for anyone.`}
           action={() => call(CALLING_ENDPOINTS.saveCallers, { CallListId: list.Id, Callers: [{ UserId: remove.UserId, Remove: true }] })} />
       )}
     </Box>

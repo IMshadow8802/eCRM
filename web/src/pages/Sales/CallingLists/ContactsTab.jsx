@@ -1,6 +1,7 @@
 // src/pages/Sales/CallingLists/ContactsTab.jsx — the pool of one list (spec 13.3).
-// Filters live in the address bar (?status=&caller=&result=&stale=1&missed=1) so the
-// report's drill and the missed-callback notification land on the right rows.
+// Filters live in the address bar (?status=&caller=&result=&stale=1&missed=1&owner=) so the
+// report's drill, the missed-callback notification and the Callers tab's Waiting retries
+// (184: ?status=pool&owner=<caller>) land on the right rows.
 // No export here, ever: bought data does not leave the CRM from this page.
 import { useMemo, useState } from "react";
 import { Box } from "@mui/material";
@@ -10,7 +11,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, History, Hourglass, Pencil, RotateCcw, Trash2, Undo2, UserPlus, Users } from "lucide-react";
 
-import { Button, Chip, Combobox, IconButton, MobileInput, Modal, TextInput } from "../../../components/ui";
+import { Button, Checkbox, Chip, Combobox, IconButton, MobileInput, Modal, TextInput } from "../../../components/ui";
 import useServerTable from "../../../hooks/useServerTable";
 import { CALLING_ENDPOINTS, CALL_RESULT, CLOSE_REASON, CONTACT_STATUS, call, refreshCalling } from "../../../api/callingQueries";
 import { formatDateTime } from "../../../utils/format";
@@ -26,7 +27,7 @@ const STATUS_OPTS = opts("All statuses", CONTACT_STATUS);
 const RESULT_OPTS = opts("Any last result", CALL_RESULT);
 
 /** A confirm dialog that runs `action` and keeps the server's refusal on screen. */
-export function ActionDialog({ open, title, message, confirmText, confirmTip, action, onClose, onDone, children }) {
+export function ActionDialog({ open, size = "sm", title, message, confirmText, confirmTip, action, onClose, onDone, children }) {
   const p = useTheme().tokens;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -39,7 +40,7 @@ export function ActionDialog({ open, title, message, confirmText, confirmTip, ac
     onClose();
   };
   return (
-    <Modal open={open} onClose={onClose} size="sm" data-testid="action-dialog">
+    <Modal open={open} onClose={onClose} size={size} data-testid="action-dialog">
       <Modal.Header title={title} onClose={onClose} />
       <Modal.Body>
         <Box sx={{ fontSize: "calc(14rem / 15)", color: p.text.secondary, lineHeight: 1.5 }}>{message}</Box>
@@ -99,11 +100,13 @@ export default function ContactsTab({ list, callers = [], canAdd = false }) {
   const [dialog, setDialog] = useState(null);   // "give" | "recall" | "remove" | "recycle" | "add"
   const [drawer, setDrawer] = useState(null);
   const [editing, setEditing] = useState(null);  // contact row
+  const [freeAll, setFreeAll] = useState(false);  // 184: pull back and free them for anyone
 
   const f = {
     status: params.get("status") ?? "", caller: Number(params.get("caller")) || null, result: params.get("result") ?? "",
-    stale: params.get("stale") === "1", missed: params.get("missed") === "1",
+    stale: params.get("stale") === "1", missed: params.get("missed") === "1", owner: Number(params.get("owner")) || null,
   };
+  const ownerName = callers.find((c) => c.UserId === f.owner)?.FullName ?? "one caller";
   const setFilter = (k, v) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, String(v)); else next.delete(k);
@@ -130,6 +133,7 @@ export default function ContactsTab({ list, callers = [], canAdd = false }) {
       );
     } },
     { accessorKey: "HeldByName", header: "With", enableSorting: false, Cell: ({ cell }) => cell.getValue() || "—" },
+    { accessorKey: "OwnerName", header: "Their number", enableSorting: false, Cell: ({ cell }) => cell.getValue() || "—" },
     { accessorKey: "Attempts", header: "Attempts", enableSorting: false },
     { accessorKey: "LastResult", header: "Last result", enableSorting: false, Cell: ({ cell }) => CALL_RESULT[cell.getValue()] ?? "—" },
     { accessorKey: "LastCalledAt", header: "Last called", enableSorting: false, Cell: ({ cell }) => formatDateTime(cell.getValue(), { empty: "—" }) },
@@ -138,7 +142,7 @@ export default function ContactsTab({ list, callers = [], canAdd = false }) {
 
   const { table, data } = useServerTable({
     columns, queryKey: "calling-contacts", endpoint: CALLING_ENDPOINTS.fetchContacts, dataKey: "contacts",
-    extraParams: { CallListId: list.Id, Status: f.status || null, HeldBy: f.caller, LastResult: f.result || null, Stale: f.stale, Missed: f.missed },
+    extraParams: { CallListId: list.Id, Status: f.status || null, HeldBy: f.caller, OwnerId: f.owner, LastResult: f.result || null, Stale: f.stale, Missed: f.missed },
     getRowId: (r) => String(r.Id),
     enableRowSelection: true,
     onRowSelectionChange: setSelection,
@@ -186,6 +190,7 @@ export default function ContactsTab({ list, callers = [], canAdd = false }) {
         </Box>
         {quick("stale", Hourglass, "Held over 2 days")}
         {quick("missed", CalendarClock, "Missed callbacks")}
+        {f.owner && <Chip size="sm" tone="primary" label={`${ownerName}'s numbers`} onDelete={() => setFilter("owner", "")} data-testid="owner-filter" />}
         <Box sx={{ flex: 1 }} />
         {canAdd && (
           <Tip title="Type in one contact by hand and put it in this list's pool.">
@@ -202,7 +207,7 @@ export default function ContactsTab({ list, callers = [], canAdd = false }) {
             <Button size="sm" leftIcon={<Users size={14} />} disabled={tooMany || Boolean(handOutBlock(list))} onClick={() => setDialog("give")} data-testid="bulk-give">Give to…</Button>
           </Tip>
           <Tip title="Take the selected contacts back from their callers into the pool.">
-            <Button size="sm" variant="tonal" leftIcon={<Undo2 size={14} />} disabled={tooMany} onClick={() => setDialog("recall")} data-testid="bulk-recall">Pull back</Button>
+            <Button size="sm" variant="tonal" leftIcon={<Undo2 size={14} />} disabled={tooMany} onClick={() => { setFreeAll(false); setDialog("recall"); }} data-testid="bulk-recall">Pull back</Button>
           </Tip>
           <Tip title="Put closed contacts (no response, not interested) back in the pool to be called again.">
             <Button size="sm" variant="tonal" leftIcon={<RotateCcw size={14} />} disabled={tooMany} onClick={() => setDialog("recycle")} data-testid="bulk-recycle">Recycle</Button>
@@ -217,8 +222,12 @@ export default function ContactsTab({ list, callers = [], canAdd = false }) {
       {dialog === "give" && <GiveModal open list={list} contactIds={ids} moveCallbacks={allCallbacks} onClose={() => { setDialog(null); done(); }} onDone={refresh} />}
       {dialog === "recall" && (
         <ActionDialog open title={`Pull back ${ids.length} contacts?`} confirmText="Pull back" confirmTip="Send them back to the pool now." onClose={() => setDialog(null)} onDone={done}
-          message="They go back to the pool and can be handed out again. Booked callbacks are pulled back too."
-          action={() => call(CALLING_ENDPOINTS.recall, { CallListId: list.Id, ContactIds: ids, IncludeCallbacks: true })} />
+          message="They go back to the pool. Booked callbacks are pulled back too. A number someone has called stays theirs and goes back to them only."
+          action={() => call(CALLING_ENDPOINTS.recall, { CallListId: list.Id, ContactIds: ids, IncludeCallbacks: true, ...(freeAll ? { Mode: "release" } : {}) })}>
+          <Box sx={{ mt: 1.5 }}>
+            <Checkbox checked={freeAll} onChange={(e) => setFreeAll(e.target.checked)} label="Free them for anyone (they stop being their caller's numbers)" data-testid="recall-free" />
+          </Box>
+        </ActionDialog>
       )}
       {dialog === "recycle" && (
         <ActionDialog open title={`Recycle ${ids.length} contacts?`} confirmText="Recycle" confirmTip="Put them back in the pool with their tries reset." onClose={() => setDialog(null)} onDone={done}
