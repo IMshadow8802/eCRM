@@ -152,12 +152,13 @@ class UserController {
 
       const result = await database.executeStoredProcedure("sp_SaveUser", {
         Id,
-        Username,
+        // Trimmed: names typed with a trailing space showed as "Ashish 's numbers" (SolarCRM, 2026-12-05).
+        Username: typeof Username === "string" ? Username.trim() : Username,
         Password: PasswordHash,
         UserActive,
         UserIp: UserIp ?? User_IP ?? "",
         AllowDay,
-        FullName,
+        FullName: typeof FullName === "string" ? FullName.trim() : FullName,
         Email,
         JobTitle,
         HourlyRate,
@@ -393,7 +394,7 @@ class UserController {
         "sp_UpdateOwnProfile",
         {
           UserId: req.user.UserId, // self only
-          FullName,
+          FullName: typeof FullName === "string" ? FullName.trim() : FullName,
           Avatar,
           Email,
           Mobile,

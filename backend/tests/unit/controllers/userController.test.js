@@ -77,6 +77,22 @@ describe("userController.save threads Mobile", () => {
       Mobile: "9998887777",
     });
   });
+
+  // Regression: SolarCRM had 10 users saved as "Kasak ", "Ashish " ... (typed with a trailing
+  // space), which then showed as "Ashish 's numbers" across the calling screens.
+  it("trims Username and FullName before sp_SaveUser", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(
+      spResult([{ ResponseCode: 201, ResponseMess: "ok", UserId: 9 }]),
+    );
+    await userController.save(
+      baseReq({ body: { GroupId: 16, Username: "  kasak ", Password: "h", FullName: " Kasak  Sharma " } }),
+      mockRes(),
+    );
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({
+      Username: "kasak",
+      FullName: "Kasak  Sharma",
+    });
+  });
 });
 
 // Regression: /api/auth/hashPassword was removed as a bcrypt oracle in 978885f
@@ -328,6 +344,12 @@ describe("userController.delete", () => {
 });
 
 describe("userController.updateMyProfile", () => {
+  it("trims the display name it saves", async () => {
+    database.executeStoredProcedure.mockResolvedValueOnce(spResult([{ ResponseCode: 200, ResponseMess: "Profile updated" }]));
+    await userController.updateMyProfile(baseReq({ body: { FullName: " Ashish " } }), mockRes());
+    expect(database.executeStoredProcedure.mock.calls[0][1]).toMatchObject({ FullName: "Ashish" });
+  });
+
   it("updates the CALLER only (req.user.UserId), never a body id", async () => {
     database.executeStoredProcedure.mockResolvedValueOnce(
       spResult([{ ResponseCode: 200, ResponseMess: "Profile updated" }]),
