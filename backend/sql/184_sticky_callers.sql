@@ -13,8 +13,9 @@
 -- (sp_RecallCallContacts @Mode). A move of callbacks (sp_SetCallContactState
 -- 'move') moves ownership too. Leave never moves a number: a full-day leave
 -- releases a booked callback into its owner's queue, no longer to everyone.
--- Undo restores the owner the contact had before that result
--- (tblCallAttempt.OwnerBefore, written by sp_SaveCallResult).
+-- Undo leaves the contact in its caller's hand, so the caller owns it (it stays
+-- with whoever has it: never held-but-unowned). Convert (sp_SaveLead
+-- @CallContactId, Interested) makes the converting caller the owner too.
 -- Same rule for every company, no setting.
 --
 -- Backfill (once, only in the run that adds the column): held / callback rows ->
@@ -27,7 +28,7 @@
 -- (identical on DemoCRM, SolarCRM, TestCRM, EPCRM, MLSSCRM and eCRM+).
 --
 -- Verify after apply:
---   SELECT COL_LENGTH('dbo.tblCallContact','OwnerId') AS OwnerId, COL_LENGTH('dbo.tblCallAttempt','OwnerBefore') AS OwnerBefore,
+--   SELECT COL_LENGTH('dbo.tblCallContact','OwnerId') AS OwnerId,
 --          (SELECT COUNT(*) FROM sys.indexes WHERE name = 'IX_tblCallContact_Owned') AS OwnedIx,
 --          (SELECT COUNT(*) FROM sys.foreign_keys WHERE name = 'FK_tblCallContact_Owner') AS OwnerFk;
 --   SELECT Status, COUNT(*) AS Contacts, COUNT(OwnerId) AS Owned FROM dbo.tblCallContact GROUP BY Status;
@@ -48,8 +49,6 @@ BEGIN
     ALTER TABLE dbo.tblCallContact ADD OwnerId INT NULL;
     CREATE TABLE #Sticky184 (x INT);
 END
-IF COL_LENGTH('dbo.tblCallAttempt', 'OwnerBefore') IS NULL
-    ALTER TABLE dbo.tblCallAttempt ADD OwnerBefore INT NULL;   -- the contact's owner when this result was saved (undo puts it back)
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_tblCallContact_Owner')
@@ -418,8 +417,7 @@ GO
 -- Every branch writes one tblCallAttempt row, then tops up in the same
 -- transaction. Status row: Id = the attempt, + Given.
 -- 184: whoever saves a result owns the number (OwnerId); a no answer / busy /
--- callback without a time goes back into their queue only. The attempt keeps
--- the owner before it (OwnerBefore) so an undo can put it back.
+-- callback without a time goes back into their queue only.
 -- ---------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE dbo.sp_SaveCallResult
     @CompId            INT,
@@ -449,11 +447,10 @@ BEGIN
 
     DECLARE @Status VARCHAR(10), @HeldBy INT, @ListId INT, @Attempts INT, @Mobile VARCHAR(10),
             @MaxAttempts INT, @GapHours INT, @Cap INT, @MyCallbacks INT,
-            @MCode INT, @MMess NVARCHAR(200), @MarkId INT, @OwnerBefore INT;
+            @MCode INT, @MMess NVARCHAR(200), @MarkId INT;
     BEGIN TRY
         BEGIN TRAN;
-        SELECT @Status = Status, @HeldBy = HeldBy, @ListId = CallListId, @Attempts = Attempts, @Mobile = Mobile,
-               @OwnerBefore = OwnerId
+        SELECT @Status = Status, @HeldBy = HeldBy, @ListId = CallListId, @Attempts = Attempts, @Mobile = Mobile
         FROM dbo.tblCallContact WITH (UPDLOCK, HOLDLOCK)
         WHERE Id = @ContactId AND CompId = @CompId;
 
@@ -489,8 +486,8 @@ BEGIN
             WHERE Id = (SELECT MAX(Id) FROM dbo.tblCallAttempt
                         WHERE ContactId = @ContactId AND Result = 'callback' AND CallbackAt IS NOT NULL AND UndoneAt IS NULL);
 
-        INSERT INTO dbo.tblCallAttempt (CompId, ContactId, CallListId, UserId, Result, Notes, DialedAt, CalledAt, CallbackAt, AttemptsBefore, OwnerBefore)
-        VALUES (@CompId, @ContactId, @ListId, @UserId, @Result, @Notes, @DialedAt, @Now, @CallbackAt, @Attempts, @OwnerBefore);
+        INSERT INTO dbo.tblCallAttempt (CompId, ContactId, CallListId, UserId, Result, Notes, DialedAt, CalledAt, CallbackAt, AttemptsBefore)
+        VALUES (@CompId, @ContactId, @ListId, @UserId, @Result, @Notes, @DialedAt, @Now, @CallbackAt, @Attempts);
         SET @AttemptId = CAST(SCOPE_IDENTITY() AS INT);
 
         -- the contact's next state, then ONE update (the holder CHECKs are per statement)
@@ -563,8 +560,7 @@ GO
 -- RS4's CanUndo holds: my attempt, not undone, not interested / dnc, the
 -- contact's newest live attempt, and the contact is not a lead and not with
 -- someone else. The contact returns to me as held, tries as before.
--- 184: and its owner as before that result (the attempt's OwnerBefore: the
--- earlier caller, the person a manager moved it to, or nobody).
+-- 184: back in my hand means mine: the undoer owns it (never held-but-unowned).
 -- ---------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE dbo.sp_UndoCallResult
     @CompId    INT,
@@ -574,9 +570,8 @@ AS
 BEGIN
     SET NOCOUNT ON;
     DECLARE @ContactId INT, @Result VARCHAR(16), @CalledAt DATETIME, @Undone DATETIME, @Before INT,
-            @Status VARCHAR(10), @HeldBy INT, @OwnerBefore INT;
-    SELECT @ContactId = ContactId, @Result = Result, @CalledAt = CalledAt, @Undone = UndoneAt, @Before = AttemptsBefore,
-           @OwnerBefore = OwnerBefore
+            @Status VARCHAR(10), @HeldBy INT;
+    SELECT @ContactId = ContactId, @Result = Result, @CalledAt = CalledAt, @Undone = UndoneAt, @Before = AttemptsBefore
     FROM dbo.tblCallAttempt WHERE Id = @AttemptId AND CompId = @CompId AND UserId = @UserId;
     IF @ContactId IS NULL
     BEGIN SELECT @AttemptId AS Id, 404 AS ResponseCode, 'Contact not found' AS ResponseMess; RETURN; END
@@ -601,7 +596,7 @@ BEGIN
                Attempts = @Before, CloseReason = NULL, NextEligibleAt = NULL,
                CallbackAt = NULL, CallbackReleaseAt = NULL, CallbackWarnedAt = NULL, CallbackNotifiedAt = NULL,
                LastResult = la.Result, LastCalledAt = la.CalledAt, LastCalledBy = la.UserId,
-               OwnerId = @OwnerBefore                             -- 184: the owner before this result
+               OwnerId = @UserId                                  -- 184: it stays with whoever has it
         OUTPUT inserted.CompId, inserted.CallListId, inserted.Id, inserted.HeldBy, @UserId, inserted.HeldAt, 'undo'
           INTO dbo.tblCallHandout (CompId, CallListId, ContactId, UserId, GivenBy, GivenAt, Via)   -- 159: hand-out log (the contact comes back to the caller)
         FROM dbo.tblCallContact c
@@ -1499,4 +1494,430 @@ BEGIN
            @PageNumber AS CurrentPage, @PageSize AS PageSize;
 END
 
+GO
+
+-- ---------------------------------------------------------------------------
+-- 184: dbo.sp_SaveLead from its live definition (identical on every client DB). The ONLY
+-- change: OwnerId = @UserId on the two calling-contact updates (lead made / duplicate).
+-- ---------------------------------------------------------------------------
+-- VERIFY §8: EXEC dbo.sp_WalkInReturning @CompId = 1, @UserId = <a store user>, @Mobile = '<a logged number>', @BranchId = <store>;
+--            -- last two columns LastName, LastPincode filled
+
+-- ===========================================================================
+-- §9 sp_SaveLead (F6): a walk-in's lead keeps the walk-in's showroom.
+-- ---------------------------------------------------------------------------
+-- From the 164 definition (= live EPCRM text, 2026-12-02); 167 changes no other
+-- line. Rule 3 (133) re-homed a new lead to its owner's home office when the
+-- owner has no Level-3 grant on @BranchId. sp_SaveWalkIn passes OwnerId =
+-- ServedBy; a ServedBy other than the caller must already be Level 3 at the
+-- store, but the caller themself need not be (fn_WalkInOffices gives a
+-- Company-reach admin every office, while fn_AccessOffices Level 3 is only
+-- home + extra offices) — so an admin at head office logging a walk-in at a
+-- store made a lead that moved to head office. With @WalkInId set the rule is
+-- skipped; every other caller (@WalkInId NULL) behaves exactly as before.
+-- ===========================================================================
+CREATE OR ALTER PROC dbo.sp_SaveLead
+    @Id               INT            = 0,
+    @CompId           INT,
+    @BranchId         INT,
+    @UserId           INT,
+    @Name             NVARCHAR(200),
+    @Company          NVARCHAR(200)  = NULL,
+    @MobileNo         VARCHAR(20)    = NULL,
+    @AltMobile        VARCHAR(20)    = NULL,
+    @Email            VARCHAR(150)   = NULL,
+    @Address          NVARCHAR(500)  = NULL,
+    @City             NVARCHAR(100)  = NULL,
+    @State            NVARCHAR(100)  = NULL,
+    @Pincode          VARCHAR(10)    = NULL,
+    @SourceId         INT            = NULL,
+    @ProductId        INT            = NULL,
+    @StatusId         INT            = NULL,
+    @OwnerId          INT            = NULL,
+    @EstValue         DECIMAL(18,2)  = NULL,
+    @Remarks          NVARCHAR(MAX)  = NULL,
+    @FirstFollowupAt  DATETIME       = NULL,
+    @CustomJSON       NVARCHAR(MAX)  = NULL,
+    @SetPartner       BIT            = 0,      -- 107
+    @PartnerId        INT            = NULL,   -- 107
+    @CommType         VARCHAR(5)     = NULL,   -- 107
+    @CommValue        DECIMAL(12,2)  = NULL,   -- 107
+    @SetTerms         BIT            = 0,      -- 107
+    @CallContactId    INT            = NULL,   -- 149: convert this calling-list contact
+    @CallDialedAt     DATETIME       = NULL,   -- 149: when the caller tapped Call
+    @WalkInId         INT            = NULL    -- 164: the walk-in this new lead is born from (sp_SaveWalkIn only); 167: keeps @BranchId
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @CompId IS NULL OR @CompId <= 0
+    BEGIN SELECT 0 AS Id, 400 AS ResponseCode, 'CompId is required' AS ResponseMess; RETURN; END
+    IF @UserId IS NULL OR @UserId <= 0
+    BEGIN SELECT 0 AS Id, 400 AS ResponseCode, 'UserId is required' AS ResponseMess; RETURN; END
+    -- 149 BEGIN calling-list conversion (spec 12): @CallContactId set and @Id = 0.
+    --   The contact, never the client, supplies the lead: number, company, address,
+    --   product (the list's), source (Code 'calling'), owner (the caller, U1) and
+    --   office (the caller's own, as a hand-made lead). @Remarks = the caller's note
+    --   then one "Label: value" line per extra sheet column. A contact the caller
+    --   does not hold: 404 when never theirs, 409 when it has left them.
+    DECLARE @CcStatus VARCHAR(10), @CcHeldBy INT, @CcListId INT, @CcAttempts INT,
+            @CcNote NVARCHAR(MAX), @CcListName NVARCHAR(200);
+    IF ISNULL(@Id, 0) > 0 SET @CallContactId = NULL;
+    IF @CallDialedAt > GETDATE() SET @CallDialedAt = NULL;
+    IF @CallContactId IS NOT NULL
+    BEGIN
+        SELECT @CcStatus = c.Status, @CcHeldBy = c.HeldBy, @CcListId = c.CallListId, @CcAttempts = c.Attempts
+        FROM dbo.tblCallContact c WHERE c.Id = @CallContactId AND c.CompId = @CompId;
+        IF NOT (ISNULL(@CcStatus, '') IN ('held','callback') AND @CcHeldBy = @UserId)
+        BEGIN
+            IF @CcStatus IS NOT NULL AND EXISTS (SELECT 1 FROM dbo.tblCallAttempt
+                                                 WHERE ContactId = @CallContactId AND CompId = @CompId AND UserId = @UserId)
+                SELECT 0 AS Id, 409 AS ResponseCode, 'This contact is no longer on your list' AS ResponseMess;
+            ELSE
+                SELECT 0 AS Id, 404 AS ResponseCode, 'Contact not found' AS ResponseMess;
+            RETURN;
+        END
+        SET @CcNote = NULLIF(LTRIM(RTRIM(@Remarks)), N'');
+        SELECT @Name       = LEFT(COALESCE(NULLIF(LTRIM(RTRIM(@Name)), N''), c.Name, c.Mobile), 200),
+               @Company    = c.Company, @MobileNo = c.Mobile, @AltMobile = c.AltMobile, @Email = c.Email,
+               @Address    = c.Address, @City = c.City, @State = c.State, @Pincode = c.Pincode,
+               @ProductId  = l.ProductId, @CcListName = l.Name,
+               @Remarks    = NULLIF(CONCAT(@CcNote, CASE WHEN @CcNote IS NOT NULL AND x.Lines IS NOT NULL THEN NCHAR(10) END, x.Lines), N'')
+        FROM dbo.tblCallContact c
+        JOIN dbo.tblCallList l ON l.Id = c.CallListId
+        OUTER APPLY (SELECT STRING_AGG(CAST(j.[key] + N': ' + ISNULL(j.[value], N'') AS NVARCHAR(MAX)), NCHAR(10)) AS Lines
+                     FROM OPENJSON(c.Extra) j) x
+        WHERE c.Id = @CallContactId;
+        SET @OwnerId    = @UserId;
+        SET @BranchId   = (SELECT CAST(BranchId AS INT) FROM dbo.tblUser WHERE Id = @UserId AND CompId = @CompId);
+        SET @StatusId   = NULL;
+        SET @SourceId   = (SELECT TOP (1) Id FROM dbo.tblLookup
+                           WHERE CompId = @CompId AND Kind = 'lead_source' AND Code = 'calling' AND IsActive = 1 ORDER BY Id);
+        SET @SetPartner = 0;
+    END
+    -- 149 END
+    -- 164 BEGIN: @WalkInId (create only) must name a live walk-in of the company with no lead yet.
+    IF ISNULL(@Id, 0) > 0 SET @WalkInId = NULL;
+    IF @WalkInId IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM dbo.tblWalkIn WHERE Id = @WalkInId AND CompId = @CompId
+                       AND LeadId IS NULL AND DeletedAt IS NULL)
+    BEGIN SELECT 0 AS Id, 404 AS ResponseCode, 'Walk-in not found' AS ResponseMess; RETURN; END
+    -- 164 END
+    IF @Name IS NULL OR LTRIM(RTRIM(@Name)) = ''
+    BEGIN SELECT ISNULL(@Id,0) AS Id, 400 AS ResponseCode, 'Name is required' AS ResponseMess; RETURN; END
+    IF @Id > 0 AND NOT EXISTS (SELECT 1 FROM dbo.tblLeads WHERE Id=@Id AND CompId=@CompId)
+    BEGIN SELECT @Id AS Id, 404 AS ResponseCode, 'Lead not found' AS ResponseMess; RETURN; END
+    IF @ProductId IS NOT NULL AND @ProductId > 0
+       AND NOT EXISTS (SELECT 1 FROM dbo.tblProduct WHERE Id=@ProductId AND CompId=@CompId)
+    BEGIN SELECT ISNULL(@Id,0) AS Id, 400 AS ResponseCode, 'Invalid product' AS ResponseMess; RETURN; END
+    IF @OwnerId IS NOT NULL AND @OwnerId <= 0 SET @OwnerId = NULL;
+    IF @OwnerId IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM dbo.tblUser WHERE Id=@OwnerId AND CompId=@CompId)
+    BEGIN SELECT ISNULL(@Id,0) AS Id, 400 AS ResponseCode, 'Invalid owner' AS ResponseMess; RETURN; END
+    -- 133: Rule 2 on create — the named person must be in the creator's "Can assign to" list.
+    IF ISNULL(@Id, 0) <= 0 AND @OwnerId IS NOT NULL
+       AND NOT (@CallContactId IS NOT NULL AND @OwnerId = @UserId)   -- 149: a caller converting their own contact
+       AND NOT EXISTS (SELECT 1 FROM dbo.fn_AssignableUsers(@CompId, @UserId, 'leads', NULL) WHERE Id = @OwnerId)
+    BEGIN SELECT 0 AS Id, 403 AS ResponseCode, 'You cannot assign records to that person' AS ResponseMess; RETURN; END
+    -- 133: Rule 3 on create — the lead sits in an office its person works in.
+    -- 167 (F6): not for a walk-in's lead — it stays in the showroom it walked into
+    --           (sp_SaveWalkIn already checked the store and the person).
+    IF ISNULL(@Id, 0) <= 0 AND @OwnerId IS NOT NULL AND @WalkInId IS NULL
+       AND NOT EXISTS (SELECT 1 FROM dbo.fn_AccessOffices(@CompId, @OwnerId) WHERE BranchId = @BranchId AND Level = 3)
+        SET @BranchId = ISNULL((SELECT u.BranchId FROM dbo.tblUser u
+                                CROSS APPLY dbo.fn_CompanyOffice(@CompId, u.BranchId) co
+                                WHERE u.Id = @OwnerId AND u.CompId = @CompId), @BranchId);
+    -- 133: the office must be an active office of this company (review fix 1).
+    IF ISNULL(@Id, 0) <= 0 AND NOT EXISTS (SELECT 1 FROM dbo.fn_CompanyOffice(@CompId, @BranchId))
+    BEGIN SELECT 0 AS Id, 400 AS ResponseCode, 'Invalid branch' AS ResponseMess; RETURN; END
+    -- 107: partner inputs that can be refused without reading the lead
+    IF @SetPartner = 1 AND @PartnerId IS NOT NULL AND @PartnerId <= 0 SET @PartnerId = NULL;
+    IF @SetPartner = 1 AND @PartnerId IS NOT NULL AND @SetTerms = 1 AND @CommType IS NOT NULL
+       AND (@CommType NOT IN ('pct','fixed') OR @CommValue IS NULL OR @CommValue < 0
+            OR (@CommType = 'pct' AND @CommValue > 100))
+    BEGIN SELECT ISNULL(@Id,0) AS Id, 400 AS ResponseCode, 'Commission must be a percent from 0 to 100 or an amount of 0 or more' AS ResponseMess; RETURN; END
+    IF @SetPartner = 1 AND @PartnerId IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM dbo.tblPartner WHERE Id = @PartnerId AND CompId = @CompId)
+    BEGIN SELECT ISNULL(@Id,0) AS Id, 400 AS ResponseCode, 'Invalid partner' AS ResponseMess; RETURN; END
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        DECLARE @actLog TABLE (Id INT, ResponseCode INT, ResponseMess NVARCHAR(200));
+        DECLARE @LeadId INT = @Id;
+
+        -- 149 BEGIN: lock the contact; refuse when it has left the caller. A number that is
+        -- already an open lead or an active customer closes the contact as 'duplicate'
+        -- and COMMITS that close before the 409 (the close must survive the refusal).
+        IF @CallContactId IS NOT NULL
+        BEGIN
+            SELECT @CcStatus = Status, @CcHeldBy = HeldBy, @CcAttempts = Attempts
+            FROM dbo.tblCallContact WITH (UPDLOCK, HOLDLOCK) WHERE Id = @CallContactId AND CompId = @CompId;
+            IF NOT (ISNULL(@CcStatus, '') IN ('held','callback') AND @CcHeldBy = @UserId)
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT 0 AS Id, 409 AS ResponseCode, 'This contact is no longer on your list' AS ResponseMess;
+                RETURN;
+            END
+            DECLARE @CcDup NVARCHAR(400) = NULL;
+            SELECT TOP (1) @CcDup = N'Already a lead with '
+                                  + ISNULL(CAST(COALESCE(NULLIF(o.FullName, ''), o.Username) AS NVARCHAR(200)), N'nobody')
+                                  + N' — opened ' + FORMAT(dl.CreatedAt, 'd MMM')
+            FROM dbo.tblLeads dl
+            JOIN dbo.tblLookup dst ON dst.Id = dl.StatusId
+            LEFT JOIN dbo.tblUser o ON o.Id = dl.OwnerId
+            WHERE dl.CompId = @CompId AND dst.Code NOT IN ('lost','junk','converted')
+              AND (dl.MobileNo IN (@MobileNo, @AltMobile) OR dl.AltMobile IN (@MobileNo, @AltMobile))
+            ORDER BY dl.CreatedAt DESC, dl.Id DESC;
+            IF @CcDup IS NULL
+                SELECT TOP (1) @CcDup = N'Already a customer: ' + cu.Name
+                FROM dbo.tblCustomer cu
+                WHERE cu.CompId = @CompId AND cu.IsActive = 1
+                  AND (cu.Mobile IN (@MobileNo, @AltMobile) OR cu.AltMobile IN (@MobileNo, @AltMobile))
+                ORDER BY cu.Id DESC;
+            IF @CcDup IS NOT NULL
+            BEGIN
+                IF @CcStatus = 'callback'
+                    UPDATE dbo.tblCallAttempt SET CallbackOutcome = 'kept'
+                    WHERE Id = (SELECT MAX(Id) FROM dbo.tblCallAttempt
+                                WHERE ContactId = @CallContactId AND Result = 'callback' AND CallbackAt IS NOT NULL AND UndoneAt IS NULL);
+                UPDATE dbo.tblCallContact
+                   SET Status = 'closed', CloseReason = 'duplicate', HeldBy = NULL, HeldAt = NULL, HeldVia = NULL,
+                       CallbackAt = NULL, CallbackReleaseAt = NULL,
+                       LastResult = 'interested', LastCalledAt = GETDATE(), LastCalledBy = @UserId, Priority = 0,
+                       OwnerId = @UserId   -- 184: the converting caller owns the number
+                 WHERE Id = @CallContactId;
+                INSERT INTO dbo.tblCallAttempt (CompId, ContactId, CallListId, UserId, Result, Notes, DialedAt, AttemptsBefore)
+                VALUES (@CompId, @CallContactId, @CcListId, @UserId, 'interested', LEFT(@CcNote, 1000), @CallDialedAt, @CcAttempts);
+                COMMIT TRANSACTION;
+                SELECT 0 AS Id, 409 AS ResponseCode, @CcDup AS ResponseMess;
+                RETURN;
+            END
+        END
+        -- 149 END
+
+        IF @Id > 0
+        BEGIN
+            UPDATE dbo.tblLeads
+            SET Name = @Name, Company = @Company, MobileNo = @MobileNo, AltMobile = @AltMobile,
+                Email = @Email, Address = @Address, City = @City, State = @State, Pincode = @Pincode,
+                SourceId = @SourceId, ProductId = @ProductId, EstValue = @EstValue, Remarks = @Remarks,
+                EditBy = @UserId, UpdatedAt = GETDATE()
+            WHERE Id = @Id AND CompId = @CompId;
+        END
+        ELSE
+        BEGIN
+            IF @StatusId IS NULL OR @StatusId <= 0
+                SET @StatusId = (SELECT TOP 1 Id FROM dbo.tblLookup
+                                 WHERE CompId=@CompId AND Kind='lead_status' AND Code='open' AND IsActive=1
+                                 ORDER BY SortOrder, Id);
+            IF @StatusId IS NULL
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT 0 AS Id, 500 AS ResponseCode, 'No lead_status lookups configured for this company' AS ResponseMess;
+                RETURN;
+            END
+            IF NOT EXISTS (SELECT 1 FROM dbo.tblLookup WHERE Id=@StatusId AND CompId=@CompId AND Kind='lead_status')
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT 0 AS Id, 400 AS ResponseCode, 'Invalid status' AS ResponseMess;
+                RETURN;
+            END
+
+            INSERT INTO dbo.tblLeads
+                (CompId, BranchId, Name, Company, MobileNo, AltMobile, Email,
+                 Address, City, State, Pincode, SourceId, ProductId, StatusId, OwnerId,
+                 EstValue, Remarks, AssignedAt, CreatedBy, EditBy, CreatedAt, LoggerHolds)
+            VALUES
+                (@CompId, @BranchId, @Name, @Company, @MobileNo, @AltMobile, @Email,
+                 @Address, @City, @State, @Pincode, @SourceId, @ProductId, @StatusId, @OwnerId,
+                 @EstValue, @Remarks, CASE WHEN @OwnerId IS NULL THEN NULL ELSE GETDATE() END,
+                 @UserId, @UserId, GETDATE(),
+                 CASE WHEN @OwnerId IS NULL THEN 1 ELSE 0 END);   -- 133: Ruling 12
+
+            SET @LeadId = CAST(SCOPE_IDENTITY() AS INT);
+
+            -- 075: opening row of the status history (NULL -> first status).
+            INSERT INTO dbo.tblLeadStatusHistory (CompId, LeadId, FromStatusId, ToStatusId, ChangedBy)
+            VALUES (@CompId, @LeadId, NULL, @StatusId, @UserId);
+
+            -- The first follow-up: today unless the form said otherwise.
+            DECLARE @DueAt DATETIME = ISNULL(@FirstFollowupAt, CAST(CAST(GETDATE() AS DATE) AS DATETIME));
+            INSERT INTO dbo.tblFollowUp (CompId, BranchId, LeadId, Type, DueAt, AssignedTo, Status, CreatedBy)
+            VALUES (@CompId, @BranchId, @LeadId, 'call', @DueAt, @OwnerId, 'open', @UserId);
+
+            UPDATE dbo.tblLeads SET NextFollowupDate = @DueAt WHERE Id = @LeadId;
+
+            -- Opening record on the timeline; carries the assignment too, so a
+            -- lead created straight onto someone shows who and when, and so
+            -- "Send back" can find the creator (Ruling 13).
+            IF @OwnerId IS NOT NULL
+                INSERT INTO dbo.tblLeadAssignment (CompId, LeadId, FromUserId, ToUserId, FromBranchId, ToBranchId, ReasonId, Remarks, AssignedBy)
+                VALUES (@CompId, @LeadId, NULL, @OwnerId, NULL, @BranchId, NULL, N'Assigned on creation', @UserId);
+
+            -- 149 BEGIN: a pool contact with this number is now spoken for (spec 15); on the
+            -- conversion path the contact becomes this lead and the call is recorded.
+            UPDATE dbo.tblCallContact SET Status = 'closed', CloseReason = 'duplicate', Priority = 0
+            WHERE CompId = @CompId AND Status = 'pool' AND Id <> ISNULL(@CallContactId, -1)
+              AND (Mobile IN (@MobileNo, @AltMobile) OR AltMobile IN (@MobileNo, @AltMobile));
+            IF @CallContactId IS NOT NULL
+            BEGIN
+                UPDATE dbo.tblLeads SET CallListId = @CcListId WHERE Id = @LeadId;
+                IF @CcStatus = 'callback'
+                    UPDATE dbo.tblCallAttempt SET CallbackOutcome = 'kept'
+                    WHERE Id = (SELECT MAX(Id) FROM dbo.tblCallAttempt
+                                WHERE ContactId = @CallContactId AND Result = 'callback' AND CallbackAt IS NOT NULL AND UndoneAt IS NULL);
+                UPDATE dbo.tblCallContact
+                   SET Status = 'lead', LeadId = @LeadId, HeldBy = NULL, HeldAt = NULL, HeldVia = NULL,
+                       CallbackAt = NULL, CallbackReleaseAt = NULL,
+                       LastResult = 'interested', LastCalledAt = GETDATE(), LastCalledBy = @UserId, Priority = 0,
+                       OwnerId = @UserId   -- 184: the converting caller owns the number
+                 WHERE Id = @CallContactId;
+                INSERT INTO dbo.tblCallAttempt (CompId, ContactId, CallListId, UserId, Result, Notes, DialedAt, LeadId, AttemptsBefore)
+                VALUES (@CompId, @CallContactId, @CcListId, @UserId, 'interested', LEFT(@CcNote, 1000), @CallDialedAt, @LeadId, @CcAttempts);
+            END
+            -- 149 END
+            -- 164: stamp the walk-in with its lead, in this transaction.
+            IF @WalkInId IS NOT NULL
+            BEGIN
+                UPDATE dbo.tblWalkIn SET LeadId = @LeadId
+                WHERE Id = @WalkInId AND CompId = @CompId AND LeadId IS NULL AND DeletedAt IS NULL;
+                IF @@ROWCOUNT = 0
+                BEGIN
+                    ROLLBACK TRANSACTION;
+                    SELECT 0 AS Id, 409 AS ResponseCode, 'This walk-in already has a lead' AS ResponseMess;
+                    RETURN;
+                END
+            END
+        END
+
+        -- Custom-field values. JSON: [{fieldId,type,value}].
+        IF @CustomJSON IS NOT NULL AND LTRIM(RTRIM(@CustomJSON)) NOT IN ('', '[]')
+        BEGIN
+            ;WITH src AS (
+                SELECT j.fieldId,
+                       CASE WHEN j.type IN ('dropdown','text') THEN j.val END AS ValueText,
+                       CASE WHEN j.type = 'number'   THEN TRY_CONVERT(DECIMAL(18,2), j.val)
+                            WHEN j.type = 'checkbox'  THEN CASE WHEN j.val = 'true' THEN 1 ELSE 0 END
+                       END AS ValueNumber,
+                       CASE WHEN j.type = 'date' THEN TRY_CONVERT(DATETIME, j.val) END AS ValueDate
+                FROM OPENJSON(@CustomJSON)
+                     WITH (fieldId INT '$.fieldId',
+                           type    VARCHAR(20) '$.type',
+                           val     NVARCHAR(MAX) '$.value') j
+                WHERE j.fieldId IS NOT NULL
+            )
+            MERGE dbo.tblCustomFieldValue AS tgt
+            USING src
+               ON tgt.CompId = @CompId AND tgt.Entity = 'lead'
+              AND tgt.EntityId = @LeadId AND tgt.FieldId = src.fieldId
+            WHEN MATCHED THEN
+                UPDATE SET ValueText = src.ValueText, ValueNumber = src.ValueNumber, ValueDate = src.ValueDate
+            WHEN NOT MATCHED THEN
+                INSERT (CompId, Entity, EntityId, FieldId, ValueText, ValueNumber, ValueDate)
+                VALUES (@CompId, 'lead', @LeadId, src.fieldId, src.ValueText, src.ValueNumber, src.ValueDate);
+        END
+
+        DECLARE @ActType VARCHAR(30) = CASE WHEN @Id > 0 THEN 'updated' ELSE 'created' END;
+        DECLARE @ActSummary NVARCHAR(500) = CASE WHEN @Id > 0 THEN N'Lead details updated' ELSE N'Lead created' END;
+        INSERT INTO @actLog
+        EXEC dbo.sp_LogLeadActivity
+            @CompId = @CompId, @LeadId = @LeadId, @UserId = @UserId,
+            @Type = @ActType, @Summary = @ActSummary, @MetaJSON = NULL;
+
+        -- 149: the purchase on the timeline ("From calling list Surat traders, Nov · 3rd call")
+        IF @CallContactId IS NOT NULL
+        BEGIN
+            DECLARE @CcN INT = (SELECT COUNT(*) FROM dbo.tblCallAttempt WHERE ContactId = @CallContactId AND UndoneAt IS NULL);
+            DECLARE @CcSummary NVARCHAR(500) = LEFT(N'From calling list ' + ISNULL(@CcListName, N'') + N' · '
+                + CAST(@CcN AS NVARCHAR(10))
+                + CASE WHEN @CcN % 100 IN (11, 12, 13) THEN N'th' WHEN @CcN % 10 = 1 THEN N'st'
+                       WHEN @CcN % 10 = 2 THEN N'nd' WHEN @CcN % 10 = 3 THEN N'rd' ELSE N'th' END + N' call', 500);
+            DECLARE @CcMeta NVARCHAR(MAX) = (SELECT @CcListId AS callListId, @CallContactId AS callContactId
+                                             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
+            INSERT INTO @actLog
+            EXEC dbo.sp_LogLeadActivity
+                @CompId = @CompId, @LeadId = @LeadId, @UserId = @UserId,
+                @Type = 'calling', @Summary = @CcSummary, @MetaJSON = @CcMeta;
+        END
+
+        -- 133: W5 — tell the person a lead was assigned to them at creation
+        -- (sp_CreateNotification skips the creator assigning to themself).
+        IF ISNULL(@Id, 0) <= 0 AND @OwnerId IS NOT NULL
+        BEGIN
+            DECLARE @ntf TABLE (ResponseCode INT, ResponseMess VARCHAR(400), NotificationId BIGINT, UserId INT, Type VARCHAR(40));
+            DECLARE @NtfBody NVARCHAR(1000) = LEFT(@Name, 1000);
+            INSERT INTO @ntf EXEC dbo.sp_CreateNotification
+                @UserId = @OwnerId, @Type = 'lead_assigned', @EntityType = 'lead', @EntityId = @LeadId,
+                @ActorUserId = @UserId, @Title = 'Lead assigned to you', @Body = @NtfBody,
+                @CompId = @CompId, @BranchId = @BranchId;
+        END
+
+        -- 107 BEGIN partner block (amendment A1): set or clear the lead's partner and terms.
+        --   @SetTerms = 1: take @CommType/@CommValue.  @SetTerms = 0: the partner's usual rule when
+        --   the partner changes, the lead's current terms when it does not.
+        --   Refused (409) when the live commission is already paid and partner/terms would change.
+        IF @SetPartner = 1
+        BEGIN
+            DECLARE @OldPartner INT, @OldType VARCHAR(5), @OldValue DECIMAL(12,2),
+                    @NewType VARCHAR(5), @NewValue DECIMAL(12,2);
+            SELECT @OldPartner = PartnerId, @OldType = CommType, @OldValue = CommValue
+            FROM dbo.tblLeads WITH (UPDLOCK, HOLDLOCK) WHERE Id = @LeadId AND CompId = @CompId;
+
+            IF @PartnerId IS NOT NULL AND ISNULL(@OldPartner, 0) <> @PartnerId AND NOT EXISTS (
+                SELECT 1 FROM dbo.tblPartner WHERE Id = @PartnerId AND CompId = @CompId AND IsActive = 1)
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT ISNULL(@Id,0) AS Id, 400 AS ResponseCode, 'Pick an active partner' AS ResponseMess;
+                RETURN;
+            END
+
+            IF @PartnerId IS NULL
+                SELECT @NewType = NULL, @NewValue = NULL;
+            ELSE IF @SetTerms = 1
+                SELECT @NewType = @CommType, @NewValue = CASE WHEN @CommType IS NULL THEN NULL ELSE @CommValue END;
+            ELSE IF ISNULL(@OldPartner, 0) <> @PartnerId
+                SELECT @NewType = CommType, @NewValue = CommValue FROM dbo.tblPartner WHERE Id = @PartnerId;
+            ELSE
+                SELECT @NewType = @OldType, @NewValue = @OldValue;
+
+            IF NOT (ISNULL(@OldPartner, 0) = ISNULL(@PartnerId, 0) AND ISNULL(@OldType, '') = ISNULL(@NewType, '')
+                    AND ISNULL(@OldValue, -1) = ISNULL(@NewValue, -1))
+            BEGIN
+                IF EXISTS (SELECT 1 FROM dbo.tblPartnerCommission WITH (UPDLOCK, HOLDLOCK)
+                           WHERE LeadId = @LeadId AND CompId = @CompId AND Status = 'paid')  -- 107: a Reverted paid row freezes too
+                BEGIN
+                    ROLLBACK TRANSACTION;
+                    SELECT ISNULL(@Id,0) AS Id, 409 AS ResponseCode, 'The commission for this lead is already paid, so its partner and commission cannot change' AS ResponseMess;
+                    RETURN;
+                END
+
+                DECLARE @PartnerSource INT = (SELECT TOP 1 Id FROM dbo.tblLookup
+                                              WHERE CompId = @CompId AND Kind = 'lead_source' AND Code = 'partner' AND IsActive = 1);
+                UPDATE dbo.tblLeads
+                SET PartnerId = @PartnerId, CommType = @NewType, CommValue = @NewValue,
+                    SourceId = CASE WHEN @PartnerId IS NOT NULL AND @PartnerSource IS NOT NULL THEN @PartnerSource ELSE SourceId END
+                WHERE Id = @LeadId AND CompId = @CompId;
+
+                DECLARE @PartnerName NVARCHAR(200) = (SELECT Name FROM dbo.tblPartner WHERE Id = @PartnerId);
+                DECLARE @PartnerSummary NVARCHAR(500) = CASE WHEN @PartnerId IS NULL THEN N'Partner removed' ELSE N'Partner: ' + @PartnerName END;
+                INSERT INTO @actLog
+                EXEC dbo.sp_LogLeadActivity
+                    @CompId = @CompId, @LeadId = @LeadId, @UserId = @UserId,
+                    @Type = 'partner', @Summary = @PartnerSummary, @MetaJSON = NULL;
+
+                EXEC dbo.sp_SyncPartnerCommission @CompId = @CompId, @LeadId = @LeadId, @UserId = @UserId;
+            END
+        END
+        -- 107 END partner block
+
+        COMMIT TRANSACTION;
+
+        SELECT @LeadId AS Id, 200 AS ResponseCode, 'Lead saved successfully' AS ResponseMess;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        SELECT ISNULL(@Id,0) AS Id, 500 AS ResponseCode, ERROR_MESSAGE() AS ResponseMess;
+    END CATCH
+END
 GO
