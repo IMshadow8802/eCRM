@@ -234,9 +234,17 @@ describe("fetchContacts / contactHistory", () => {
   it("clamps the page size and ignores a UserId or CompId in the body", async () => {
     database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 1 }], [{ TotalRecords: 1, TotalPages: 1, CurrentPage: 1, PageSize: 200 }]] });
     await c.fetchContacts(req({ CallListId: 4, PageSize: 5000, UserId: 99, CompId: 99, Status: "held", Stale: true, HeldBy: "9" }), res);
-    expect(sent()).toEqual({ CompId: 1, UserId: 7, CallListId: 4, Status: "held", HeldBy: 9, LastResult: null, City: null,
+    expect(sent()).toEqual({ CompId: 1, UserId: 7, CallListId: 4, Status: "held", HeldBy: 9, OwnerId: null, LastResult: null, City: null,
       Stale: 1, Missed: 0, SearchTerm: null, PageNumber: 1, PageSize: 1000 });
     expect(body(res).data.contacts).toEqual([{ Id: 1 }]);
+  });
+  it("184: passes OwnerId (the Callers tab's Waiting drill) and drops a bad one", async () => {
+    database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 1, OwnerId: 9, OwnerName: "Deeksha" }], [{ TotalRecords: 1 }]] });
+    await c.fetchContacts(req({ CallListId: 4, Status: "pool", OwnerId: "9" }), res);
+    expect(sent()).toMatchObject({ Status: "pool", OwnerId: 9, HeldBy: null });
+    expect(body(res).data.contacts).toEqual([{ Id: 1, OwnerId: 9, OwnerName: "Deeksha" }]);
+    await c.fetchContacts(req({ CallListId: 4, OwnerId: "x" }), mockRes());
+    expect(sent(1).OwnerId).toBeNull();
   });
   it("passes the procedure's 404 through", async () => {
     database.executeStoredProcedure.mockResolvedValue({ recordsets: [[{ Id: 4, ResponseCode: 404, ResponseMess: "Calling list not found" }]] });
@@ -300,7 +308,7 @@ describe("assign / recall / setState", () => {
   it("recall passes the optional filters and returns Recalled", async () => {
     database.executeStoredProcedure.mockResolvedValue(status({ Recalled: 3 }));
     await c.recall(req({ CallListId: 4, FromUserId: 9, IncludeCallbacks: true }), res);
-    expect(sent()).toEqual({ CompId: 1, UserId: 7, CallListId: 4, FromUserId: 9, ContactIdsJson: null, IncludeCallbacks: 1 });
+    expect(sent()).toEqual({ CompId: 1, UserId: 7, CallListId: 4, FromUserId: 9, ContactIdsJson: null, IncludeCallbacks: 1, Mode: "pool", ToUserId: null });
     expect(body(res).data).toEqual({ Recalled: 3 });
     database.executeStoredProcedure.mockResolvedValue(status({ Recalled: 1 }));
     await c.recall(req({ CallListId: 4, ContactIds: [2] }), mockRes());
@@ -308,6 +316,31 @@ describe("assign / recall / setState", () => {
     const r = mockRes();
     await c.recall(req({}), r);
     expect(r.status).toHaveBeenCalledWith(400);
+  });
+  it("[holding] 184 recall: a move hands one caller's numbers to another — the target travels, ownership is the procedure's", async () => {
+    database.executeStoredProcedure.mockResolvedValue(status({ ResponseMess: "5 contact(s) moved", Recalled: 5 }));
+    await c.recall(req({ CallListId: 4, FromUserId: 9, IncludeCallbacks: true, Mode: "move", ToUserId: "12", UserId: 99 }), res);
+    expect(sent()).toEqual({ CompId: 1, UserId: 7, CallListId: 4, FromUserId: 9, ContactIdsJson: null, IncludeCallbacks: 1, Mode: "move", ToUserId: 12 });
+    expect(body(res)).toMatchObject({ message: "5 contact(s) moved", data: { Recalled: 5 } });
+  });
+  it("[holding] 184 recall: release frees them for anyone and never carries a target", async () => {
+    database.executeStoredProcedure.mockResolvedValue(status({ Recalled: 2 }));
+    await c.recall(req({ CallListId: 4, FromUserId: 9, Mode: "release", ToUserId: 12 }), res);
+    expect(sent()).toMatchObject({ Mode: "release", ToUserId: null });
+  });
+  it("184 recall 400s an unknown mode and a move with nobody to give to, before the DB", async () => {
+    for (const b of [{ CallListId: 4, Mode: "steal" }, { CallListId: 4, Mode: "move" }, { CallListId: 4, Mode: "move", ToUserId: "x" }]) {
+      const r = mockRes();
+      await c.recall(req(b), r);
+      expect(r.status).toHaveBeenCalledWith(400);
+    }
+    expect(database.executeStoredProcedure).not.toHaveBeenCalled();
+  });
+  it("184 recall relays the procedure's 403 / 409 for a move", async () => {
+    database.executeStoredProcedure.mockResolvedValue(status({ ResponseCode: 403, ResponseMess: "You cannot give contacts to that person", Recalled: 0 }));
+    await c.recall(req({ CallListId: 4, FromUserId: 9, Mode: "move", ToUserId: 12 }), res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(body(res).message).toBe("You cannot give contacts to that person");
   });
   it("setState 400s an action outside remove, recycle, move, priority, and no contacts", async () => {
     for (const b of [{ CallListId: 4, ContactIds: [1], Action: "delete" }, { CallListId: 4, ContactIds: [], Action: "remove" },
