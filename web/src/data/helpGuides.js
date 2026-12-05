@@ -315,7 +315,8 @@ export const HELP_GUIDES = {
         headingEn: "What you see",
         steps: [
           { hi: "इस list पर काम करने वाला हर व्यक्ति: एक बार में कितने रखता है, अभी कितने हैं, callbacks, आज की calls, कितने lead बने, Paused।", en: "Everyone working this list: how many they hold at a time, how many now, callbacks, calls today, leads, Paused." },
-          { hi: "पहले कॉलम के बटन: + (नीला) अभी और दें; ↺ (पीला) उसके पास का सब pool में वापस; − (लाल) list से हटाएँ। माउस रखें तो बटन बताता है क्या होगा।", en: "First column: + (blue) gives more now; ↺ (amber) pulls back everything they hold; − (red) takes them off the list. Hover a button to see what it does." },
+          { hi: "पहले कॉलम के बटन: + (नीला) अभी और दें; ↺ (पीला) उसके पास का सब pool में वापस; − (लाल) list से हटाएँ। माउस रखें तो बटन बताता है क्या होगा।", en: "First column: + (blue) gives more now; ↺ (amber) pulls back what they hold, or gives their numbers to another caller; − (red) takes them off the list. Hover a button to see what it does." },
+          { hi: "नंबर उसी caller का रहता है जिसने उस पर result save किया। No answer, Busy, बिना समय का Call back और छूटा callback उसी के पास gap के बाद लौटते हैं, किसी और को नहीं मिलते। 'Waiting retries' = ऐसे नंबर जो अभी pool में उसकी बारी का इंतज़ार कर रहे हैं; ये 'Holds at a time' में नहीं गिने जाते। संख्या पर click करें तो वही contacts दिखते हैं।", en: "A number belongs to the caller who saved a result on it. No answer, Busy, Call back with no time and a missed callback come back to that caller after the gap, never to anyone else. 'Waiting retries' = such numbers waiting in the pool for them; they do not count against 'Holds at a time'. Click the number to see exactly those contacts." },
           { hi: "'Holds at a time' में किसी एक caller का अलग batch लिखें; खाली = list वाला। Paused चालू = उसे नए नहीं मिलते, जो है वह रहता है।", en: "'Holds at a time' sets one caller's own batch; empty = the list's. Paused on = no new ones for them; they keep what they hold." },
           { hi: "Add caller: किसी को list पर डालें। Automatic top-up चालू हो तो उसे batch अपने आप मिलता है।", en: "Add caller: puts a person on the list. With automatic top-up on, batches reach them by themselves." },
         ],
@@ -325,7 +326,7 @@ export const HELP_GUIDES = {
         headingEn: "Common cases",
         steps: [
           { hi: "Caller का batch खत्म: Manual list में + (Give) से और दें। Automatic में, उस list का batch 0 होते ही calling hours में अगला अपने आप आता है।", en: "A caller finished their batch: on a manual list, give more with + (Give). On automatic, the next batch arrives by itself once their batch for that list hits 0, during calling hours." },
-          { hi: "कोई छुट्टी पर है: ↺ Pull back all (चाहें तो callbacks भी), या − Remove। उनके contacts pool में लौटकर दूसरों को मिलते हैं।", en: "Someone is on leave: ↺ Pull back all (callbacks too, if you tick it), or − Remove. Their contacts go back to the pool for others." },
+          { hi: "कोई छुट्टी पर है: उसके नंबर उसका इंतज़ार करते हैं, अपने आप किसी और को नहीं जाते। अभी call करवाने हों तो ↺ में 'Give to another caller' (नंबर उसी के हो जाते हैं) या 'Free for anyone' चुनें। − Remove करने पर भी उसके सारे नंबर सबके लिए खुल जाते हैं।", en: "Someone is on leave: their numbers wait for them; nothing moves by itself. To have them called now, use ↺ and pick 'Give to another caller' (the numbers become theirs) or 'Free for anyone'. − Remove also frees all their numbers for anyone." },
           { hi: "Calling hours (default सुबह 9 से रात 9) के बाहर कुछ नहीं बँटता। Callers phone पर सिर्फ़ अपने पास वाले नंबर देखते हैं।", en: "Outside calling hours (default 9am to 9pm) nothing is handed out. On the phone, callers see only what they hold." },
         ],
       },

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useLocation } from "react-router-dom";
 
 import CallersTab from "./CallersTab";
 import useAuthStore from "../../../stores/useAuthStore";
@@ -48,6 +49,57 @@ describe("CallersTab", () => {
     await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, FromUserId: 18, IncludeCallbacks: true }));
   });
 
+  // 184: a caller's numbers stay theirs; the manager decides when they move.
+  it("shows each caller's waiting retries, and the number opens exactly those contacts", async () => {
+    mockCallingEndpoints();
+    const Probe = () => <div data-testid="where">{useLocation().search}</div>;
+    renderWithProviders(<><CallersTab list={listRow()} callers={[callerRow(), callerRow({ UserId: 18, FullName: "Priya Verma", Waiting: 0 })]} canEdit /><Probe /></>);
+    expect(screen.getByText("Waiting retries")).toBeInTheDocument();
+    expect(within(screen.getByTestId("caller-row-18")).queryByTestId("waiting-18")).toBeNull();
+    expect(tipOf(screen.getByTestId("waiting-17"))).toMatch(/come back to them only.*do not count against the hold size/);
+    fireEvent.click(screen.getByTestId("waiting-17"));
+    expect(screen.getByTestId("where")).toHaveTextContent("?tab=contacts&status=pool&owner=17");
+  });
+
+  it("pull back keeps their numbers theirs by default and says so", async () => {
+    const cap = mockCallingEndpoints();
+    render();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("recall-17"));
+    expect(screen.getByText(/Numbers they have called stay theirs and come back to them only/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("action-confirm"));
+    await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, FromUserId: 17, IncludeCallbacks: false }));
+  });
+
+  it("pull back can give one caller's numbers to another caller on the list, ownership and all", async () => {
+    const cap = mockCallingEndpoints();
+    render();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("recall-17"));
+    await user.click(screen.getByTestId("recall-mode-move"));
+    expect(screen.getByText(/and their 6 waiting retries, become the other caller's numbers/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("action-confirm"));
+    expect(await screen.findByTestId("action-error")).toHaveTextContent("Pick the caller to give them to");
+    await user.click(screen.getByTestId("recall-to-input"));
+    expect(screen.queryByRole("option", { name: "Rohit Sharma" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "Priya Verma" }));
+    fireEvent.click(screen.getByTestId("recall-callbacks"));
+    expect(screen.getByTestId("action-confirm")).toHaveTextContent("Give");
+    await user.click(screen.getByTestId("action-confirm"));
+    await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, FromUserId: 17, IncludeCallbacks: true, Mode: "move", ToUserId: 18 }));
+  });
+
+  it("pull back can free a caller's numbers for anyone, waiting retries included", async () => {
+    const cap = mockCallingEndpoints();
+    render();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("recall-17"));
+    await user.click(screen.getByTestId("recall-mode-release"));
+    expect(screen.getByText(/and their 6 waiting retries too\. Anyone can be given them/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("action-confirm"));
+    await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, FromUserId: 17, IncludeCallbacks: false, Mode: "release" }));
+  });
+
   it("pauses and changes the hold size through saveCallers, and refuses a bad size", async () => {
     const cap = mockCallingEndpoints();
     render();
@@ -69,7 +121,7 @@ describe("CallersTab", () => {
     render();
     const user = userEvent.setup();
     await user.click(screen.getByTestId("remove-18"));
-    expect(screen.getByText("10 contacts they hold, callbacks included, go back to the pool.")).toBeInTheDocument();
+    expect(screen.getByText("10 contacts they hold, callbacks included, go back to the pool, and every number they called is freed for anyone.")).toBeInTheDocument();
     await user.click(screen.getByTestId("action-confirm"));
     await waitFor(() => expect(cap.saveCallers).toEqual({ CallListId: 5, Callers: [{ UserId: 18, Remove: true }] }));
   });
@@ -104,7 +156,7 @@ describe("CallersTab", () => {
     expect(within(first).getByTestId("recall-17")).toHaveAttribute("data-tone", "warning");
     expect(within(first).getByTestId("remove-17")).toHaveAttribute("data-tone", "error");
     expect(tipOf(screen.getByTestId("give-caller-17"))).toBe("Give Rohit Sharma more contacts now");
-    expect(tipOf(screen.getByTestId("recall-17"))).toBe("Pull back everything Rohit Sharma holds to the pool");
+    expect(tipOf(screen.getByTestId("recall-17"))).toBe("Pull back what Rohit Sharma holds, or give their numbers to someone else");
     expect(tipOf(screen.getByTestId("remove-17"))).toMatch(/^Take Rohit Sharma off this list/);
     expect(tipOf(screen.getByTestId("pause-18"))).toBe("Start handing out to Priya Verma again");
     expect(tipOf(screen.getByTestId("add-caller-btn"))).toMatch(/^Put a person on this list/);
