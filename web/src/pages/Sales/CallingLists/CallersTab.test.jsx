@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 
 import CallersTab from "./CallersTab";
+import { rem } from "../../../utils/rem";
 import useAuthStore from "../../../stores/useAuthStore";
 import renderWithProviders from "../../../test/renderWithProviders";
 import { callerRow, listRow, mockCallingEndpoints, spyRefresh, tipOf } from "../../../test/callingMocks";
@@ -66,7 +67,9 @@ describe("CallersTab", () => {
     render();
     const user = userEvent.setup();
     await user.click(screen.getByTestId("recall-17"));
-    expect(screen.getByText(/Numbers they have called stay theirs and come back to them only/)).toBeInTheDocument();
+    expect(screen.getByText("The 10 contacts they hold go back to the pool. Numbers they have called stay theirs and come back to them only.")).toBeInTheDocument();
+    // three modes side by side: the wide dialog, so no label wraps at 1280
+    expect(screen.getByTestId("action-dialog").style.maxWidth).toBe(rem(560));
     await user.click(screen.getByTestId("action-confirm"));
     await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, FromUserId: 17, IncludeCallbacks: false }));
   });
@@ -77,13 +80,14 @@ describe("CallersTab", () => {
     const user = userEvent.setup();
     await user.click(screen.getByTestId("recall-17"));
     await user.click(screen.getByTestId("recall-mode-move"));
-    expect(screen.getByText(/and their 6 waiting retries, become the other caller's numbers/)).toBeInTheDocument();
+    expect(screen.getByText("The 10 contacts they hold and their 6 waiting retries become the other caller's numbers.")).toBeInTheDocument();
     await user.click(screen.getByTestId("action-confirm"));
     expect(await screen.findByTestId("action-error")).toHaveTextContent("Pick the caller to give them to");
     await user.click(screen.getByTestId("recall-to-input"));
     expect(screen.queryByRole("option", { name: "Rohit Sharma" })).toBeNull();
     await user.click(await screen.findByRole("option", { name: "Priya Verma" }));
     fireEvent.click(screen.getByTestId("recall-callbacks"));
+    expect(screen.getByText("The 10 contacts they hold, their 4 booked callbacks and their 6 waiting retries become Priya Verma's numbers.")).toBeInTheDocument();
     expect(screen.getByTestId("action-confirm")).toHaveTextContent("Give");
     await user.click(screen.getByTestId("action-confirm"));
     await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, FromUserId: 17, IncludeCallbacks: true, Mode: "move", ToUserId: 18 }));
@@ -95,7 +99,7 @@ describe("CallersTab", () => {
     const user = userEvent.setup();
     await user.click(screen.getByTestId("recall-17"));
     await user.click(screen.getByTestId("recall-mode-release"));
-    expect(screen.getByText(/and their 6 waiting retries too\. Anyone can be given them/)).toBeInTheDocument();
+    expect(screen.getByText("The 10 contacts they hold and their 6 waiting retries go back to the pool. Anyone can be given them.")).toBeInTheDocument();
     await user.click(screen.getByTestId("action-confirm"));
     await waitFor(() => expect(cap.recall).toEqual({ CallListId: 5, FromUserId: 17, IncludeCallbacks: false, Mode: "release" }));
   });

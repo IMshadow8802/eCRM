@@ -21,11 +21,12 @@ const RECALL_MODES = [
   { value: "move", label: "Give to another caller" },
   { value: "release", label: "Free for anyone" },
 ];
-const recallMessage = (c, mode, withCallbacks) => {
-  const hand = `${num(c.Holding)} they hold${withCallbacks ? ` and ${num(c.Callbacks)} booked callbacks` : ""}`;
-  if (mode === "move") return `${hand}, and their ${num(c.Waiting)} waiting retries, become the other caller's numbers.`;
-  if (mode === "release") return `${hand} go back to the pool, and their ${num(c.Waiting)} waiting retries too. Anyone can be given them.`;
-  return `${hand} go back to the pool. Numbers they have called stay theirs and come back to them only.`;
+const recallMessage = (c, mode, withCallbacks, toName) => {
+  const parts = [`${num(c.Holding)} contacts they hold`, withCallbacks && `their ${num(c.Callbacks)} booked callbacks`, mode !== "pool" && `their ${num(c.Waiting)} waiting retries`].filter(Boolean);
+  const what = `The ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}`;
+  if (mode === "move") return `${what} become ${toName ? `${toName}'s` : "the other caller's"} numbers.`;
+  if (mode === "release") return `${what} go back to the pool. Anyone can be given them.`;
+  return `${what} go back to the pool. Numbers they have called stay theirs and come back to them only.`;
 };
 
 export default function CallersTab({ list, callers = [], canEdit = false }) {
@@ -135,9 +136,9 @@ export default function CallersTab({ list, callers = [], canEdit = false }) {
 
       {give && <GiveModal open list={list} user={give === "add" ? null : give} addCaller={give === "add"} onClose={() => setGive(null)} onDone={refresh} />}
       {recall && (
-        <ActionDialog open title={`Pull back ${recall.FullName}'s contacts?`} confirmText={mode === "move" ? "Give" : "Pull back"}
+        <ActionDialog open size="md" title={`Pull back ${recall.FullName}'s contacts?`} confirmText={mode === "move" ? "Give" : "Pull back"}
           confirmTip={mode === "move" ? "Hand their numbers to the caller you picked now." : "Send them back to the pool now."} onClose={() => setRecall(null)} onDone={refresh}
-          message={recallMessage(recall, mode, withCallbacks)}
+          message={recallMessage(recall, mode, withCallbacks, others.find((o) => o.value === moveTo)?.label)}
           action={() => (mode === "move" && !moveTo
             ? Promise.resolve({ ok: false, message: "Pick the caller to give them to" })
             : call(CALLING_ENDPOINTS.recall, { CallListId: list.Id, FromUserId: recall.UserId, IncludeCallbacks: withCallbacks,

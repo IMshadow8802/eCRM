@@ -27,7 +27,7 @@ const STATUS_OPTS = opts("All statuses", CONTACT_STATUS);
 const RESULT_OPTS = opts("Any last result", CALL_RESULT);
 
 /** A confirm dialog that runs `action` and keeps the server's refusal on screen. */
-export function ActionDialog({ open, title, message, confirmText, confirmTip, action, onClose, onDone, children }) {
+export function ActionDialog({ open, size = "sm", title, message, confirmText, confirmTip, action, onClose, onDone, children }) {
   const p = useTheme().tokens;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,7 +40,7 @@ export function ActionDialog({ open, title, message, confirmText, confirmTip, ac
     onClose();
   };
   return (
-    <Modal open={open} onClose={onClose} size="sm" data-testid="action-dialog">
+    <Modal open={open} onClose={onClose} size={size} data-testid="action-dialog">
       <Modal.Header title={title} onClose={onClose} />
       <Modal.Body>
         <Box sx={{ fontSize: "calc(14rem / 15)", color: p.text.secondary, lineHeight: 1.5 }}>{message}</Box>
