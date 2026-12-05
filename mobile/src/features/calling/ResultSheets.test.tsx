@@ -68,6 +68,13 @@ it("the call-back choices say when, in 12-hour time", async () => {
   expect(screen.getByText("11:00 am · stays with you")).toBeOnTheScreen();
 });
 
+// 184: a number stays with the caller who saved a result; "No time" never hands it to anyone else.
+it("No time says the number comes back to the same caller, not to anyone", async () => {
+  await open();
+  expect(screen.getByText("Comes back to you tomorrow morning")).toBeOnTheScreen();
+  expect(screen.queryByText(/anyone may get it/)).toBeNull();
+});
+
 it("the callback cap (a 409 that leaves the contact with them) keeps the pick sheet open with the sentence", async () => {
   const err = serverError(409, "You already hold 20 callbacks");
   err.response!.data = envelope(myCallList(), { success: false, message: "You already hold 20 callbacks" });
